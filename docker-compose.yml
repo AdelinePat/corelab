@@ -55,6 +55,7 @@ services:
       - server
     environment:
       CLIENT_PORT: ${CLIENT_PORT}
+      SERVER_PORT: ${SERVER_PORT}
     volumes:
       - type: bind
         source: ./client

@@ -7,5 +7,11 @@ export default defineConfig({
   server: {
     port: Number(process.env.CLIENT_PORT ?? 5173),
     strictPort: true,
+    proxy: {
+      '/api': {
+        target: `http://server:${process.env.SERVER_PORT}`,
+        changeOrigin: true
+      }
+    }
   },
 })
