@@ -1,0 +1,132 @@
+-- =====================================================================
+-- CoreLab LMS - relational schema (MySQL 9, relies on server defaults:
+-- InnoDB engine, utf8mb4 charset, utf8mb4_0900_ai_ci collation)
+--
+-- Design rules:
+--   * The DB enforces structure only: PK, FK, UNIQUE, NOT NULL.
+--   * Value rules (role values, score/threshold ranges, "at least one
+--     correct choice", lesson ordering...) live in the business code.
+--   * Users, courses and lessons are archived (deleted_at), never deleted.
+--   * Lesson bodies live in MongoDB (collection lesson_contents),
+--     linked by lessons.id. SQL is the source of truth for existence.
+--   * All datetimes are stored in UTC (the application must do the same).
+-- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- Users & classes
+-- ---------------------------------------------------------------------
+
+CREATE TABLE users (
+    id                  INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    lastname            VARCHAR(255) NOT NULL,
+    firstname           VARCHAR(255) NOT NULL,
+    email               VARCHAR(255) NOT NULL,
+    password_hash       VARCHAR(255) NOT NULL,
+    `role`              VARCHAR(50)  NOT NULL,                -- allowed values validated in code
+    password_changed_at DATETIME     NULL,                    -- NULL = user never chose a password
+    created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_modified       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,  -- updated by code
+    deleted_at          DATETIME     NULL,                    -- NULL = active (archived otherwise)
+    UNIQUE KEY uq_users_email (email)                         -- case-insensitive with default collation
+);
+
+CREATE TABLE classes (
+    id   INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    name VARCHAR(255) NOT NULL,
+    UNIQUE KEY uq_classes_name (name)
+);
+
+CREATE TABLE class_members (
+    class_id INT UNSIGNED NOT NULL,
+    user_id  INT UNSIGNED NOT NULL,
+    PRIMARY KEY (class_id, user_id),
+    CONSTRAINT fk_class_members_class FOREIGN KEY (class_id) REFERENCES classes (id) ON DELETE CASCADE,
+    CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- Courses & lessons (lesson body is stored in MongoDB)
+-- ---------------------------------------------------------------------
+
+CREATE TABLE courses (
+    id          INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    title       VARCHAR(255) NOT NULL,
+    description TEXT         NULL,
+    deleted_at  DATETIME     NULL,                            -- NULL = active
+);
+
+CREATE TABLE class_courses (
+    class_id  INT UNSIGNED NOT NULL,
+    course_id INT UNSIGNED NOT NULL,
+    PRIMARY KEY (class_id, course_id),
+    CONSTRAINT fk_class_courses_class  FOREIGN KEY (class_id)  REFERENCES classes (id) ON DELETE CASCADE,
+    CONSTRAINT fk_class_courses_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE CASCADE
+);
+
+CREATE TABLE lessons (
+    id         INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    course_id  INT UNSIGNED NOT NULL,
+    title      VARCHAR(255) NOT NULL,
+    `position` INT          NOT NULL,                         -- order in the course, kept consistent by code
+    deleted_at DATETIME     NULL,                             -- NULL = active
+    CONSTRAINT fk_lessons_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE RESTRICT
+);
+
+-- No row for (lesson, class) = lesson available immediately.
+CREATE TABLE lesson_release (
+    lesson_id      INT UNSIGNED NOT NULL,
+    class_id       INT UNSIGNED NOT NULL,
+    available_from DATETIME     NOT NULL,
+    PRIMARY KEY (lesson_id, class_id),
+    CONSTRAINT fk_lesson_release_lesson FOREIGN KEY (lesson_id) REFERENCES lessons (id) ON DELETE CASCADE,
+    CONSTRAINT fk_lesson_release_class  FOREIGN KEY (class_id)  REFERENCES classes (id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- Exams (versioned) and MCQ content
+-- Editing an exam = creating a new version (copy + modify).
+-- Highest version of a lesson = current exam.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE exams (
+    id             INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    lesson_id      INT UNSIGNED NOT NULL,
+    version        INT          NOT NULL DEFAULT 1,
+    title          VARCHAR(255) NOT NULL,
+    pass_threshold INT          NOT NULL,                     -- same unit as exam_attempts.score
+    created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_exams_lesson_version (lesson_id, version),
+    CONSTRAINT fk_exams_lesson FOREIGN KEY (lesson_id) REFERENCES lessons (id) ON DELETE RESTRICT
+);
+
+CREATE TABLE questions (
+    id      INT UNSIGNED PRIMARY KEY  NOT NULL AUTO_INCREMENT,
+    exam_id INT UNSIGNED NOT NULL,
+    prompt  TEXT         NOT NULL,
+    CONSTRAINT fk_questions_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE CASCADE
+);
+
+CREATE TABLE choices (
+    id          INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    question_id INT UNSIGNED NOT NULL,
+    label      TEXT         NOT NULL,
+    is_correct  BOOLEAN      NOT NULL,
+    CONSTRAINT fk_choices_question FOREIGN KEY (question_id) REFERENCES questions (id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------
+-- Student results
+-- score and passed are a snapshot taken at submission time, so later
+-- changes (new exam version, threshold change) never rewrite history.
+-- ---------------------------------------------------------------------
+
+CREATE TABLE exam_attempts (
+    id           INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    user_id      INT UNSIGNED NOT NULL,
+    exam_id      INT UNSIGNED NOT NULL,                       -- exact version taken
+    score        INT          NOT NULL,
+    passed       BOOLEAN      NOT NULL,
+    submitted_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_exam_attempts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE RESTRICT
+);
