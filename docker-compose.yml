@@ -1,7 +1,5 @@
 services:
   mongo-db:
-    depends_on:
-        - sql-db
     image: mongo:9.0.4@sha256:dc28ed5a9d0fc616903c3f463bb1e53b92b49f441721b91926e87d90bf957ce8
     restart: unless-stopped
     environment:
@@ -18,6 +16,12 @@ services:
         source: ./mongo-db-init.js
         target: /docker-entrypoint-initdb.d/mongo-init.js
         read_only: true
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
   sql-db:
     image: mysql:9.7.2-oraclelinux9@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
     restart: unless-stopped
@@ -37,21 +41,30 @@ services:
       - type: bind
         source: ./queries.sql
         target: /queries.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
   client: # in progress and server service is still missing, which is normal at this point
     build:
       context: ./client          # COPY paths are relative to this folder
       dockerfile: ../Dockerfile  # the Dockerfile path is relative to the context
+    depends_on:
+      - server
     environment:
-      PORT: ${CLIENT_PORT}
+      CLIENT_PORT: ${CLIENT_PORT}
     volumes:
       - type: bind
         source: ./client
         target: /app
       - type: volume
-        source: client-node-module
+        source: client-node-modules
         target: /app/node_modules
     ports:
       - "${CLIENT_PORT}:${CLIENT_PORT}"
+    command: ["npm", "run", "dev"]
   server:
     build:
       context: ./server
@@ -59,7 +72,6 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: ${SERVER_PORT}
-    command: npm run dev
     volumes:
       - type: bind
         source: ./server
@@ -70,12 +82,15 @@ services:
     ports:
       - "${SERVER_PORT}:${SERVER_PORT}"
     depends_on:
-      - mongo-db
-      - sql-db
+      mongo-db:
+        condition: service_healthy
+      sql-db:
+        condition: service_healthy
+    command: ["npm", "run", "dev"]
 
 
 volumes:
   lessons-data:
   mysql-data:
-  client-node-module:
+  client-node-modules:
   server-node-modules:

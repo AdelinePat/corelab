@@ -52,7 +52,7 @@ CREATE TABLE courses (
     id          INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
     title       VARCHAR(255) NOT NULL,
     description TEXT         NULL,
-    deleted_at  DATETIME     NULL,                            -- NULL = active
+    deleted_at  DATETIME     NULL                           -- NULL = active
 );
 
 CREATE TABLE class_courses (
