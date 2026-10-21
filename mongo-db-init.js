@@ -24,12 +24,12 @@ db = db.getSiblingDB(process.env.MONGO_DB_LESSONS);
 
 const lessonContentsSchema = {
     bsonType: "object",
-    required: ["lesson_id", "schema_version", "updated_at", "nodes"],
+    required: ["lessonId", "schemaVersion", "updatedAt", "nodes"],
     properties: {
-        lesson_id:      { bsonType: "number", minimum: 1, description: "SQL lessons.id" },
-        schema_version: { bsonType: "number", minimum: 1 },
-        updated_at:     { bsonType: "date" },
-        nodes:          { bsonType: "array", items: { bsonType: "object" } }
+        lessonId:      { bsonType: "number", minimum: 1, description: "SQL lessons.id" },
+        schemaVersion: { bsonType: "number", minimum: 1 },
+        updatedAt:     { bsonType: "date" },
+        nodes:         { bsonType: "array", items: { bsonType: "object" } }
     }
 };
 
