@@ -10,5 +10,6 @@ if (!host || !port) {
 const app = Fastify({ logger: true });
 
 app.get("/api/health", async () => ({ status: "ok" }));
+app.get("/api/hello", async () => ({ message: "hello world!" }));
 
 await app.listen({ host, port });
