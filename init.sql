@@ -17,7 +17,7 @@
 -- ---------------------------------------------------------------------
 
 CREATE TABLE users (
-    id                  INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    id                  BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
     lastname            VARCHAR(255) NOT NULL,
     firstname           VARCHAR(255) NOT NULL,
     email               VARCHAR(255) NOT NULL,
@@ -31,14 +31,14 @@ CREATE TABLE users (
 );
 
 CREATE TABLE classes (
-    id   INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    id   BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
     name VARCHAR(255) NOT NULL,
     UNIQUE KEY uq_classes_name (name)
 );
 
 CREATE TABLE class_members (
-    class_id INT UNSIGNED NOT NULL,
-    user_id  INT UNSIGNED NOT NULL,
+    class_id BIGINT UNSIGNED NOT NULL,
+    user_id  BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (class_id, user_id),
     CONSTRAINT fk_class_members_class FOREIGN KEY (class_id) REFERENCES classes (id) ON DELETE CASCADE,
     CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE
@@ -49,23 +49,23 @@ CREATE TABLE class_members (
 -- ---------------------------------------------------------------------
 
 CREATE TABLE courses (
-    id          INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    id          BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
     title       VARCHAR(255) NOT NULL,
     description TEXT         NULL,
     deleted_at  DATETIME     NULL                           -- NULL = active
 );
 
 CREATE TABLE class_courses (
-    class_id  INT UNSIGNED NOT NULL,
-    course_id INT UNSIGNED NOT NULL,
+    class_id  BIGINT UNSIGNED NOT NULL,
+    course_id BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (class_id, course_id),
     CONSTRAINT fk_class_courses_class  FOREIGN KEY (class_id)  REFERENCES classes (id) ON DELETE CASCADE,
     CONSTRAINT fk_class_courses_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE CASCADE
 );
 
 CREATE TABLE lessons (
-    id         INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
-    course_id  INT UNSIGNED NOT NULL,
+    id         BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    course_id  BIGINT UNSIGNED NOT NULL,
     title      VARCHAR(255) NOT NULL,
     `position` INT          NOT NULL,                         -- order in the course, kept consistent by code
     deleted_at DATETIME     NULL,                             -- NULL = active
@@ -74,8 +74,8 @@ CREATE TABLE lessons (
 
 -- No row for (lesson, class) = lesson available immediately.
 CREATE TABLE lesson_release (
-    lesson_id      INT UNSIGNED NOT NULL,
-    class_id       INT UNSIGNED NOT NULL,
+    lesson_id      BIGINT UNSIGNED NOT NULL,
+    class_id       BIGINT UNSIGNED NOT NULL,
     available_from DATETIME     NOT NULL,
     PRIMARY KEY (lesson_id, class_id),
     CONSTRAINT fk_lesson_release_lesson FOREIGN KEY (lesson_id) REFERENCES lessons (id) ON DELETE CASCADE,
@@ -89,8 +89,8 @@ CREATE TABLE lesson_release (
 -- ---------------------------------------------------------------------
 
 CREATE TABLE exams (
-    id             INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
-    lesson_id      INT UNSIGNED NOT NULL,
+    id             BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    lesson_id      BIGINT UNSIGNED NOT NULL,
     version        INT          NOT NULL DEFAULT 1,
     title          VARCHAR(255) NOT NULL,
     pass_threshold INT          NOT NULL,                     -- same unit as exam_attempts.score
@@ -100,15 +100,15 @@ CREATE TABLE exams (
 );
 
 CREATE TABLE questions (
-    id      INT UNSIGNED PRIMARY KEY  NOT NULL AUTO_INCREMENT,
-    exam_id INT UNSIGNED NOT NULL,
+    id      BIGINT UNSIGNED PRIMARY KEY  NOT NULL AUTO_INCREMENT,
+    exam_id BIGINT UNSIGNED NOT NULL,
     prompt  TEXT         NOT NULL,
     CONSTRAINT fk_questions_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE CASCADE
 );
 
 CREATE TABLE choices (
-    id          INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
-    question_id INT UNSIGNED NOT NULL,
+    id          BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    question_id BIGINT UNSIGNED NOT NULL,
     label      TEXT         NOT NULL,
     is_correct  BOOLEAN      NOT NULL,
     CONSTRAINT fk_choices_question FOREIGN KEY (question_id) REFERENCES questions (id) ON DELETE CASCADE
@@ -121,12 +121,29 @@ CREATE TABLE choices (
 -- ---------------------------------------------------------------------
 
 CREATE TABLE exam_attempts (
-    id           INT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
-    user_id      INT UNSIGNED NOT NULL,
-    exam_id      INT UNSIGNED NOT NULL,                       -- exact version taken
+    id           BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    user_id      BIGINT UNSIGNED NOT NULL,
+    exam_id      BIGINT UNSIGNED NOT NULL,                       -- exact version taken
     score        INT          NOT NULL,
     passed       BOOLEAN      NOT NULL,
     submitted_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_exam_attempts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,
     CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE RESTRICT
+);
+
+-- ---------------------------------------------------------------------
+-- refresh token
+-- stored for a longer period of time than access token
+-- need to be rotated regularily.
+-- Deleted user should have their token revoked and unable to refresh them
+-- ---------------------------------------------------------------------
+
+CREATE TABLE refresh_tokens (
+    id         BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    user_id    BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64)     NOT NULL,   -- SHA-256 hex
+    expires_at DATETIME     NOT NULL,   -- UTC, like your other datetimes
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_refresh_tokens_hash (token_hash),
+    CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
