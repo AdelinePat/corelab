@@ -14,10 +14,13 @@ LMS project
 - Docker installed and running
 
 ## Quick Start
+
 ### Create your .env file
+
 ```bash
 cp .env.template .env
 ```
+
 Replace the variable value with yours
 
 ### Start all services
@@ -45,6 +48,7 @@ docker compose down -v
 ```
 
 ## Design notes
+
 - Passwords: argon2 (slow on purpose). Refresh tokens: SHA-256 (random, so no need).
 - Auth: short-lived JWT access token (in memory) + refresh token (httpOnly cookie, stored hashed in MySQL).
 - No ODM for MongoDB: official driver + validation in code.
@@ -56,9 +60,22 @@ Every port is set through environment variables, make sure to create your own us
 `init.sql` and `mongo-db-init.js` run only once at the first container startup. To refresh everything you need to do `docker compose down -v` to delete volumes
 
 ### Install a new dependency
+
 Packages with compiled code (like argon2) must be built for the container’s OS, not yours.
+
 ```bash
 docker compose run --rm <service name> npm install <dependency name>
+```
+
+### Run tests
+run tests on every save
+```bash
+docker compose exec server npm run test:watch
+```
+
+run tests once
+```bash
+docker compose exec server npm run test
 ```
 
 ## How to test SQL queries
