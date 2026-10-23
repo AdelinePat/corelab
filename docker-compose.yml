@@ -41,6 +41,8 @@ services:
       - type: bind
         source: ./queries.sql
         target: /queries.sql
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 5s
@@ -56,6 +58,15 @@ services:
     environment:
       CLIENT_PORT: ${CLIENT_PORT}
       SERVER_PORT: ${SERVER_PORT}
+      JWT_SECRET: ${JWT_SECRET}
+      MYSQL_HOST: sql-db
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MONGO_HOST: mongo-db
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
     volumes:
       - type: bind
         source: ./client
