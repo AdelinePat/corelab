@@ -10,26 +10,73 @@ LMS project
 | Database NoSQL   | MongoDB 9.0.4                             |
 
 ## Prerequisites
+
 - Docker installed and running
 
 ## Quick Start
-Start everything services
+### Create your .env file
+```bash
+cp .env.template .env
+```
+Replace the variable value with yours
+
+### Start all services
+
 ```bash
 docker compose up
 ```
-Start a specific service
+
+### Start a specific service
+
 ```bash
 docker compose up server
 ```
 
-Stop every services
+### Stop all services
+
 ```bash
 docker compose down
 ```
-Stop everything and delete volumes
+
+### Stop everything and delete volumes
+
 ```bash
 docker compose down -v
 ```
+
+## Design notes
+- Passwords: argon2 (slow on purpose). Refresh tokens: SHA-256 (random, so no need).
+- Auth: short-lived JWT access token (in memory) + refresh token (httpOnly cookie, stored hashed in MySQL).
+- No ODM for MongoDB: official driver + validation in code.
+
 ## Setup info
+
 Client and server share the same dockerfile, they get their own package.json and package-lock.json from the context provided by docker-compose.yml
-Every port are set through environment variables, make sure to create your own using `.env.template`
+Every port is set through environment variables, make sure to create your own using `.env.template`
+`init.sql` and `mongo-db-init.js` run only once at the first container startup. To refresh everything you need to do `docker compose down -v` to delete volumes
+
+### Install a new dependency
+Packages with compiled code (like argon2) must be built for the container’s OS, not yours.
+```bash
+docker compose run --rm <service name> npm install <dependency name>
+```
+
+## How to test SQL queries
+
+Create an empty `queries.sql` at the project root **before the first `docker compose up`** (it is git-ignored, so a fresh clone doesn't have it):
+
+```bash
+touch queries.sql
+```
+
+### Open an interactive MySQL shell inside the container:
+
+```bash
+docker compose exec sql-db sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
+```
+
+### Run the content of `queries.sql`:
+
+```bash
+docker compose exec sql-db sh -c 'mysql -t -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE" < /queries.sql'
+```
