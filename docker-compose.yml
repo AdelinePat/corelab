@@ -49,10 +49,10 @@ services:
       timeout: 3s
       retries: 20
       start_period: 20s
-  client: # in progress and server service is still missing, which is normal at this point
+  client:
     build:
-      context: ./client          # COPY paths are relative to this folder
-      dockerfile: ../Dockerfile  # the Dockerfile path is relative to the context
+      context: ./client
+      dockerfile: ../Dockerfile
     depends_on:
       - server
     environment:
