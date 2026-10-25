@@ -38,7 +38,8 @@ describe("readMongoConfig", () => {
             const missingEnv = { ...VALID_ENV, [name]: undefined };
             expect(readMongoConfig(missingEnv)).toEqual({
                 ok: false,
-                problems: [`${name} is missing`],
+                missing: [`${name} is missing`],
+                invalid: [],
             });
         },
     );
@@ -49,7 +50,8 @@ describe("readMongoConfig", () => {
             const blankEnv = { ...VALID_ENV, [name]: "   " };
             expect(readMongoConfig(blankEnv)).toEqual({
                 ok: false,
-                problems: [`${name} is missing`],
+                missing: [`${name} is missing`],
+                invalid: [],
             });
         },
     );
@@ -62,10 +64,11 @@ describe("readMongoConfig", () => {
         };
         expect(readMongoConfig(missingEnvVariables)).toEqual({
             ok: false,
-            problems: [
+            missing: [
                 "MONGO_DB_LESSONS is missing",
                 "MONGO_PASSWORD is missing",
             ],
+            invalid: [],
         });
     });
 });

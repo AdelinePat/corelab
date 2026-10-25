@@ -30,7 +30,8 @@ export function readMongoConfig(env: Env): ConfigResult<MongoConfig> {
     if (missing.length > 0) {
         return {
             ok: false,
-            problems: missing.map((name) => `${name} is missing`),
+            missing: missing.map((name) => `${name} is missing`),
+            invalid: []
         };
     }
     return {

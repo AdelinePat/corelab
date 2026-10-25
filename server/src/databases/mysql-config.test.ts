@@ -38,7 +38,8 @@ describe("readMysqlConfig", () => {
             const missingEnv = { ...VALID_ENV, [name]: undefined };
             expect(readMysqlConfig(missingEnv)).toEqual({
                 ok: false,
-                problems: [`${name} is missing`],
+                missing: [`${name} is missing`],
+                invalid: [],
             });
         },
     );
@@ -49,7 +50,8 @@ describe("readMysqlConfig", () => {
             const blankEnv = { ...VALID_ENV, [name]: "   " };
             expect(readMysqlConfig(blankEnv)).toEqual({
                 ok: false,
-                problems: [`${name} is missing`],
+                missing: [`${name} is missing`],
+                invalid: [],
             });
         },
     );
@@ -62,10 +64,8 @@ describe("readMysqlConfig", () => {
         };
         expect(readMysqlConfig(missingEnvVariables)).toEqual({
             ok: false,
-            problems: [
-                "MYSQL_DATABASE is missing",
-                "MYSQL_PASSWORD is missing",
-            ],
+            missing: ["MYSQL_DATABASE is missing", "MYSQL_PASSWORD is missing"],
+            invalid: [],
         });
     });
 });
