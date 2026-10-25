@@ -2,7 +2,7 @@ import { type MysqlConfig, readMysqlConfig } from "../databases/mysql-config";
 import { type MongoConfig, readMongoConfig } from "../databases/mongo-config";
 import { type ServerConfig, readServerConfig } from "./server-config";
 import { type JwtConfig, readJwtConfig } from "./jwt-config";
-import type { ConfigResult, Env } from "./config-types";
+import type { Env } from "./config-types";
 
 export class ConfigError extends Error {
     constructor(
