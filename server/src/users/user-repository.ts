@@ -1,7 +1,10 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type { NewUserRecord, Role, User } from "./user-types";
+import RamError from "../errors/ram-error";
+import { ErrorCode } from "../errors/error-code";
+import type { QueryError } from "mysql2";
 
-type Queryable = Pick<Pool, "execute">;   // anything that can run a statement
+type Queryable = Pick<Pool, "execute">; // anything that can run a statement
 
 function toUser(row: RowDataPacket): User {
     return {
@@ -13,15 +16,73 @@ function toUser(row: RowDataPacket): User {
     };
 }
 
-export async function createUser(db: Queryable, record: NewUserRecord): Promise<number> {
-    const sql = "INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)";
-    const values = [record.lastname, record.firstname, record.email, record.role, record.passwordHash];
-    const [result] = await db.execute<ResultSetHeader>(sql, values);
-    return result.insertId;
+export async function createUser(
+    db: Queryable,
+    record: NewUserRecord,
+): Promise<number> {
+    const sql =
+        "INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)";
+    const values = [
+        record.lastname,
+        record.firstname,
+        record.email,
+        record.role,
+        record.passwordHash,
+    ];
+
+    try {
+        const [result] = await db.execute<ResultSetHeader>(sql, values);
+        return result.insertId;
+    } catch (err) {
+        if (isDuplicateEntry(err)) {
+            throw new RamError(
+                ErrorCode.Conflict,
+                `A user with the email ${record.email} already exists`,
+                { cause: err },
+            );
+        }
+        throw err;
+    }
 }
 
-export async function getUserByEmail(db: Queryable, email: string): Promise<User | null> {
-    const sql = "SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ?";
+function isDuplicateEntry(err: unknown): err is QueryError {
+    return err instanceof Error && "code" in err && err.code === "ER_DUP_ENTRY";
+}
+
+export async function createUsers(
+    pool: Pool,
+    records: NewUserRecord[],
+): Promise<{ id: number; email: string }[]> {
+    const conn = await pool.getConnection();
+    const created: { id: number; email: string }[] = [];
+
+    try {
+        await conn.beginTransaction();
+        for (const user of records) {
+            const id = await createUser(conn, user);
+            created.push({ id, email: user.email });
+        }
+        await conn.commit();
+        return created;
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            // Log rollback error, but don't mask the original error
+            console.error("Rollback failed:", rollbackErr);
+        }
+        throw err;
+    } finally {
+        conn.release();
+    }
+}
+
+export async function getUserByEmail(
+    db: Queryable,
+    email: string,
+): Promise<User | null> {
+    const sql =
+        "SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ?";
     const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
     return rows.length > 0 ? toUser(rows[0]) : null;
 }
