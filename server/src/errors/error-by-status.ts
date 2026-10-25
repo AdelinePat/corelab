@@ -9,4 +9,5 @@ export const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
     [ErrorCode.Timeout]: 504,
     [ErrorCode.UnsupportedMediaType]: 415,
     [ErrorCode.TooManyRequests]: 429,
+    [ErrorCode.Conflict]: 409,
 };
