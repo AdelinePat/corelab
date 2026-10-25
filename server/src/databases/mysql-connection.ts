@@ -1,0 +1,13 @@
+import { type MysqlConfig } from "./mysql-config";
+import { createPool, type Pool } from "mysql2/promise";
+
+export function createMysqlPool(config: MysqlConfig): Pool {
+    return createPool({
+        host: config.host,
+        user: config.user,
+        password: config.password,
+        database: config.database,
+        waitForConnections: true,
+        connectionLimit: 10,
+    });
+}
