@@ -3,6 +3,6 @@ import { ErrorCode } from '../errors/error-code'
 
 export class CsvParseError extends RamError {
     constructor(message: string, options?: { cause?: unknown }) {
-        super(message, ErrorCode.CsvInvalid, options);
+        super(ErrorCode.CsvInvalid, message, options);
     }
 }

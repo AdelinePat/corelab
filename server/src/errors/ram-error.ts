@@ -1,10 +1,11 @@
+import type { ErrorCode } from "./error-code";
+
 export default class RamError extends Error {
-    constructor(
-        message: string,
-        public readonly code: string, // stable identifier, e.g. 'CSV_INVALID'
-        options?: { cause?: unknown },
-    ) {
-        super(message, options); // 'cause' keeps the original error attached
-        this.name = new.target.name; // shows 'CsvParseError' in logs, not 'Error'
+    readonly code: ErrorCode;          // ← not "string"
+
+    constructor(code: ErrorCode, message: string, options?: ErrorOptions) {
+        super(message, options);
+        this.name = "RamError";
+        this.code = code;
     }
 }
