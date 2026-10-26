@@ -1,6 +1,5 @@
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { type NewUserRecord, Role } from './user-types';
-
 import {
     describe,
     it,

@@ -1,10 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { buildApp } from '../app';
 import { importUsersFromCsv } from './user-service';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
-import { beforeEach } from 'node:test';
 
 vi.mock('./user-service', () => ({
     importUsersFromCsv: vi.fn(),
