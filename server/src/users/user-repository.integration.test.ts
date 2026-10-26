@@ -13,12 +13,13 @@ import {
 import { randomUUID } from 'node:crypto';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
-import { createUser } from './user-repository';
+import { createUser, createUsers } from './user-repository';
 import { ErrorCode } from '../errors/error-code';
 
 describe('createUser', () => {
     let pool: Pool;
     let connection: PoolConnection;
+    const createdEmails: string[] = [];
 
     beforeAll(() => {
         const result = readMysqlConfig(process.env);
@@ -42,6 +43,13 @@ describe('createUser', () => {
     afterEach(async () => {
         await connection.rollback(); // undo everything the test did
         connection.release(); // give the connection back to the pool
+
+        if (createdEmails.length > 0) {
+            await pool.query('DELETE FROM users WHERE email IN (?)', [
+                createdEmails,
+            ]);
+            createdEmails.length = 0;
+        }
     });
 
     function buildRecord(): NewUserRecord {
@@ -83,5 +91,40 @@ describe('createUser', () => {
             code: ErrorCode.Conflict,
             details: { email: record.email },
         });
+    });
+
+    it('should insert all users and return their ids when the records are valid', async () => {
+        const records = [buildRecord(), buildRecord()];
+        createdEmails.push(...records.map((r) => r.email));
+
+        const result = await createUsers(pool, records);
+
+        const [rows] = await pool.query<RowDataPacket[]>(
+            'SELECT id, email FROM users WHERE email IN (?) ORDER BY id',
+            [records.map((r) => r.email)],
+        );
+
+        expect(rows).toEqual(result);
+    });
+
+    it('should save none of the users when one email already exists', async () => {
+        const existing = buildRecord();
+        const fresh = buildRecord();
+        createdEmails.push(existing.email, fresh.email); // cleanup, even if the test fails
+
+        await createUsers(pool, [existing]);
+
+        await expect(
+            createUsers(pool, [fresh, existing]),
+        ).rejects.toMatchObject({
+            code: ErrorCode.Conflict,
+            details: { email: existing.email },
+        });
+
+        const [rows] = await pool.query<RowDataPacket[]>(
+            'SELECT email FROM users WHERE email = ?',
+            [fresh.email],
+        );
+        expect(rows).toHaveLength(0);
     });
 });
