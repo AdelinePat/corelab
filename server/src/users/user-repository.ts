@@ -1,10 +1,10 @@
-import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import type { NewUserRecord, Role, User } from "./user-types";
-import RamError from "../errors/ram-error";
-import { ErrorCode } from "../errors/error-code";
-import type { QueryError } from "mysql2";
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { NewUserRecord, Role, User } from './user-types';
+import RamError from '../errors/ram-error';
+import { ErrorCode } from '../errors/error-code';
+import type { QueryError } from 'mysql2';
 
-type Queryable = Pick<Pool, "execute">; // anything that can run a statement
+type Queryable = Pick<Pool, 'execute'>; // anything that can run a statement
 
 function toUser(row: RowDataPacket): User {
     return {
@@ -21,7 +21,7 @@ export async function createUser(
     record: NewUserRecord,
 ): Promise<number> {
     const sql =
-        "INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)";
+        'INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)';
     const values = [
         record.lastname,
         record.firstname,
@@ -38,7 +38,7 @@ export async function createUser(
             throw new RamError(
                 ErrorCode.Conflict,
                 `A user with the email ${record.email} already exists`,
-                { cause: err },
+                { cause: err, details: { email: record.email } },
             );
         }
         throw err;
@@ -46,7 +46,7 @@ export async function createUser(
 }
 
 function isDuplicateEntry(err: unknown): err is QueryError {
-    return err instanceof Error && "code" in err && err.code === "ER_DUP_ENTRY";
+    return err instanceof Error && 'code' in err && err.code === 'ER_DUP_ENTRY';
 }
 
 export async function createUsers(
@@ -69,7 +69,7 @@ export async function createUsers(
             await conn.rollback();
         } catch (rollbackErr) {
             // Log rollback error, but don't mask the original error
-            console.error("Rollback failed:", rollbackErr);
+            console.error('Rollback failed:', rollbackErr);
         }
         throw err;
     } finally {
@@ -82,7 +82,7 @@ export async function getUserByEmail(
     email: string,
 ): Promise<User | null> {
     const sql =
-        "SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ?";
+        'SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ?';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
     return rows.length > 0 ? toUser(rows[0]) : null;
 }

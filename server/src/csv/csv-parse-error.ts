@@ -1,8 +1,8 @@
-import RamError from '../errors/ram-error';
-import { ErrorCode } from '../errors/error-code'
+import RamError, { type RamErrorOptions } from '../errors/ram-error';
+import { ErrorCode } from '../errors/error-code';
 
 export class CsvParseError extends RamError {
-    constructor(message: string, options?: { cause?: unknown }) {
+    constructor(message: string, options?: RamErrorOptions) {
         super(ErrorCode.CsvInvalid, message, options);
     }
 }

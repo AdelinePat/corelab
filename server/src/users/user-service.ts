@@ -14,7 +14,7 @@ export async function importUsersFromCsv(pool: Pool, text: string) {
         throw new RamError(
             ErrorCode.ValidationFailed,
             "The CSV file is invalid",
-            { cause: result.errors },
+            { details: result.errors },
         );
     }
     return importUsers(pool, result.items);
@@ -30,5 +30,5 @@ async function importUsers(pool: Pool, users: NewUser[]) {
         });
     }
     const createdUsers = await createUsers(pool, records);
-    return { importCount: createdUsers.length, createdUsers: createdUsers };
+    return { importedCount: createdUsers.length, createdUsers: createdUsers };
 }

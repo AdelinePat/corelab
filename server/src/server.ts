@@ -16,11 +16,12 @@ const app = Fastify({ logger: true });
 
 app.setErrorHandler((error, request, reply) => {
     if (error instanceof RamError) {
+        if (error.cause) request.log.error(error.cause);  
         const status = HTTP_STATUS_BY_CODE[error.code];
         return reply.code(status).send({
             code: error.code,
             message: error.message,
-            details: error.cause,
+            details: error.details,
         });
     }
     // Fastify's own errors (413 too large, 415 wrong type) have a statusCode
