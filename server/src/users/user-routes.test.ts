@@ -129,4 +129,24 @@ describe('POST /api/users/import', () => {
             details: rowErrors,
         });
     });
+
+    it('should answer 415 when the body is valid JSON', async () => {
+        // Arrange
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'application/json' },
+            payload: {
+                lastname: 'Smith',
+                firstname: 'Alice',
+                email: 'alice@example.com',
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(415);
+    });
 });
