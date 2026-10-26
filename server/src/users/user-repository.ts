@@ -1,5 +1,5 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { NewUserRecord, Role, User } from './user-types';
+import type { NewUserRecord, Role, User, UserForLogin } from './user-types';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 import type { QueryError } from 'mysql2';
@@ -13,6 +13,14 @@ function toUser(row: RowDataPacket): User {
         firstname: row.firstname,
         email: row.email,
         role: row.role as Role,
+    };
+}
+
+function toUserForLogin(row: RowDataPacket): UserForLogin {
+    return {
+        ...toUser(row),
+        passwordHash: row.password_hash,
+        passwordChangedAt: row.password_changed_at ?? null,
     };
 }
 
@@ -82,7 +90,20 @@ export async function getUserByEmail(
     email: string,
 ): Promise<User | null> {
     const sql =
-        'SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ?';
+        'SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ? AND deleted_at IS NULL';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
     return rows.length > 0 ? toUser(rows[0]) : null;
+}
+
+export async function findUserForLogin(
+    db: Queryable,
+    email: string,
+): Promise<UserForLogin | null> {
+    const sql =
+        'SELECT id, firstname, lastname, email, `role`, password_hash, ' +
+        'password_changed_at FROM users ' +
+        'WHERE email = ? AND deleted_at IS NULL';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
+
+    return rows.length > 0 ? toUserForLogin(rows[0]) : null;
 }
