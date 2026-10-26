@@ -7,4 +7,5 @@ export enum ErrorCode {
     Timeout = 'TIMEOUT',
     UnsupportedMediaType = 'UNSUPPORTED_MEDIA_TYPE',
     TooManyRequests = 'TOO_MANY_REQUESTS',
+    Conflict = 'CONFLICT',
 }
