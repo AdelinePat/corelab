@@ -1,0 +1,132 @@
+import { describe, it, expect, vi } from 'vitest';
+import type { Pool } from 'mysql2/promise';
+import { buildApp } from '../app';
+import { importUsersFromCsv } from './user-service';
+import { ErrorCode } from '../errors/error-code';
+import RamError from '../errors/ram-error';
+import { beforeEach } from 'node:test';
+
+vi.mock('./user-service', () => ({
+    importUsersFromCsv: vi.fn(),
+}));
+
+describe('POST /api/users/import', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it('should answer 201 with the service result when the CSV is valid', async () => {
+        // Arrange
+        const serviceResult = {
+            importedCount: 1,
+            createdUsers: [{ id: 1, email: 'alice@example.com' }],
+        };
+        vi.mocked(importUsersFromCsv).mockResolvedValue(serviceResult);
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'text/csv' },
+            payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(serviceResult);
+    });
+
+    it('should answer 409 with only the safe details when the service throws Conflict', async () => {
+        // Arrange
+        const conflict = new RamError(
+            ErrorCode.Conflict,
+            'A user with the email alice@example.com already exists',
+            {
+                cause: new Error('SQL: INSERT INTO users ...'), // internal, must not leak
+                details: { email: 'alice@example.com' },
+            },
+        );
+        vi.mocked(importUsersFromCsv).mockRejectedValue(conflict);
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'text/csv' },
+            payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toEqual({
+            code: ErrorCode.Conflict,
+            message: 'A user with the email alice@example.com already exists',
+            details: { email: 'alice@example.com' },
+        });
+    });
+
+    it('should answer 415 when the content type is not supported', async () => {
+        // Arrange
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'application/xml' },
+            payload: '<users></users>',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(415);
+    });
+
+    it('should answer 413 when the body is larger than 1 MB', async () => {
+        // Arrange
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'text/csv' },
+            payload: 'a'.repeat(1_000_001),
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(413);
+    });
+
+    it('should answer 422 with the row errors when the service throws ValidationFailed', async () => {
+        // Arrange
+        const rowErrors = [{ line: 2, message: 'invalid email' }];
+        vi.mocked(importUsersFromCsv).mockRejectedValue(
+            new RamError(
+                ErrorCode.ValidationFailed,
+                'The CSV file is invalid',
+                {
+                    details: rowErrors,
+                },
+            ),
+        );
+        const app = buildApp({} as Pool, false);
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'text/csv' },
+            payload: 'lastname;firstname;email\nSmith;Alice;not-an-email',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toEqual({
+            code: ErrorCode.ValidationFailed,
+            message: 'The CSV file is invalid',
+            details: rowErrors,
+        });
+    });
+});
