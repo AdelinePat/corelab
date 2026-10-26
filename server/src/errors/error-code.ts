@@ -1,5 +1,6 @@
 export enum ErrorCode {
     CsvInvalid = 'CSV_INVALID',
+    HtmlInvalid = 'HTML_INVALID',
     ValidationFailed = 'VALIDATION_FAILED',
     NotFound = 'NOT_FOUND',
     Unauthorized = 'UNAUTHORIZED',
