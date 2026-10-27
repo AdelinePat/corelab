@@ -1,0 +1,29 @@
+export enum Role {
+    Student = 'student',
+    Admin = 'admin',
+}
+
+// what the importer produces (only what the CSV contains)
+export type NewUser = {
+    lastname: string;
+    firstname: string;
+    email: string;
+    role?: Role;
+};
+
+// what the repository creates in the DB (the service adds role + hash)
+export type NewUserRecord = NewUser & { role: Role; passwordHash: string };
+
+// what comes back from the DB (has an id, never sent with its hash)
+export type User = {
+    id: number;
+    lastname: string;
+    firstname: string;
+    email: string;
+    role: Role;
+};
+
+export type UserForLogin = User & {
+    passwordHash: string;
+    passwordChangedAt: Date | null;
+};
