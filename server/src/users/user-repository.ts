@@ -1,0 +1,108 @@
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { NewUserRecord, Role, User, UserForLogin } from './user-types';
+import RamError from '../errors/ram-error';
+import { ErrorCode } from '../errors/error-code';
+import type { QueryError } from 'mysql2';
+import { type Queryable } from "../databases/mysql-connection"
+
+function toUser(row: RowDataPacket): User {
+    return {
+        id: row.id,
+        lastname: row.lastname,
+        firstname: row.firstname,
+        email: row.email,
+        role: row.role as Role,
+    };
+}
+
+function toUserForLogin(row: RowDataPacket): UserForLogin {
+    return {
+        ...toUser(row),
+        passwordHash: row.password_hash,
+        passwordChangedAt: row.password_changed_at ?? null,
+    };
+}
+
+export async function createUser(
+    db: Queryable,
+    record: NewUserRecord,
+): Promise<number> {
+    const sql =
+        'INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)';
+    const values = [
+        record.lastname,
+        record.firstname,
+        record.email,
+        record.role,
+        record.passwordHash,
+    ];
+
+    try {
+        const [result] = await db.execute<ResultSetHeader>(sql, values);
+        return result.insertId;
+    } catch (err) {
+        if (isDuplicateEntry(err)) {
+            throw new RamError(
+                ErrorCode.Conflict,
+                `A user with the email ${record.email} already exists`,
+                { cause: err, details: { email: record.email } },
+            );
+        }
+        throw err;
+    }
+}
+
+function isDuplicateEntry(err: unknown): err is QueryError {
+    return err instanceof Error && 'code' in err && err.code === 'ER_DUP_ENTRY';
+}
+
+export async function createUsers(
+    pool: Pool,
+    records: NewUserRecord[],
+): Promise<{ id: number; email: string }[]> {
+    const conn = await pool.getConnection();
+    const created: { id: number; email: string }[] = [];
+
+    try {
+        await conn.beginTransaction();
+        for (const user of records) {
+            const id = await createUser(conn, user);
+            created.push({ id, email: user.email });
+        }
+        await conn.commit();
+        return created;
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            // Log rollback error, but don't mask the original error
+            console.error('Rollback failed:', rollbackErr);
+        }
+        throw err;
+    } finally {
+        conn.release();
+    }
+}
+
+export async function getUserByEmail(
+    db: Queryable,
+    email: string,
+): Promise<User | null> {
+    const sql =
+        'SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ? AND deleted_at IS NULL';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
+    return rows.length > 0 ? toUser(rows[0]) : null;
+}
+
+export async function findUserForLogin(
+    db: Queryable,
+    email: string,
+): Promise<UserForLogin | null> {
+    const sql =
+        'SELECT id, firstname, lastname, email, `role`, password_hash, ' +
+        'password_changed_at FROM users ' +
+        'WHERE email = ? AND deleted_at IS NULL';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
+
+    return rows.length > 0 ? toUserForLogin(rows[0]) : null;
+}

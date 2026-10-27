@@ -9,8 +9,9 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "typecheck:watch": "tsc --noEmit --watch",
-    "test": "vitest run",
-    "test:watch": "vitest"
+    "test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
+    "test:watch": "vitest --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
+    "test:integration": "vitest run integration"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.3",
