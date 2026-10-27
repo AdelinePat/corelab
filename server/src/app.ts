@@ -1,12 +1,14 @@
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import RamError from './errors/ram-error';
 import { HTTP_STATUS_BY_CODE } from './errors/error-by-status';
 import { registerUserRoutes } from './users/user-routes';
+import fastifyJwt from '@fastify/jwt';
+import { type RamConfig } from './config/config';
+import { registerAuthRoutes } from './auth/auth-routes';
+import fastifyCookie from '@fastify/cookie';
 
-export function buildApp(pool: Pool, logger = true) {
-    const app = Fastify({ logger });
-
+function errorHandler(app: FastifyInstance) {
     app.setErrorHandler((error, request, reply) => {
         if (error instanceof RamError) {
             if (error.cause) request.log.error(error.cause);
@@ -26,9 +28,17 @@ export function buildApp(pool: Pool, logger = true) {
         }
         return reply.code(status).send({ message: fastifyError.message });
     });
+}
 
+export function buildApp(pool: Pool, config: RamConfig, logger = true) {
+    const app = Fastify({ logger });
+    app.register(fastifyJwt, { secret: config.jwt.secret });
+    app.register(fastifyCookie);
+
+    errorHandler(app);
     app.get('/api/health', async () => ({ status: 'ok' }));
     app.get('/api/hello', async () => ({ message: 'hello world!' }));
+    registerAuthRoutes(app, pool);
     registerUserRoutes(app, pool);
 
     return app;

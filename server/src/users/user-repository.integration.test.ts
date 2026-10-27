@@ -1,6 +1,5 @@
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { type NewUserRecord, Role } from './user-types';
-
 import {
     describe,
     it,
@@ -13,10 +12,10 @@ import {
 import { randomUUID } from 'node:crypto';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
-import { createUser, createUsers } from './user-repository';
+import { createUser, createUsers, findUserForLogin } from './user-repository';
 import { ErrorCode } from '../errors/error-code';
 
-describe('createUser', () => {
+describe('user-repository', () => {
     let pool: Pool;
     let connection: PoolConnection;
     const createdEmails: string[] = [];
@@ -126,5 +125,37 @@ describe('createUser', () => {
             [fresh.email],
         );
         expect(rows).toHaveLength(0);
+    });
+
+    it('should return the user with its hash when the email exists', async () => {
+        // Arrange
+        const record = buildRecord();
+        const id = await createUser(connection, record);
+
+        // Act
+        const user = await findUserForLogin(connection, record.email);
+
+        // Assert
+        expect(user).not.toBeNull();
+        expect(user).toEqual({
+            id,
+            lastname: record.lastname,
+            firstname: record.firstname,
+            email: record.email,
+            role: record.role,
+            passwordHash: record.passwordHash,
+            passwordChangedAt: null,
+        });
+    });
+
+    it('should return null when the email is unknown', async () => {
+        // Arrange
+        const record = buildRecord();
+
+        // Act
+        const user = await findUserForLogin(pool, record.email);
+
+        // Assert
+        expect(user).toBeNull();
     });
 });
