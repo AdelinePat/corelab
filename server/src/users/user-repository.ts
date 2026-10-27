@@ -3,8 +3,7 @@ import type { NewUserRecord, Role, User, UserForLogin } from './user-types';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 import type { QueryError } from 'mysql2';
-
-type Queryable = Pick<Pool, 'execute'>; // anything that can run a statement
+import { type Queryable } from "../databases/mysql-connection"
 
 function toUser(row: RowDataPacket): User {
     return {

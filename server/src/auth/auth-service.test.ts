@@ -5,8 +5,11 @@ import { findUserForLogin } from '../users/user-repository';
 import { login } from './auth-service';
 import { type UserForLogin, Role } from '../users/user-types';
 import { ErrorCode } from '../errors/error-code';
+import { insertRefreshToken } from './refresh-token-repository';
+import { createHash } from 'node:crypto';
 
 vi.mock('../users/user-repository');
+vi.mock('./refresh-token-repository');
 
 describe('login', () => {
     const PASSWORD = 'MySecretPassword123!';
@@ -47,6 +50,7 @@ describe('login', () => {
 
         // nothing must be signed when the login fails
         expect(signToken).not.toHaveBeenCalled();
+        expect(insertRefreshToken).not.toHaveBeenCalled();
     });
 
     it('should throw Unauthorized when the email is unknown', async () => {
@@ -60,9 +64,10 @@ describe('login', () => {
 
         // nothing must be signed when the login fails
         expect(signToken).not.toHaveBeenCalled();
+        expect(insertRefreshToken).not.toHaveBeenCalled();
     });
 
-    it('should return the token and the user when the credentials are valid', async () => {
+    it('should return the access token, the refresh token and the user when the credentials are valid', async () => {
         // Arrange
         vi.mocked(findUserForLogin).mockResolvedValue(validUser);
 
@@ -71,7 +76,8 @@ describe('login', () => {
 
         // Assert
         expect(result).toEqual({
-            token: 'fake-token',
+            accessToken: 'fake-token',
+            refreshToken: expect.any(String),
             user: {
                 id: validUser.id,
                 lastname: validUser.lastname,
@@ -117,5 +123,37 @@ describe('login', () => {
         const result = await login(pool, signToken, validUser.email, PASSWORD);
 
         expect(JSON.stringify(result)).not.toContain(validUser.passwordHash);
+    });
+
+    it('should store the hash of the refresh token when the credentials are valid', async () => {
+        // Arrange
+        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+
+        // Act
+        const result = await login(pool, signToken, validUser.email, PASSWORD);
+
+        // Assert
+        const expectedHash = createHash('sha256')
+            .update(result.refreshToken)
+            .digest('hex');
+        expect(insertRefreshToken).toHaveBeenCalledWith(
+            pool,
+            expect.objectContaining({
+                userId: validUser.id,
+                tokenHash: expectedHash,
+            }),
+        );
+    });
+
+    it('should not store the raw refresh token when the credentials are valid', async () => {
+        // Arrange
+        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+
+        // Act
+        const result = await login(pool, signToken, validUser.email, PASSWORD);
+
+        // Assert
+        const stored = vi.mocked(insertRefreshToken).mock.calls[0][1];
+        expect(JSON.stringify(stored)).not.toContain(result.refreshToken);
     });
 });

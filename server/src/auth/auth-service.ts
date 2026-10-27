@@ -5,15 +5,33 @@ import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 import { type LoginResult } from './auth-types';
 import { type TokenPayload } from './auth-types';
+import { createHash, randomBytes } from 'node:crypto';
+import { insertRefreshToken } from './refresh-token-repository';
+import { type UserForLogin } from '../users/user-types';
+
+export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // TODO choose refresh token time to live, for now 7 days
 
 const DUMMY_HASH = await argon2.hash('anything');
 
-export async function login(
+async function generateAndSaveRefreshToken(
     pool: Pool,
-    signToken: (payload: TokenPayload) => string,
+    user: UserForLogin,
+): Promise<string> {
+    const refreshToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    await insertRefreshToken(pool, {
+        userId: user.id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    });
+    return refreshToken;
+}
+
+async function verifyAndGetUser(
+    pool: Pool,
     email: string,
     password: string,
-): Promise<LoginResult> {
+): Promise<UserForLogin> {
     const user = await findUserForLogin(pool, email);
 
     // always run verify, so the timing is the same in both cases
@@ -23,11 +41,22 @@ export async function login(
     if (!user || !passwordOk) {
         throw new RamError(ErrorCode.Unauthorized, 'Invalid email or password');
     }
+    return user;
+}
 
-    const token = signToken({ sub: String(user.id), role: user.role }); // TODO what should be the content of the token?
+export async function login(
+    pool: Pool,
+    signToken: (payload: TokenPayload) => string,
+    email: string,
+    password: string,
+): Promise<LoginResult> {
+    const user = await verifyAndGetUser(pool, email, password);
+    const accessToken = signToken({ sub: String(user.id), role: user.role }); // TODO what should be the content of the token?
+    const refreshToken = await generateAndSaveRefreshToken(pool, user);
 
     return {
-        token,
+        accessToken,
+        refreshToken,
         user: {
             id: user.id,
             firstname: user.firstname,

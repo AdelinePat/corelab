@@ -1,9 +1,16 @@
 import type { User } from '../users/user-types';
 import type { Role } from '../users/user-types';
 
+export type TokenPayload = { sub: string; role: Role };
+
+export type AuthenticatedUser = User & { mustChangePassword: boolean };
+
+// what login() returns to the route
 export type LoginResult = {
-    token: string;
-    user: User & { mustChangePassword: boolean };
+    accessToken: string;
+    refreshToken: string; // raw value: goes in the cookie, never in the body
+    user: AuthenticatedUser;
 };
 
-export type TokenPayload = { sub: string; role: Role };
+// what the HTTP body contains
+export type LoginResponseBody = Omit<LoginResult, 'refreshToken'>;
