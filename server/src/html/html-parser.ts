@@ -1,5 +1,5 @@
 import * as cheerio from 'cheerio';
-import type { HtmlDocument } from './html-parser.types';
+import type { HtmlBlockNode, HtmlDocument } from './html-parser.types';
 import { HtmlParseError } from './html-parser.error';
 
 /**
@@ -13,10 +13,46 @@ export function parseHtml(htmlContent: string): HtmlDocument {
     const $ = cheerio.load(htmlContent);
     const document: HtmlDocument = [];
 
-    // Supported HTML elements will be converted to document nodes here.
+    // Cheerio returns matching blocks in source order, preserving lesson flow.
+    $('body').find('p, h1, h2, h3, h4, h5, h6').each((_, element) => {
+      const tagName = element.tagName.toLowerCase();
+      // Inline markup is flattened to text in this first parsing step.
+      const text = $(element).text().trim();
+      const children = text ? [{ type: 'text' as const, text }] : [];
+
+      if (tagName === 'p') {
+        document.push({ type: 'paragraph', children });
+        return;
+      }
+
+      const level = getHeadingLevel(tagName);
+      if (level !== undefined) {
+        document.push({ type: 'heading', level, children });
+      }
+    });
 
     return document;
   } catch (error) {
     throw new HtmlParseError('Failed to parse HTML content', { cause: error });
+  }
+}
+
+// Converts heading tags to the numeric level required by the document type.
+function getHeadingLevel(tagName: string): Extract<HtmlBlockNode, { type: 'heading' }>['level'] | undefined {
+  switch (tagName) {
+    case 'h1':
+      return 1;
+    case 'h2':
+      return 2;
+    case 'h3':
+      return 3;
+    case 'h4':
+      return 4;
+    case 'h5':
+      return 5;
+    case 'h6':
+      return 6;
+    default:
+      return undefined;
   }
 }
