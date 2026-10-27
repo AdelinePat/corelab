@@ -13,9 +13,27 @@ export function parseHtml(htmlContent: string): HtmlDocument {
     const $ = cheerio.load(htmlContent);
     const document: HtmlDocument = [];
 
-    // Cheerio returns matching blocks in source order, preserving lesson flow.
-    $('body').find('p, h1, h2, h3, h4, h5, h6').each((_, element) => {
+    // Cheerio returns matching blocks and media in source order.
+    $('body').find('p, h1, h2, h3, h4, h5, h6, img, video, iframe').each((_, element) => {
       const tagName = element.tagName.toLowerCase();
+
+      if (tagName === 'img') {
+        document.push({
+          type: 'image',
+          src: $(element).attr('src') ?? '',
+          alt: $(element).attr('alt') ?? '',
+        });
+        return;
+      }
+
+      if (tagName === 'video' || tagName === 'iframe') {
+        document.push({
+          type: 'video',
+          src: $(element).attr('src') ?? '',
+        });
+        return;
+      }
+
       // Inline markup is flattened to text in this first parsing step.
       const text = $(element).text().trim();
       const children = text ? [{ type: 'text' as const, text }] : [];
