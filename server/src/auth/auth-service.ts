@@ -8,8 +8,7 @@ import { type TokenPayload } from './auth-types';
 import { createHash, randomBytes } from 'node:crypto';
 import { insertRefreshToken } from './refresh-token-repository';
 import { type UserForLogin } from '../users/user-types';
-
-export const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000; // TODO choose refresh token time to live, for now 7 days
+import { REFRESH_TOKEN_TTL_MS } from './auth-constants';
 
 const DUMMY_HASH = await argon2.hash('anything');
 

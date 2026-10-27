@@ -1,4 +1,4 @@
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection } from 'mysql2/promise';
 import {
     describe,
     it,
@@ -11,13 +11,11 @@ import {
 import { randomUUID } from 'node:crypto';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
-import { ErrorCode } from '../errors/error-code';
 import {
     type NewRefreshToken,
     insertRefreshToken,
     findRefreshToken,
     deleteRefreshToken,
-    type RefreshToken,
 } from './refresh-token-repository';
 import { createUser } from '../users/user-repository';
 import { Role } from '../users/user-types';
@@ -111,6 +109,8 @@ describe('refresh-token-repository', () => {
 
         // Assert
         expect(token).toBe(true);
-        expect(await findRefreshToken(connection, validRefreshToken.tokenHash)).toBeNull();
+        expect(
+            await findRefreshToken(connection, validRefreshToken.tokenHash),
+        ).toBeNull();
     });
 });
