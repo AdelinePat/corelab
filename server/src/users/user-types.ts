@@ -8,6 +8,7 @@ export type NewUser = {
     lastname: string;
     firstname: string;
     email: string;
+    dateOfBirth?: Date,
     role?: Role;
 };
 

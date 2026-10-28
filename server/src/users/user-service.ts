@@ -24,10 +24,16 @@ async function importUsers(pool: Pool, users: NewUser[]) {
     const records: NewUserRecord[] = [];
 
     for (const user of users) {
+        const dateOfBirth = user.dateOfBirth?.toISOString().slice(0, 10);
+        const partialPassword = `${user.firstname.slice(0, 1).toLowerCase()}${user.lastname.toLowerCase()}`;
+        const tempPassword = dateOfBirth
+            ? `${partialPassword}-${dateOfBirth}`
+            : partialPassword;
+
         records.push({
             ...user,
             role: user.role ?? Role.Student,
-            passwordHash: await argon2.hash('TEMP_PASSWORD'), // TODO: generate a real password hash
+            passwordHash: await argon2.hash(tempPassword), // TODO: generate a real password hash
         });
     }
     const createdUsers = await createUsers(pool, records);

@@ -13,10 +13,13 @@ vi.mock('./user-repository', () => ({
 }));
 
 describe('importUsersFromCsv', () => {
+    const mandatoryHeader = 'lastname;firstname;email;dateOfBirth';
+    const dateOfBirth = new Date('2000-01-01T00:00:00Z');
     const VALID_CSV =
-        'lastname;firstname;email\n' +
-        'Smith;Alice;alice@example.com\n' +
-        'Martin;Bob;bob@example.com';
+        mandatoryHeader +
+        '\n' +
+        'Smith;Alice;alice@example.com;2000-01-01\n' +
+        'Martin;Bob;bob@example.com;2000-01-01';
     const VALID_CREATED_USERS = [
         { id: 1, email: 'alice@example.com' },
         { id: 2, email: 'bob@example.com' },
@@ -28,7 +31,7 @@ describe('importUsersFromCsv', () => {
 
     it('should throw ValidationFailed with the row errors when the CSV is invalid', async () => {
         // Arrange
-        const csv = 'lastname;firstname;email\nSmith;Alice;not-an-email';
+        const csv = `${mandatoryHeader}\nSmith;Alice;not-an-email;2000-01-01`;
         const fakePool = {} as Pool; // never reached: the service stops before the DB
 
         // Act & Assert
@@ -63,10 +66,12 @@ describe('importUsersFromCsv', () => {
         // Assert
         expect(records).toHaveLength(2);
         for (const record of records) {
-            expect(record.passwordHash).not.toBe('TEMP_PASSWORD');
-            expect(
-                await argon2.verify(record.passwordHash, 'TEMP_PASSWORD'),
-            ).toBe(true);
+            const tempPassword = `${record.firstname.slice(0, 1).toLowerCase()}${record.lastname.toLowerCase()}-2000-01-01`;
+
+            expect(record.passwordHash).not.toBe(tempPassword);
+            expect(await argon2.verify(record.passwordHash, tempPassword)).toBe(
+                true,
+            );
         }
     });
 
@@ -84,12 +89,14 @@ describe('importUsersFromCsv', () => {
                 lastname: 'Smith',
                 firstname: 'Alice',
                 email: 'alice@example.com',
+                dateOfBirth,
                 role: Role.Student,
             },
             {
                 lastname: 'Martin',
                 firstname: 'Bob',
                 email: 'bob@example.com',
+                dateOfBirth,
                 role: Role.Student,
             },
         ]);
