@@ -1,7 +1,7 @@
 import * as cheerioLibrary from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
-import type { HtmlBlockNode, HtmlDocument, HtmlInlineNode } from './html-parser.types';
-import { HtmlParseError } from './html-parser.error';
+import type { HtmlBlockNode, HtmlDocument, HtmlInlineNode } from './html-parser-types';
+import { HtmlParseError } from './html-parser-error';
 
 type CheerioSelection = ReturnType<CheerioAPI>;
 
@@ -17,6 +17,7 @@ export function parseHtml(htmlContent: string): HtmlDocument {
     const document: HtmlDocument = [];
 
     // Cheerio returns matching blocks and media in source order.
+    // TODO : add tag <a> <strong> | <b> , <em> | <i>, <li> , <table> and children, <figure>, <figcaption>, <code>, <button>, <aside>, <article>
     cheerio('body').find('p, h1, h2, h3, h4, h5, h6, img, video, iframe').each((_, element) => {
       const tagName = element.tagName.toLowerCase();
 
@@ -48,7 +49,7 @@ export function parseHtml(htmlContent: string): HtmlDocument {
       const level = getHeadingLevel(tagName);
       if (level !== undefined) {
         document.push({ type: 'heading', level, children });
-      }
+      } // TODO translante out of range heading into p and strong or something
     });
 
     return document;
