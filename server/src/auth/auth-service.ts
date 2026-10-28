@@ -6,18 +6,25 @@ import { ErrorCode } from '../errors/error-code';
 import { type LoginResult } from './auth-types';
 import { type TokenPayload } from './auth-types';
 import { createHash, randomBytes } from 'node:crypto';
-import { insertRefreshToken } from './refresh-token-repository';
+import {
+    insertRefreshToken,
+    deleteRefreshToken,
+} from './refresh-token-repository';
 import { type UserForLogin } from '../users/user-types';
 import { REFRESH_TOKEN_TTL_MS } from './auth-constants';
 
 const DUMMY_HASH = await argon2.hash('anything');
+
+export function hashRefreshToken(raw: string): string {
+    return createHash('sha256').update(raw).digest('hex');
+}
 
 async function generateAndSaveRefreshToken(
     pool: Pool,
     user: UserForLogin,
 ): Promise<string> {
     const refreshToken = randomBytes(32).toString('hex');
-    const tokenHash = createHash('sha256').update(refreshToken).digest('hex');
+    const tokenHash = hashRefreshToken(refreshToken);
     await insertRefreshToken(pool, {
         userId: user.id,
         tokenHash,
@@ -65,4 +72,13 @@ export async function login(
             mustChangePassword: user.passwordChangedAt === null,
         },
     };
+}
+
+export async function logout(
+    pool: Pool,
+    refreshToken: string | undefined,
+): Promise<void> {
+    if (!refreshToken) return;
+    const hashedRefreshToken = hashRefreshToken(refreshToken);
+    await deleteRefreshToken(pool, hashedRefreshToken);
 }

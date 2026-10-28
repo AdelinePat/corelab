@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import argon2 from 'argon2';
 import type { Pool } from 'mysql2/promise';
 import { findUserForLogin } from '../users/user-repository';
-import { login } from './auth-service';
+import { login, logout, hashRefreshToken } from './auth-service';
 import { type UserForLogin, Role } from '../users/user-types';
 import { ErrorCode } from '../errors/error-code';
-import { insertRefreshToken } from './refresh-token-repository';
-import { createHash } from 'node:crypto';
+import {
+    insertRefreshToken,
+    deleteRefreshToken,
+} from './refresh-token-repository';
 
 vi.mock('../users/user-repository');
 vi.mock('./refresh-token-repository');
@@ -133,9 +135,7 @@ describe('login', () => {
         const result = await login(pool, signToken, validUser.email, PASSWORD);
 
         // Assert
-        const expectedHash = createHash('sha256')
-            .update(result.refreshToken)
-            .digest('hex');
+        const expectedHash = hashRefreshToken(result.refreshToken);
         expect(insertRefreshToken).toHaveBeenCalledWith(
             pool,
             expect.objectContaining({
@@ -155,5 +155,46 @@ describe('login', () => {
         // Assert
         const stored = vi.mocked(insertRefreshToken).mock.calls[0][1];
         expect(JSON.stringify(stored)).not.toContain(result.refreshToken);
+    });
+});
+
+describe('logout', () => {
+    const pool = {} as Pool; // never used, the repository is mocked
+
+    beforeEach(() => {
+        vi.clearAllMocks(); // no call history shared between tests
+    });
+
+    it('should delete the hash of the refresh token when a token is given', async () => {
+        // Arrange
+        const refreshToken = 'a'.repeat(64);
+        vi.mocked(deleteRefreshToken).mockResolvedValue(true);
+
+        // Act
+        await logout(pool, refreshToken);
+
+        // Assert
+        expect(deleteRefreshToken).toHaveBeenCalledWith(
+            pool,
+            hashRefreshToken(refreshToken),
+        );
+    });
+
+    it('should not throw when no row matches the token', async () => {
+        // Arrange
+        const refreshToken = 'a'.repeat(64);
+        vi.mocked(deleteRefreshToken).mockResolvedValue(false);
+
+        // Act & Assert
+        await expect(logout(pool, refreshToken)).resolves.toBeUndefined();
+    });
+
+    it('should not call the repository when no token is given', async () => {
+        // Act
+        await logout(pool, undefined);
+        await logout(pool, '');
+
+        // Assert
+        expect(deleteRefreshToken).not.toHaveBeenCalled();
     });
 });

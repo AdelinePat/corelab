@@ -1,12 +1,19 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
 import type { TokenPayload } from './auth-types';
-import { login } from './auth-service';
+import { login, logout } from './auth-service';
 import {
     ACCESS_TOKEN_TTL,
     REFRESH_COOKIE_NAME,
     REFRESH_COOKIE_MAX_AGE_S,
 } from './auth-constants';
+
+export const REFRESH_COOKIE_OPTIONS = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path: '/api/auth',
+} as const;
 
 type LoginBody = { email: string; password: string };
 
@@ -21,7 +28,7 @@ const loginSchema = {
     },
 };
 
-export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
+function loginRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Body: LoginBody }>(
         '/api/auth/login',
         { schema: loginSchema },
@@ -36,14 +43,29 @@ export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
 
             return reply
                 .setCookie(REFRESH_COOKIE_NAME, refreshToken, {
-                    httpOnly: true,
-                    secure: process.env.NODE_ENV === 'production',
-                    sameSite: 'strict',
-                    path: '/api/auth',
+                    ...REFRESH_COOKIE_OPTIONS,
                     maxAge: REFRESH_COOKIE_MAX_AGE_S,
                 })
                 .code(200)
                 .send(body);
         },
     );
+}
+
+function logoutRoute(app: FastifyInstance, pool: Pool) {
+    app.post('/api/auth/logout', async (request, reply) => {
+        const refreshToken = request.cookies[REFRESH_COOKIE_NAME];
+
+        await logout(pool, refreshToken);
+
+        return reply
+            .clearCookie(REFRESH_COOKIE_NAME, REFRESH_COOKIE_OPTIONS)
+            .code(204)
+            .send();
+    });
+}
+
+export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
+    loginRoute(app, pool);
+    logoutRoute(app, pool);
 }
