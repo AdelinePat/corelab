@@ -1,7 +1,7 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
 import type { TokenPayload } from './auth-types';
-import { login, logout } from './auth-service';
+import { login, logout, refresh } from './auth-service';
 import {
     ACCESS_TOKEN_TTL,
     REFRESH_COOKIE_NAME,
@@ -65,7 +65,28 @@ function logoutRoute(app: FastifyInstance, pool: Pool) {
     });
 }
 
+function refreshRoute(app: FastifyInstance, pool: Pool) {
+    app.post('/api/auth/refresh', async (request, reply) => {
+        const oldRefreshToken = request.cookies[REFRESH_COOKIE_NAME];
+
+        const signToken = (payload: TokenPayload) =>
+            app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
+
+        const result = await refresh(pool, signToken, oldRefreshToken);
+        const { refreshToken: newRefreshToken, ...body } = result;
+
+        return reply
+            .setCookie(REFRESH_COOKIE_NAME, newRefreshToken, {
+                ...REFRESH_COOKIE_OPTIONS,
+                maxAge: REFRESH_COOKIE_MAX_AGE_S,
+            })
+            .code(200)
+            .send(body);
+    });
+}
+
 export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
     loginRoute(app, pool);
     logoutRoute(app, pool);
+    refreshRoute(app, pool);
 }

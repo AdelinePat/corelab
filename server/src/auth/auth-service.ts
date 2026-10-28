@@ -1,32 +1,50 @@
 import argon2 from 'argon2';
-import { findUserForLogin } from '../users/user-repository';
+import { findUserForLogin, findUserById } from '../users/user-repository';
 import type { Pool } from 'mysql2/promise';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
-import { type LoginResult } from './auth-types';
-import { type TokenPayload } from './auth-types';
+import type {
+    TokenPayload,
+    RefreshToken,
+    LoginResult,
+    AuthenticatedUser,
+} from './auth-types';
 import { createHash, randomBytes } from 'node:crypto';
 import {
     insertRefreshToken,
     deleteRefreshToken,
+    findRefreshToken,
 } from './refresh-token-repository';
-import { type UserForLogin } from '../users/user-types';
 import { REFRESH_TOKEN_TTL_MS } from './auth-constants';
-
+import type { UserForLogin, UserWithPasswordDate } from '../users/user-types';
 const DUMMY_HASH = await argon2.hash('anything');
+
+const INVALID_REFRESH = () =>
+    new RamError(ErrorCode.Unauthorized, 'Invalid refresh token');
 
 export function hashRefreshToken(raw: string): string {
     return createHash('sha256').update(raw).digest('hex');
 }
 
+function toAuthenticatedUser(user: UserWithPasswordDate): AuthenticatedUser {
+    return {
+        id: user.id,
+        firstname: user.firstname,
+        lastname: user.lastname,
+        email: user.email,
+        role: user.role,
+        mustChangePassword: user.passwordChangedAt === null,
+    };
+}
+
 async function generateAndSaveRefreshToken(
     pool: Pool,
-    user: UserForLogin,
+    userId: number,
 ): Promise<string> {
     const refreshToken = randomBytes(32).toString('hex');
     const tokenHash = hashRefreshToken(refreshToken);
     await insertRefreshToken(pool, {
-        userId: user.id,
+        userId,
         tokenHash,
         expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
     });
@@ -58,32 +76,78 @@ export async function login(
 ): Promise<LoginResult> {
     const user = await verifyAndGetUser(pool, email, password);
     const accessToken = signToken({ sub: String(user.id), role: user.role }); // TODO what should be the content of the token?
-    const refreshToken = await generateAndSaveRefreshToken(pool, user);
+    const refreshToken = await generateAndSaveRefreshToken(pool, user.id);
 
     return {
         accessToken,
         refreshToken,
-        user: {
-            id: user.id,
-            firstname: user.firstname,
-            lastname: user.lastname,
-            email: user.email,
-            role: user.role,
-            mustChangePassword: user.passwordChangedAt === null,
-        },
+        user: toAuthenticatedUser(user),
     };
 }
 
 export async function logout(
     pool: Pool,
-    refreshToken: string | undefined,
+    rawRefreshToken: string | undefined,
 ): Promise<void> {
-    if (!refreshToken) return;
-    const hashedRefreshToken = hashRefreshToken(refreshToken);
+    if (!rawRefreshToken) return;
+    const hashedRefreshToken = hashRefreshToken(rawRefreshToken);
     await deleteRefreshToken(pool, hashedRefreshToken);
 }
 
-// export async function refresh(pool: Pool, signToken: string, rawToken: string | undefined): Promise<LoginResult> {
-//     if (!rawToken) return;
+function checkAndHashOldRefreshToken(
+    oldRefreshToken: string | undefined,
+): string {
+    if (!oldRefreshToken) throw INVALID_REFRESH();
+    // Hash the token
+    const oldRefreshTokenHash = hashRefreshToken(oldRefreshToken);
+    return oldRefreshTokenHash;
+}
 
-// }
+async function checkAndFindRefreshToken(
+    pool: Pool,
+    oldRefreshTokenHash: string,
+): Promise<RefreshToken> {
+    // Get token from db
+    const storedRefreshToken = await findRefreshToken(
+        pool,
+        oldRefreshTokenHash,
+    );
+    if (!storedRefreshToken) throw INVALID_REFRESH();
+    return storedRefreshToken;
+}
+
+async function deleteOldRefreshToken(pool: Pool, oldRefreshTokenHash: string) {
+    // Delete refresh token
+    const wasDeleted = await deleteRefreshToken(pool, oldRefreshTokenHash);
+    if (!wasDeleted) throw INVALID_REFRESH();
+}
+
+export async function refresh(
+    pool: Pool,
+    signToken: (payload: TokenPayload) => string, // callback, from the route
+    oldRefreshToken: string | undefined, // the cookie value
+): Promise<LoginResult> {
+    const oldRefreshTokenHash = checkAndHashOldRefreshToken(oldRefreshToken);
+    const storedRefreshToken = await checkAndFindRefreshToken(
+        pool,
+        oldRefreshTokenHash,
+    );
+    await deleteOldRefreshToken(pool, oldRefreshTokenHash);
+
+    // Check token expiration date
+    if (storedRefreshToken.expiresAt <= new Date()) throw INVALID_REFRESH();
+
+    // get user
+    const user = await findUserById(pool, storedRefreshToken.userId);
+    if (!user) throw INVALID_REFRESH();
+
+    // Create new token
+    const accessToken = signToken({ sub: String(user.id), role: user.role });
+    const newRefreshToken = await generateAndSaveRefreshToken(pool, user.id);
+
+    return {
+        accessToken,
+        refreshToken: newRefreshToken,
+        user: toAuthenticatedUser(user),
+    };
+}

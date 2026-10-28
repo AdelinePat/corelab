@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { buildApp } from '../app';
-import { login, logout } from './auth-service';
+import { login, logout, refresh } from './auth-service';
 import type { LoginResult, AuthenticatedUser } from './auth-types';
 import { Role } from '../users/user-types';
 import RamError from '../errors/ram-error';
@@ -49,6 +49,7 @@ afterEach(async () => {
 vi.mock('./auth-service', () => ({
     login: vi.fn(),
     logout: vi.fn(),
+    refresh: vi.fn(),
 }));
 
 describe('POST /api/auth/login', () => {
@@ -145,7 +146,6 @@ describe('POST /api/auth/logout', () => {
         ]);
     });
 
-
     it('should answer 204 and call logout with undefined when no cookie is sent', async () => {
         // Arrange
         vi.mocked(logout).mockResolvedValue(undefined);
@@ -166,5 +166,93 @@ describe('POST /api/auth/logout', () => {
                 path: '/api/auth',
             }),
         ]);
+    });
+});
+
+describe('POST /api/auth/refresh', () => {
+    it('should answer 200 with the user and set the new refresh token cookie when the cookie is valid', async () => {
+        // Arrange
+        const oldRefreshToken = 'a'.repeat(64);
+        const newRefreshToken = 'b'.repeat(64);
+        vi.mocked(refresh).mockResolvedValue({
+            accessToken: 'new-access-token',
+            refreshToken: newRefreshToken,
+            user: AUTHENTICATED_USER,
+        });
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/refresh',
+            cookies: { refreshToken: oldRefreshToken },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(refresh).toHaveBeenCalledWith(
+            expect.anything(), // the pool
+            expect.any(Function), // the signToken callback built by the route
+            oldRefreshToken, // the cookie value, read by the route
+        );
+        expect(response.json()).toEqual({
+            accessToken: 'new-access-token',
+            user: AUTHENTICATED_USER,
+        });
+        expect(response.cookies).toEqual([
+            expect.objectContaining({
+                name: 'refreshToken',
+                value: newRefreshToken,
+                httpOnly: true,
+                path: '/api/auth',
+                sameSite: 'Strict',
+            }),
+        ]);
+    });
+
+    it('should answer 401 and set no cookie when the refresh token is invalid', async () => {
+        // Arrange
+        const oldRefreshToken = 'a'.repeat(64);
+        const newRefreshToken = 'b'.repeat(64);
+        vi.mocked(refresh).mockRejectedValue(
+            new RamError(ErrorCode.Unauthorized, 'Invalid refresh token'),
+        );
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/refresh',
+            cookies: { refreshToken: oldRefreshToken },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(refresh).toHaveBeenCalledWith(
+            expect.anything(), // the pool
+            expect.any(Function), // the signToken callback built by the route
+            oldRefreshToken, // the cookie value, read by the route
+        );
+        expect(response.json()).toMatchObject({ code: ErrorCode.Unauthorized });
+    });
+
+    it('should call refresh with undefined when no cookie is sent', async () => {
+        // Arrange
+        vi.mocked(refresh).mockRejectedValue(
+            new RamError(ErrorCode.Unauthorized, 'Invalid refresh token'),
+        );
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/refresh',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(refresh).toHaveBeenCalledWith(
+            expect.anything(), // the pool
+            expect.any(Function), // the signToken callback built by the route
+            undefined, // the cookie value, read by the route
+        );
+        expect(response.json()).toMatchObject({ code: ErrorCode.Unauthorized });
     });
 });

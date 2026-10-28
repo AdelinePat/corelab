@@ -12,13 +12,13 @@ import { randomUUID } from 'node:crypto';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
 import {
-    type NewRefreshToken,
     insertRefreshToken,
     findRefreshToken,
     deleteRefreshToken,
 } from './refresh-token-repository';
 import { createUser } from '../users/user-repository';
 import { Role } from '../users/user-types';
+import type { NewRefreshToken } from './auth-types';
 
 describe('refresh-token-repository', () => {
     let pool: Pool;
