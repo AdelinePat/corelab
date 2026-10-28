@@ -74,4 +74,116 @@ describe('parseHtml', () => {
       { type: 'video', src: '/lesson.mp4' },
     ]);
   });
+
+  it('should extract inline link nodes inside paragraphs', () => {
+    expect(parseHtml('<p>Read <a href="https://example.com/guide"><strong>the guide</strong></a> now.</p>')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'Read ' },
+          {
+            type: 'link',
+            href: 'https://example.com/guide',
+            children: [{ type: 'text', text: 'the guide' }],
+          },
+          { type: 'text', text: ' now.' },
+        ],
+      },
+    ]);
+  });
+
+  it('should sanitize unsafe javascript links in paragraph content', () => {
+    expect(parseHtml('<p><a href="javascript:alert(1)">unsafe link</a></p>')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            href: 'unsafe:',
+            children: [{ type: 'text', text: 'unsafe link' }],
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('should allow valid http and https urls for images and links', () => {
+    expect(parseHtml('<p><a href="http://example.com">HTTP</a> <a href="https://example.com">HTTPS</a></p><img src="http://example.com/image.png"><img src="https://example.com/image.png">')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            href: 'http://example.com/',
+            children: [{ type: 'text', text: 'HTTP' }],
+          },
+          { type: 'text', text: ' ' },
+          {
+            type: 'link',
+            href: 'https://example.com/',
+            children: [{ type: 'text', text: 'HTTPS' }],
+          },
+        ],
+      },
+      { type: 'image', src: 'http://example.com/image.png', alt: '' },
+      { type: 'image', src: 'https://example.com/image.png', alt: '' },
+    ]);
+  });
+
+  it('should allow root-relative and dot-relative URLs when media and links use local paths', () => {
+    expect(parseHtml('<p><a href="/lessons/1">Root path</a> <a href="./guide">Relative path</a></p><img src="/images/lesson.png"><video src="./lesson.mp4"></video>')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            href: '/lessons/1',
+            children: [{ type: 'text', text: 'Root path' }],
+          },
+          { type: 'text', text: ' ' },
+          {
+            type: 'link',
+            href: './guide',
+            children: [{ type: 'text', text: 'Relative path' }],
+          },
+        ],
+      },
+      { type: 'image', src: '/images/lesson.png', alt: '' },
+      { type: 'video', src: './lesson.mp4' },
+    ]);
+  });
+
+  it('should replace unsafe URL protocols when links and media tags use them', () => {
+    expect(parseHtml('<p><a href="data:text/html,unsafe">unsafe link</a></p><img src="javascript:alert(1)"><iframe src="file:///etc/passwd"></iframe><video src="vbscript:alert(1)"></video>')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            href: 'unsafe:',
+            children: [{ type: 'text', text: 'unsafe link' }],
+          },
+        ],
+      },
+      { type: 'image', src: 'unsafe:', alt: '' },
+      { type: 'video', src: 'unsafe:' },
+      { type: 'video', src: 'unsafe:' },
+    ]);
+  });
+
+  it('should reject protocol-relative URLs when attributes use an external authority', () => {
+    expect(parseHtml('<p><a href="//example.com/page">external link</a></p><img src="//example.com/image.png">')).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            href: 'unsafe:',
+            children: [{ type: 'text', text: 'external link' }],
+          },
+        ],
+      },
+      { type: 'image', src: 'unsafe:', alt: '' },
+    ]);
+  });
 });

@@ -1,6 +1,9 @@
 import * as cheerio from 'cheerio';
-import type { HtmlBlockNode, HtmlDocument } from './html-parser.types';
+import type { CheerioAPI } from 'cheerio';
+import type { HtmlBlockNode, HtmlDocument, HtmlInlineNode } from './html-parser.types';
 import { HtmlParseError } from './html-parser.error';
+
+type CheerioSelection = ReturnType<CheerioAPI>;
 
 /**
  * Parses a raw HTML string into a structured node list (AST).
@@ -20,7 +23,7 @@ export function parseHtml(htmlContent: string): HtmlDocument {
       if (tagName === 'img') {
         document.push({
           type: 'image',
-          src: $(element).attr('src') ?? '',
+          src: sanitizeUrl($(element).attr('src') ?? ''),
           alt: $(element).attr('alt') ?? '',
         });
         return;
@@ -29,14 +32,13 @@ export function parseHtml(htmlContent: string): HtmlDocument {
       if (tagName === 'video' || tagName === 'iframe') {
         document.push({
           type: 'video',
-          src: $(element).attr('src') ?? '',
+          src: sanitizeUrl($(element).attr('src') ?? ''),
         });
         return;
       }
 
-      // Inline markup is flattened to text in this first parsing step.
-      const text = $(element).text().trim();
-      const children = text ? [{ type: 'text' as const, text }] : [];
+      const children = parseInlineChildren($, $(element));
+      trimInlineEdges(children);
 
       if (tagName === 'p') {
         document.push({ type: 'paragraph', children });
@@ -53,6 +55,103 @@ export function parseHtml(htmlContent: string): HtmlDocument {
   } catch (error) {
     throw new HtmlParseError('Failed to parse HTML content', { cause: error });
   }
+}
+
+function parseInlineChildren($: CheerioAPI, parent: CheerioSelection): HtmlInlineNode[] {
+  const children: HtmlInlineNode[] = [];
+
+  parent.contents().each((_, node) => {
+    const nodeSelection = $(node);
+
+    if (node.type === 'text') {
+      appendText(children, nodeSelection.text());
+      return;
+    }
+
+    if (node.type === 'tag' && node.name === 'a') {
+      children.push({
+        type: 'link',
+        href: sanitizeUrl(nodeSelection.attr('href') ?? ''),
+        children: parseInlineChildren($, nodeSelection),
+      });
+      return;
+    }
+
+    children.push(...parseInlineChildren($, nodeSelection));
+  });
+
+  return children;
+}
+
+function appendText(nodes: HtmlInlineNode[], text: string): void {
+  if (!text) {
+    return;
+  }
+
+  const previous = nodes[nodes.length - 1];
+  if (previous?.type === 'text') {
+    previous.text += text;
+    return;
+  }
+
+  nodes.push({ type: 'text', text });
+}
+
+function trimInlineEdges(nodes: HtmlInlineNode[]): void {
+  const first = nodes[0];
+  if (first?.type === 'text') {
+    first.text = first.text.trimStart();
+    if (!first.text) {
+      nodes.shift();
+    }
+  } else if (first?.type === 'link') {
+    trimInlineEdges(first.children);
+  }
+
+  const last = nodes[nodes.length - 1];
+  if (last?.type === 'text') {
+    last.text = last.text.trimEnd();
+    if (!last.text) {
+      nodes.pop();
+    }
+  } else if (last?.type === 'link') {
+    trimInlineEdges(last.children);
+  }
+}
+
+function sanitizeUrl(urlString: string): string {
+  const url = urlString.trim();
+  if (!url) {
+    return '';
+  }
+
+  if (/[\u0000-\u001f\u007f\\]/.test(url)) {
+    return 'unsafe:';
+  }
+
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    return url;
+  }
+
+  if (url.startsWith('./')) {
+    return url;
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+    if (
+      (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:') &&
+      parsedUrl.hostname &&
+      !parsedUrl.username &&
+      !parsedUrl.password
+    ) {
+      return parsedUrl.href;
+    }
+  } catch {
+    return 'unsafe:';
+  }
+
+  return 'unsafe:';
 }
 
 // Converts heading tags to the numeric level required by the document type.
