@@ -23,7 +23,10 @@ export type User = {
     role: Role;
 };
 
-export type UserForLogin = User & {
-    passwordHash: string;
+export type UserWithPasswordDate = User & {
     passwordChangedAt: Date | null;
+};
+
+export type UserForLogin = UserWithPasswordDate & {
+    passwordHash: string;
 };

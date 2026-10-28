@@ -1,15 +1,6 @@
 import type { ResultSetHeader, RowDataPacket } from 'mysql2';
 import { type Queryable } from '../databases/mysql-connection';
-
-export type NewRefreshToken = {
-    userId: number;
-    tokenHash: string; // SHA-256 hex, 64 chars
-    expiresAt: Date;
-};
-
-export type RefreshToken = NewRefreshToken & {
-    createdAt: Date;
-};
+import type { RefreshToken, NewRefreshToken } from './auth-types';
 
 function toNewRefreshToken(row: RowDataPacket): NewRefreshToken {
     return {

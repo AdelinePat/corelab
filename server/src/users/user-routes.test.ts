@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { buildApp } from '../app';
 import { importUsersFromCsv } from './user-service';
@@ -10,6 +10,8 @@ vi.mock('./user-service', () => ({
 }));
 
 describe('POST /api/users/import', () => {
+    let app: ReturnType<typeof buildApp>;
+
     const CONFIG = {
         server: { host: 'localhost', port: 1000 },
         jwt: {
@@ -31,6 +33,11 @@ describe('POST /api/users/import', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        app = buildApp({} as Pool, CONFIG, false);
+    });
+
+    afterEach(async () => {
+        await app.close();
     });
 
     it('should answer 201 with the service result when the CSV is valid', async () => {
@@ -40,7 +47,6 @@ describe('POST /api/users/import', () => {
             createdUsers: [{ id: 1, email: 'alice@example.com' }],
         };
         vi.mocked(importUsersFromCsv).mockResolvedValue(serviceResult);
-        const app = buildApp({} as Pool, CONFIG, false);
 
         // Act
         const response = await app.inject({
@@ -66,7 +72,6 @@ describe('POST /api/users/import', () => {
             },
         );
         vi.mocked(importUsersFromCsv).mockRejectedValue(conflict);
-        const app = buildApp({} as Pool, CONFIG, false);
 
         // Act
         const response = await app.inject({
@@ -86,9 +91,6 @@ describe('POST /api/users/import', () => {
     });
 
     it('should answer 415 when the content type is not supported', async () => {
-        // Arrange
-        const app = buildApp({} as Pool, CONFIG, false);
-
         // Act
         const response = await app.inject({
             method: 'POST',
@@ -102,9 +104,6 @@ describe('POST /api/users/import', () => {
     });
 
     it('should answer 413 when the body is larger than 1 MB', async () => {
-        // Arrange
-        const app = buildApp({} as Pool, CONFIG, false);
-
         // Act
         const response = await app.inject({
             method: 'POST',
@@ -129,7 +128,6 @@ describe('POST /api/users/import', () => {
                 },
             ),
         );
-        const app = buildApp({} as Pool, CONFIG, false);
 
         // Act
         const response = await app.inject({
@@ -149,9 +147,6 @@ describe('POST /api/users/import', () => {
     });
 
     it('should answer 415 when the body is valid JSON', async () => {
-        // Arrange
-        const app = buildApp({} as Pool, CONFIG, false);
-
         // Act
         const response = await app.inject({
             method: 'POST',

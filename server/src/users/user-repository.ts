@@ -1,9 +1,15 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import type { NewUserRecord, Role, User, UserForLogin } from './user-types';
+import type {
+    NewUserRecord,
+    Role,
+    User,
+    UserForLogin,
+    UserWithPasswordDate,
+} from './user-types';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 import type { QueryError } from 'mysql2';
-import { type Queryable } from "../databases/mysql-connection"
+import { type Queryable } from '../databases/mysql-connection';
 
 function toUser(row: RowDataPacket): User {
     return {
@@ -14,12 +20,17 @@ function toUser(row: RowDataPacket): User {
         role: row.role as Role,
     };
 }
+function toUserWithPasswordDate(row: RowDataPacket): UserWithPasswordDate {
+    return {
+        ...toUser(row),
+        passwordChangedAt: row.password_changed_at ?? null,
+    };
+}
 
 function toUserForLogin(row: RowDataPacket): UserForLogin {
     return {
-        ...toUser(row),
+        ...toUserWithPasswordDate(row),
         passwordHash: row.password_hash,
-        passwordChangedAt: row.password_changed_at ?? null,
     };
 }
 
@@ -84,16 +95,6 @@ export async function createUsers(
     }
 }
 
-export async function getUserByEmail(
-    db: Queryable,
-    email: string,
-): Promise<User | null> {
-    const sql =
-        'SELECT id, lastname, firstname, email, `role` FROM users WHERE email = ? AND deleted_at IS NULL';
-    const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
-    return rows.length > 0 ? toUser(rows[0]) : null;
-}
-
 export async function findUserForLogin(
     db: Queryable,
     email: string,
@@ -105,4 +106,17 @@ export async function findUserForLogin(
     const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
 
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
+}
+
+export async function findUserById(
+    db: Queryable,
+    userId: number,
+): Promise<UserWithPasswordDate | null> {
+    const sql =
+        'SELECT id, firstname, lastname, email, `role`, ' +
+        'password_changed_at FROM users ' +
+        'WHERE id = ? AND deleted_at IS NULL';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
+
+    return rows.length > 0 ? toUserWithPasswordDate(rows[0]) : null;
 }
