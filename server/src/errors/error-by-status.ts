@@ -2,6 +2,7 @@ import { ErrorCode } from './error-code';
 
 export const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
     [ErrorCode.CsvInvalid]: 400,
+    [ErrorCode.HtmlInvalid]: 400,
     [ErrorCode.ValidationFailed]: 422,
     [ErrorCode.NotFound]: 404,
     [ErrorCode.Forbidden]: 403,
