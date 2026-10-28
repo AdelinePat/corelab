@@ -12,55 +12,60 @@ import {
 import { randomUUID } from 'node:crypto';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
-import { createUser, createUsers, findUserForLogin } from './user-repository';
+import {
+    createUser,
+    createUsers,
+    findUserById,
+    findUserForLogin,
+} from './user-repository';
 import { ErrorCode } from '../errors/error-code';
 
-describe('user-repository', () => {
-    let pool: Pool;
-    let connection: PoolConnection;
-    const createdEmails: string[] = [];
+let pool: Pool;
+let connection: PoolConnection;
+const createdEmails: string[] = [];
 
-    beforeAll(() => {
-        const result = readMysqlConfig(process.env);
-        if (!result.ok) {
-            throw new Error(
-                `Cannot run integration tests: ${result.missing.join(', ')}`,
-            );
-        }
-        pool = createMysqlPool(result.config);
-    });
-
-    afterAll(async () => {
-        await pool.end(); // otherwise vitest hangs on open connections
-    });
-
-    beforeEach(async () => {
-        connection = await pool.getConnection();
-        await connection.beginTransaction();
-    });
-
-    afterEach(async () => {
-        await connection.rollback(); // undo everything the test did
-        connection.release(); // give the connection back to the pool
-
-        if (createdEmails.length > 0) {
-            await pool.query('DELETE FROM users WHERE email IN (?)', [
-                createdEmails,
-            ]);
-            createdEmails.length = 0;
-        }
-    });
-
-    function buildRecord(): NewUserRecord {
-        return {
-            lastname: 'Doe',
-            firstname: 'Jane',
-            email: `test-${randomUUID()}@example.com`,
-            role: Role.Student,
-            passwordHash: 'fake-hash',
-        };
+beforeAll(() => {
+    const result = readMysqlConfig(process.env);
+    if (!result.ok) {
+        throw new Error(
+            `Cannot run integration tests: ${result.missing.join(', ')}`,
+        );
     }
+    pool = createMysqlPool(result.config);
+});
 
+afterAll(async () => {
+    await pool.end(); // otherwise vitest hangs on open connections
+});
+
+beforeEach(async () => {
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+});
+
+afterEach(async () => {
+    await connection.rollback(); // undo everything the test did
+    connection.release(); // give the connection back to the pool
+
+    if (createdEmails.length > 0) {
+        await pool.query('DELETE FROM users WHERE email IN (?)', [
+            createdEmails,
+        ]);
+        createdEmails.length = 0;
+    }
+});
+
+function buildRecord(): NewUserRecord {
+    return {
+        lastname: 'Doe',
+        firstname: 'Jane',
+        email: `test-${randomUUID()}@example.com`,
+        role: Role.Student,
+        passwordHash: 'fake-hash',
+    };
+}
+
+describe('createUser', () => {
     it('should insert the user when the record is valid', async () => {
         const record = buildRecord();
 
@@ -91,7 +96,9 @@ describe('user-repository', () => {
             details: { email: record.email },
         });
     });
+});
 
+describe('createUsers', () => {
     it('should insert all users and return their ids when the records are valid', async () => {
         const records = [buildRecord(), buildRecord()];
         createdEmails.push(...records.map((r) => r.email));
@@ -126,7 +133,9 @@ describe('user-repository', () => {
         );
         expect(rows).toHaveLength(0);
     });
+});
 
+describe('findUserForLogin', () => {
     it('should return the user with its hash when the email exists', async () => {
         // Arrange
         const record = buildRecord();
@@ -159,3 +168,34 @@ describe('user-repository', () => {
         expect(user).toBeNull();
     });
 });
+
+describe('findUserById', () => {
+    it('should return the user without its hash when the id exists', async () => {
+        // Arrange
+        const record = buildRecord();
+        const id = await createUser(connection, record);
+
+        // Act
+        const user = await findUserById(connection, id);
+
+        // Assert
+        expect(user).not.toBeNull();
+        expect(user).toEqual({
+            id,
+            lastname: record.lastname,
+            firstname: record.firstname,
+            email: record.email,
+            role: record.role,
+            passwordChangedAt: null,
+        });
+    });
+
+    it('should return null when the id is unknown', async () => {
+        // Act
+        const user = await findUserById(pool, 0);
+
+        // Assert
+        expect(user).toBeNull();
+    });
+});
+

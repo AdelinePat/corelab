@@ -82,3 +82,8 @@ export async function logout(
     const hashedRefreshToken = hashRefreshToken(refreshToken);
     await deleteRefreshToken(pool, hashedRefreshToken);
 }
+
+// export async function refresh(pool: Pool, signToken: string, rawToken: string | undefined): Promise<LoginResult> {
+//     if (!rawToken) return;
+
+// }
