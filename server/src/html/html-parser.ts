@@ -1,4 +1,4 @@
-import * as cheerio from 'cheerio';
+import * as cheerioLibrary from 'cheerio';
 import type { CheerioAPI } from 'cheerio';
 import type { HtmlBlockNode, HtmlDocument, HtmlInlineNode } from './html-parser.types';
 import { HtmlParseError } from './html-parser.error';
@@ -13,18 +13,18 @@ type CheerioSelection = ReturnType<CheerioAPI>;
  */
 export function parseHtml(htmlContent: string): HtmlDocument {
   try {
-    const $ = cheerio.load(htmlContent);
+    const cheerio = cheerioLibrary.load(htmlContent);
     const document: HtmlDocument = [];
 
     // Cheerio returns matching blocks and media in source order.
-    $('body').find('p, h1, h2, h3, h4, h5, h6, img, video, iframe').each((_, element) => {
+    cheerio('body').find('p, h1, h2, h3, h4, h5, h6, img, video, iframe').each((_, element) => {
       const tagName = element.tagName.toLowerCase();
 
       if (tagName === 'img') {
         document.push({
           type: 'image',
-          src: sanitizeUrl($(element).attr('src') ?? ''),
-          alt: $(element).attr('alt') ?? '',
+          src: sanitizeUrl(cheerio(element).attr('src') ?? ''),
+          alt: cheerio(element).attr('alt') ?? '',
         });
         return;
       }
@@ -32,12 +32,12 @@ export function parseHtml(htmlContent: string): HtmlDocument {
       if (tagName === 'video' || tagName === 'iframe') {
         document.push({
           type: 'video',
-          src: sanitizeUrl($(element).attr('src') ?? ''),
+          src: sanitizeUrl(cheerio(element).attr('src') ?? ''),
         });
         return;
       }
 
-      const children = parseInlineChildren($, $(element));
+      const children = parseInlineChildren(cheerio, cheerio(element));
       trimInlineEdges(children);
 
       if (tagName === 'p') {
@@ -57,11 +57,11 @@ export function parseHtml(htmlContent: string): HtmlDocument {
   }
 }
 
-function parseInlineChildren($: CheerioAPI, parent: CheerioSelection): HtmlInlineNode[] {
+function parseInlineChildren(cheerio: CheerioAPI, parent: CheerioSelection): HtmlInlineNode[] {
   const children: HtmlInlineNode[] = [];
 
   parent.contents().each((_, node) => {
-    const nodeSelection = $(node);
+    const nodeSelection = cheerio(node);
 
     if (node.type === 'text') {
       appendText(children, nodeSelection.text());
@@ -72,15 +72,25 @@ function parseInlineChildren($: CheerioAPI, parent: CheerioSelection): HtmlInlin
       children.push({
         type: 'link',
         href: sanitizeUrl(nodeSelection.attr('href') ?? ''),
-        children: parseInlineChildren($, nodeSelection),
+        children: parseInlineChildren(cheerio, nodeSelection),
       });
       return;
     }
 
-    children.push(...parseInlineChildren($, nodeSelection));
+    appendInlineNodes(children, parseInlineChildren(cheerio, nodeSelection));
   });
 
   return children;
+}
+
+function appendInlineNodes(target: HtmlInlineNode[], nodes: HtmlInlineNode[]): void {
+  for (const node of nodes) {
+    if (node.type === 'text') {
+      appendText(target, node.text);
+    } else {
+      target.push(node);
+    }
+  }
 }
 
 function appendText(nodes: HtmlInlineNode[], text: string): void {
