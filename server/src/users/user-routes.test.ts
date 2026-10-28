@@ -4,6 +4,7 @@ import { buildApp } from '../app';
 import { importUsersFromCsv } from './user-service';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
+import { Role } from './user-types';
 
 vi.mock('./user-service', () => ({
     importUsersFromCsv: vi.fn(),
@@ -11,6 +12,7 @@ vi.mock('./user-service', () => ({
 
 describe('POST /api/users/import', () => {
     let app: ReturnType<typeof buildApp>;
+    let token: string;
 
     const CONFIG = {
         server: { host: 'localhost', port: 1000 },
@@ -31,14 +33,23 @@ describe('POST /api/users/import', () => {
         },
     };
 
-    beforeEach(() => {
+    beforeEach(async () => {
         vi.clearAllMocks();
         app = buildApp({} as Pool, CONFIG, false);
+        await app.ready();
+        token = app.jwt.sign({ sub: '1', role: Role.Admin });
     });
 
     afterEach(async () => {
         await app.close();
     });
+
+    function adminHeaders(contentType: string) {
+        return {
+            authorization: `Bearer ${token}`,
+            'content-type': contentType,
+        };
+    }
 
     it('should answer 201 with the service result when the CSV is valid', async () => {
         // Arrange
@@ -52,7 +63,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'text/csv' },
+            headers: adminHeaders('text/csv'),
             payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
         });
 
@@ -77,7 +88,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'text/csv' },
+            headers: adminHeaders('text/csv'),
             payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
         });
 
@@ -95,7 +106,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'application/xml' },
+            headers: adminHeaders('application/xml'),
             payload: '<users></users>',
         });
 
@@ -108,7 +119,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'text/csv' },
+            headers: adminHeaders('text/csv'),
             payload: 'a'.repeat(1_000_001),
         });
 
@@ -133,7 +144,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'text/csv' },
+            headers: adminHeaders('text/csv'),
             payload: 'lastname;firstname;email\nSmith;Alice;not-an-email',
         });
 
@@ -151,7 +162,7 @@ describe('POST /api/users/import', () => {
         const response = await app.inject({
             method: 'POST',
             url: '/api/users/import',
-            headers: { 'content-type': 'application/json' },
+            headers: adminHeaders('application/json'),
             payload: {
                 lastname: 'Smith',
                 firstname: 'Alice',
@@ -161,5 +172,39 @@ describe('POST /api/users/import', () => {
 
         // Assert
         expect(response.statusCode).toBe(415);
+    });
+
+    it('should answer 401 when no token is sent', async () => {
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: { 'content-type': 'text/csv' }, // no authorization header
+            payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(importUsersFromCsv).not.toHaveBeenCalled();
+    });
+
+    it('should answer 403 when the token belongs to a student', async () => {
+        // Arrange
+        const studentToken = app.jwt.sign({ sub: '2', role: Role.Student });
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: {
+                authorization: `Bearer ${studentToken}`,
+                'content-type': 'text/csv',
+            },
+            payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(importUsersFromCsv).not.toHaveBeenCalled();
     });
 });
