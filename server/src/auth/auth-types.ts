@@ -3,6 +3,10 @@ import type { Role } from '../users/user-types';
 
 export type TokenPayload = { sub: string; role: Role };
 
+export type SignToken = (payload: TokenPayload) => string;
+
+export type ChangePasswordBody = { currentPassword: string; newPassword: string };
+
 export type AuthenticatedUser = User & { mustChangePassword: boolean };
 
 // what login() returns to the route

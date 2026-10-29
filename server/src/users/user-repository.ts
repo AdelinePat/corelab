@@ -8,7 +8,7 @@ import type {
 } from './user-types';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
-import type { QueryError } from 'mysql2';
+import type { Query, QueryError } from 'mysql2';
 import { type Queryable } from '../databases/mysql-connection';
 
 function toUser(row: RowDataPacket): User {
@@ -95,7 +95,7 @@ export async function createUsers(
     }
 }
 
-export async function findUserForLogin(
+export async function findUserForLoginByEmail(
     db: Queryable,
     email: string,
 ): Promise<UserForLogin | null> {
@@ -108,6 +108,22 @@ export async function findUserForLogin(
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
 }
 
+
+export async function findUserForLoginById(
+    db: Queryable,
+    userId: number,
+): Promise<UserForLogin | null> {
+    const sql =
+        'SELECT id, firstname, lastname, email, `role`, password_hash, ' +
+        'password_changed_at FROM users ' +
+        'WHERE id = ? AND deleted_at IS NULL';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
+
+    return rows.length > 0 ? toUserForLogin(rows[0]) : null;
+}
+
+
+
 export async function findUserById(
     db: Queryable,
     userId: number,
@@ -119,4 +135,18 @@ export async function findUserById(
     const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
 
     return rows.length > 0 ? toUserWithPasswordDate(rows[0]) : null;
+}
+
+// user.repository.ts
+export async function updatePassword(
+    db: Queryable,
+    userId: number,
+    passwordHash: string,
+): Promise<boolean> {
+    const sql =
+        'UPDATE users SET password_hash = ?, password_changed_at = NOW() ' +
+        'WHERE id = ? AND deleted_at IS NULL';
+    const [result] = await db.execute<ResultSetHeader>(sql, [passwordHash, userId]);
+
+    return result.affectedRows > 0;
 }

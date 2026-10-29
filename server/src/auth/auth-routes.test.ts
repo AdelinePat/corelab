@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { buildApp } from '../app';
-import { login, logout, refresh } from './auth-service';
+import { login, logout, refresh, changePassword } from './auth-service';
 import type { LoginResult, AuthenticatedUser } from './auth-types';
 import { Role } from '../users/user-types';
-import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
+import { HTTP_STATUS_BY_CODE } from '../errors/error-by-status';
+import {
+    WrongCurrentPasswordError,
+    InvalidRefresh,
+    WrongCredentials,
+} from './auth-error';
 
 let app: ReturnType<typeof buildApp>;
+let token: string;
 
 const CONFIG = {
     server: { host: 'localhost', port: 1000 },
@@ -37,9 +43,11 @@ const AUTHENTICATED_USER: AuthenticatedUser = {
     mustChangePassword: true,
 };
 
-beforeEach(() => {
+beforeEach(async () => {
     vi.clearAllMocks();
     app = buildApp({} as Pool, CONFIG, false);
+    await app.ready();
+    token = app.jwt.sign({ sub: '1', role: Role.Admin });
 });
 
 afterEach(async () => {
@@ -50,6 +58,7 @@ vi.mock('./auth-service', () => ({
     login: vi.fn(),
     logout: vi.fn(),
     refresh: vi.fn(),
+    changePassword: vi.fn(),
 }));
 
 describe('POST /api/auth/login', () => {
@@ -92,9 +101,7 @@ describe('POST /api/auth/login', () => {
 
     it('should answer 401 when the credentials are invalid', async () => {
         // Arrange
-        vi.mocked(login).mockRejectedValue(
-            new RamError(ErrorCode.Unauthorized, 'Invalid email or password'),
-        );
+        vi.mocked(login).mockRejectedValue(new WrongCredentials());
 
         // Act
         const response = await app.inject({
@@ -213,9 +220,7 @@ describe('POST /api/auth/refresh', () => {
         // Arrange
         const oldRefreshToken = 'a'.repeat(64);
         const newRefreshToken = 'b'.repeat(64);
-        vi.mocked(refresh).mockRejectedValue(
-            new RamError(ErrorCode.Unauthorized, 'Invalid refresh token'),
-        );
+        vi.mocked(refresh).mockRejectedValue(new InvalidRefresh());
 
         // Act
         const response = await app.inject({
@@ -236,9 +241,7 @@ describe('POST /api/auth/refresh', () => {
 
     it('should call refresh with undefined when no cookie is sent', async () => {
         // Arrange
-        vi.mocked(refresh).mockRejectedValue(
-            new RamError(ErrorCode.Unauthorized, 'Invalid refresh token'),
-        );
+        vi.mocked(refresh).mockRejectedValue(new InvalidRefresh());
 
         // Act
         const response = await app.inject({
@@ -254,5 +257,117 @@ describe('POST /api/auth/refresh', () => {
             undefined, // the cookie value, read by the route
         );
         expect(response.json()).toMatchObject({ code: ErrorCode.Unauthorized });
+    });
+});
+
+describe('POST /api/auth/change-password', () => {
+    it('should return 401 when no access token is given', async () => {
+        // Act (no token and no body on purpose: only authenticate can answer 401)
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/change-password',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(changePassword).not.toHaveBeenCalled();
+    });
+
+    it('should return 400 when newPassword is missing', async () => {
+        // Arrange
+        const currentPassword = 'old-password';
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/change-password',
+            headers: { authorization: `Bearer ${token}` },
+            payload: { currentPassword },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(changePassword).not.toHaveBeenCalled();
+    });
+
+    it('should return 200 with an access token and the user, and set the refresh cookie, when the current password is correct', async () => {
+        // Arrange
+        const newRefreshToken = 'b'.repeat(64);
+        const currentPassword = 'old-password';
+        const newPassword = 'new-password';
+        const userAfterChange = {
+            ...AUTHENTICATED_USER,
+            mustChangePassword: false, // the user has just changed it
+        };
+
+        vi.mocked(changePassword).mockResolvedValue({
+            accessToken: 'new-access-token',
+            refreshToken: newRefreshToken,
+            user: userAfterChange,
+        });
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/change-password',
+            headers: { authorization: `Bearer ${token}` },
+            payload: { currentPassword, newPassword },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(changePassword).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.any(Function),
+            AUTHENTICATED_USER.id, // taken from the token, not from the body
+            currentPassword,
+            newPassword,
+        );
+        expect(response.json()).toEqual({
+            accessToken: 'new-access-token',
+            user: userAfterChange,
+        });
+        expect(response.cookies).toEqual([
+            expect.objectContaining({
+                name: 'refreshToken',
+                value: newRefreshToken,
+                httpOnly: true,
+                path: '/api/auth',
+                sameSite: 'Strict',
+            }),
+        ]);
+    });
+
+    it('should return a non-401 error when the current password is wrong', async () => {
+        // Arrange
+        const currentPassword = 'old-password';
+        const newPassword = 'new-password';
+        vi.mocked(changePassword).mockRejectedValue(
+            new WrongCurrentPasswordError(),
+        );
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/change-password',
+            headers: { authorization: `Bearer ${token}` },
+            payload: { currentPassword, newPassword },
+        });
+
+        // Assert
+        expect(response.statusCode).not.toBe(401);
+        expect(response.statusCode).toBe(
+            HTTP_STATUS_BY_CODE[ErrorCode.ValidationFailed],
+        );
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.ValidationFailed,
+        });
+        expect(changePassword).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.any(Function),
+            AUTHENTICATED_USER.id, // taken from the token, not from the body
+            currentPassword,
+            newPassword,
+        );
     });
 });
