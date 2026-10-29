@@ -16,7 +16,9 @@ import {
     createUser,
     createUsers,
     findUserById,
-    findUserForLogin,
+    findUserForLoginByEmail,
+    findUserForLoginById,
+    updatePassword,
 } from './user-repository';
 import { ErrorCode } from '../errors/error-code';
 
@@ -135,14 +137,14 @@ describe('createUsers', () => {
     });
 });
 
-describe('findUserForLogin', () => {
+describe('findUserForLoginByEmail', () => {
     it('should return the user with its hash when the email exists', async () => {
         // Arrange
         const record = buildRecord();
         const id = await createUser(connection, record);
 
         // Act
-        const user = await findUserForLogin(connection, record.email);
+        const user = await findUserForLoginByEmail(connection, record.email);
 
         // Assert
         expect(user).not.toBeNull();
@@ -162,7 +164,7 @@ describe('findUserForLogin', () => {
         const record = buildRecord();
 
         // Act
-        const user = await findUserForLogin(pool, record.email);
+        const user = await findUserForLoginByEmail(pool, record.email);
 
         // Assert
         expect(user).toBeNull();
@@ -199,3 +201,59 @@ describe('findUserById', () => {
     });
 });
 
+describe('findUserForLoginById', () => {
+    it('should return the user with its hash when the id exists', async () => {
+        // Arrange
+        const record = buildRecord();
+        const id = await createUser(connection, record);
+
+        // Act
+        const user = await findUserForLoginById(connection, id);
+
+        // Assert
+        expect(user).not.toBeNull();
+        expect(user).toEqual({
+            id,
+            lastname: record.lastname,
+            firstname: record.firstname,
+            email: record.email,
+            role: record.role,
+            passwordHash: record.passwordHash,
+            passwordChangedAt: null,
+        });
+    });
+
+    it('should return null when the id is unknown', async () => {
+        // Act
+        const user = await findUserForLoginById(pool, 0);
+
+        // Assert
+        expect(user).toBeNull();
+    });
+});
+
+describe('updatePassword', () => {
+    it('should return the user with its hash when the id exists', async () => {
+        // Arrange
+        const newPassword = 'new-password';
+        const record = buildRecord();
+        const id = await createUser(connection, record);
+
+        // Act
+        const updated = await updatePassword(connection, id, newPassword); // delibarately not hashed for assertion
+        const user = await findUserForLoginById(connection, id);
+
+        // Assert
+        expect(updated).toBe(true);
+        expect(user).not.toBeNull();
+        expect(user).toEqual({
+            id,
+            lastname: record.lastname,
+            firstname: record.firstname,
+            email: record.email,
+            role: record.role,
+            passwordHash: 'new-password',
+            passwordChangedAt: expect.any(Date),
+        });
+    });
+});

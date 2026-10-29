@@ -1,4 +1,4 @@
-import type { ResultSetHeader, RowDataPacket } from 'mysql2';
+import type { Query, ResultSetHeader, RowDataPacket } from 'mysql2';
 import { type Queryable } from '../databases/mysql-connection';
 import type { RefreshToken, NewRefreshToken } from './auth-types';
 
@@ -47,5 +47,11 @@ export async function deleteRefreshToken(
 ): Promise<boolean> {
     const sql = 'DELETE FROM refresh_tokens WHERE token_hash = ?';
     const [result] = await db.execute<ResultSetHeader>(sql, [tokenHash]);
+    return result.affectedRows > 0;
+}
+
+export async function deleteRefreshTokenByUserId(db: Queryable, userId: number): Promise<boolean> {
+    const sql = 'DELETE FROM refresh_tokens WHERE user_id = ?';
+    const [result] = await db.execute<ResultSetHeader>(sql, [userId]);
     return result.affectedRows > 0;
 }

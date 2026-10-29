@@ -1,7 +1,12 @@
 import type { User } from '../users/user-types';
 import type { Role } from '../users/user-types';
 
-export type TokenPayload = { sub: string; role: Role };
+export type LoginBody = { email: string; password: string };
+export type TokenPayload = { sub: string; role: Role, mustChangePassword: boolean; };
+
+export type SignToken = (payload: TokenPayload) => string;
+
+export type ChangePasswordBody = { currentPassword: string; newPassword: string };
 
 export type AuthenticatedUser = User & { mustChangePassword: boolean };
 

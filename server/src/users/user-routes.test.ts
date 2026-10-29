@@ -37,7 +37,11 @@ describe('POST /api/users/import', () => {
         vi.clearAllMocks();
         app = buildApp({} as Pool, CONFIG, false);
         await app.ready();
-        token = app.jwt.sign({ sub: '1', role: Role.Admin });
+        token = app.jwt.sign({
+            sub: '1',
+            role: Role.Admin,
+            mustChangePassword: false,
+        });
     });
 
     afterEach(async () => {
@@ -190,7 +194,11 @@ describe('POST /api/users/import', () => {
 
     it('should answer 403 when the token belongs to a student', async () => {
         // Arrange
-        const studentToken = app.jwt.sign({ sub: '2', role: Role.Student });
+        const studentToken = app.jwt.sign({
+            sub: '2',
+            role: Role.Student,
+            mustChangePassword: false,
+        });
 
         // Act
         const response = await app.inject({
@@ -205,6 +213,33 @@ describe('POST /api/users/import', () => {
 
         // Assert
         expect(response.statusCode).toBe(403);
+        expect(importUsersFromCsv).not.toHaveBeenCalled();
+    });
+
+    it('should answer 403 PASSWORD_CHANGE_REQUIRED when the admin has not changed the password yet', async () => {
+        // Arrange
+        const flaggedToken = app.jwt.sign({
+            sub: '1',
+            role: Role.Admin,
+            mustChangePassword: true,
+        });
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/users/import',
+            headers: {
+                authorization: `Bearer ${flaggedToken}`,
+                'content-type': 'text/csv',
+            },
+            payload: 'lastname;firstname;email\nSmith;Alice;alice@example.com',
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.PasswordChangeRequired,
+        });
         expect(importUsersFromCsv).not.toHaveBeenCalled();
     });
 });

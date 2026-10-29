@@ -1,8 +1,19 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import argon2 from 'argon2';
 import type { Pool } from 'mysql2/promise';
-import { findUserForLogin, findUserById } from '../users/user-repository';
-import { login, logout, hashRefreshToken, refresh } from './auth-service';
+import {
+    findUserForLoginByEmail,
+    findUserById,
+    findUserForLoginById,
+    updatePassword,
+} from '../users/user-repository';
+import {
+    login,
+    logout,
+    hashRefreshToken,
+    refresh,
+    changePassword,
+} from './auth-service';
 import type { UserWithPasswordDate, UserForLogin } from '../users/user-types';
 import { Role } from '../users/user-types';
 import { ErrorCode } from '../errors/error-code';
@@ -10,9 +21,11 @@ import {
     insertRefreshToken,
     deleteRefreshToken,
     findRefreshToken,
+    deleteRefreshTokenByUserId,
 } from './refresh-token-repository';
 
 import type { RefreshToken } from './auth-types';
+import { UnauthorizedError, WrongCurrentPasswordError } from './auth-error';
 
 vi.mock('../users/user-repository');
 vi.mock('./refresh-token-repository');
@@ -24,22 +37,23 @@ beforeEach(() => {
 
 const signToken = vi.fn().mockReturnValue('fake-token');
 
+let passwordHash: string;
+
+function buildUserForLogin(): UserForLogin {
+    return {
+        id: 12,
+        lastname: 'Doe',
+        firstname: 'Jane',
+        email: 'jane@example.com',
+        role: Role.Student,
+        passwordHash,
+        passwordChangedAt: new Date(),
+    };
+}
+
 describe('login', () => {
     const PASSWORD = 'MySecretPassword123!';
-    let passwordHash: string;
     let validUser: UserForLogin;
-
-    function buildUserForLogin(): UserForLogin {
-        return {
-            id: 12,
-            lastname: 'Doe',
-            firstname: 'Jane',
-            email: 'jane@example.com',
-            role: Role.Student,
-            passwordHash,
-            passwordChangedAt: new Date(),
-        };
-    }
 
     beforeAll(async () => {
         passwordHash = await argon2.hash(PASSWORD); // a real hash that verifies PASSWORD
@@ -52,7 +66,7 @@ describe('login', () => {
 
     it('should throw Unauthorized when the password is wrong', async () => {
         // Arrange: the repository "finds" a user whose real password is PASSWORD
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         // Act & Assert: we try with a different password
         await expect(
@@ -66,7 +80,7 @@ describe('login', () => {
 
     it('should throw Unauthorized when the email is unknown', async () => {
         // Arrange
-        vi.mocked(findUserForLogin).mockResolvedValue(null);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(null);
 
         // Act & Assert
         await expect(
@@ -80,7 +94,7 @@ describe('login', () => {
 
     it('should return the access token, the refresh token and the user when the credentials are valid', async () => {
         // Arrange
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         // Act
         const result = await login(pool, signToken, validUser.email, PASSWORD);
@@ -102,13 +116,14 @@ describe('login', () => {
         expect(signToken).toHaveBeenCalledWith({
             sub: String(validUser.id),
             role: Role.Student,
+            mustChangePassword: false,
         });
     });
 
     it('should set mustChangePassword to true when passwordChangedAt is null', async () => {
         // Arrange
         const user = { ...validUser, passwordChangedAt: null };
-        vi.mocked(findUserForLogin).mockResolvedValue(user);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(user);
 
         // Act
         const result = await login(pool, signToken, user.email, PASSWORD);
@@ -119,7 +134,7 @@ describe('login', () => {
 
     it('should set mustChangePassword to false when passwordChangedAt is a date', async () => {
         // Arrange
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         // Act
         const result = await login(pool, signToken, validUser.email, PASSWORD);
@@ -129,7 +144,7 @@ describe('login', () => {
     });
 
     it('should not expose the password hash when the credentials are valid', async () => {
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         const result = await login(pool, signToken, validUser.email, PASSWORD);
 
@@ -138,7 +153,7 @@ describe('login', () => {
 
     it('should store the hash of the refresh token when the credentials are valid', async () => {
         // Arrange
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         // Act
         const result = await login(pool, signToken, validUser.email, PASSWORD);
@@ -156,7 +171,7 @@ describe('login', () => {
 
     it('should not store the raw refresh token when the credentials are valid', async () => {
         // Arrange
-        vi.mocked(findUserForLogin).mockResolvedValue(validUser);
+        vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
         // Act
         const result = await login(pool, signToken, validUser.email, PASSWORD);
@@ -254,6 +269,7 @@ describe('refresh', () => {
         expect(signToken).toHaveBeenCalledWith({
             sub: String(user.id),
             role: user.role,
+            mustChangePassword: false,
         });
     });
 
@@ -398,5 +414,127 @@ describe('refresh', () => {
         expect(findUserById).toHaveBeenCalledWith(pool, storedToken.userId);
         expect(signToken).not.toHaveBeenCalled();
         expect(insertRefreshToken).not.toHaveBeenCalled();
+    });
+});
+
+describe('changePassword', () => {
+    const CURRENT_PASSWORD = 'CurrentPassword123!';
+    const NEW_PASSWORD = 'NewPassword456!';
+
+    beforeAll(async () => {
+        passwordHash = await argon2.hash(CURRENT_PASSWORD);
+    });
+
+    function buildFreshUser(): UserWithPasswordDate {
+        const { passwordHash, ...user } = buildUserForLogin();
+        return { ...user, passwordChangedAt: new Date() }; // after the update
+    }
+
+    beforeEach(() => {
+        // happy path by default; each failure test overrides ONE thing
+        vi.mocked(findUserForLoginById).mockResolvedValue(buildUserForLogin());
+        vi.mocked(updatePassword).mockResolvedValue(true);
+        vi.mocked(deleteRefreshTokenByUserId).mockResolvedValue(true);
+        vi.mocked(findUserById).mockResolvedValue(buildFreshUser());
+    });
+
+    it('should return new tokens and the up-to-date user when the current password is correct', async () => {
+        const result = await changePassword(
+            pool,
+            signToken,
+            12,
+            CURRENT_PASSWORD,
+            NEW_PASSWORD,
+        );
+
+        expect(result).toEqual({
+            accessToken: 'fake-token',
+            refreshToken: expect.any(String),
+            user: expect.objectContaining({
+                id: 12,
+                mustChangePassword: false, // built from freshUser, not from the old user
+            }),
+        });
+        expect(JSON.stringify(result)).not.toContain(passwordHash);
+    });
+
+    it('should store a hash of the new password, never the plaintext', async () => {
+        await changePassword(
+            pool,
+            signToken,
+            12,
+            CURRENT_PASSWORD,
+            NEW_PASSWORD,
+        );
+
+        const storedHash = vi.mocked(updatePassword).mock.calls[0][2];
+        expect(storedHash).not.toBe(NEW_PASSWORD);
+        expect(await argon2.verify(storedHash, NEW_PASSWORD)).toBe(true);
+    });
+
+    it('should revoke the old refresh tokens BEFORE storing the new one', async () => {
+        await changePassword(
+            pool,
+            signToken,
+            12,
+            CURRENT_PASSWORD,
+            NEW_PASSWORD,
+        );
+
+        expect(deleteRefreshTokenByUserId).toHaveBeenCalledWith(pool, 12);
+        const deleteOrder = vi.mocked(deleteRefreshTokenByUserId).mock
+            .invocationCallOrder[0];
+        const insertOrder =
+            vi.mocked(insertRefreshToken).mock.invocationCallOrder[0];
+        expect(deleteOrder).toBeLessThan(insertOrder); // else we'd delete the new token
+    });
+
+    it('should throw Unauthorized when the user does not exist', async () => {
+        vi.mocked(findUserForLoginById).mockResolvedValue(null);
+
+        await expect(
+            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
+        ).rejects.toBeInstanceOf(UnauthorizedError);
+
+        expect(updatePassword).not.toHaveBeenCalled();
+        expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
+        expect(insertRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('should throw WrongCurrentPassword and change nothing when the current password is wrong', async () => {
+        await expect(
+            changePassword(
+                pool,
+                signToken,
+                12,
+                'not-the-password',
+                NEW_PASSWORD,
+            ),
+        ).rejects.toBeInstanceOf(WrongCurrentPasswordError);
+
+        expect(updatePassword).not.toHaveBeenCalled();
+        expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
+        expect(insertRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('should not revoke the tokens when the update affects no row', async () => {
+        vi.mocked(updatePassword).mockResolvedValue(false);
+
+        await expect(
+            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
+        ).rejects.toBeInstanceOf(UnauthorizedError);
+
+        expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
+        expect(insertRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it('should throw Unauthorized when the user disappears before the session is rebuilt', async () => {
+        vi.mocked(findUserById).mockResolvedValue(null);
+
+        await expect(
+            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
+        ).rejects.toBeInstanceOf(UnauthorizedError);
+
+        expect(signToken).not.toHaveBeenCalled();
     });
 });

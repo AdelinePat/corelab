@@ -3,6 +3,7 @@ import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 import type { TokenPayload } from './auth-types';
 import type { FastifyRequest } from 'fastify';
+import { PasswordChangeRequiredError } from './auth-error';
 
 declare module '@fastify/jwt' {
     interface FastifyJWT {
@@ -27,4 +28,12 @@ export function requireRole(...allowedRoles: Role[]) {
             throw new RamError(ErrorCode.Forbidden, 'Forbidden');
         }
     };
+}
+
+export async function requirePasswordChanged(
+    request: FastifyRequest,
+): Promise<void> {
+    if (request.user.mustChangePassword) {
+        throw new PasswordChangeRequiredError();
+    }
 }

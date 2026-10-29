@@ -15,6 +15,7 @@ import {
     insertRefreshToken,
     findRefreshToken,
     deleteRefreshToken,
+    deleteRefreshTokenByUserId,
 } from './refresh-token-repository';
 import { createUser } from '../users/user-repository';
 import { Role } from '../users/user-types';
@@ -85,6 +86,8 @@ describe('refresh-token-repository', () => {
         });
     });
 
+    
+
     it('should return null when the hash is unknown', async () => {
         // Act
         const token = await findRefreshToken(connection, 'unknown-token');
@@ -105,6 +108,27 @@ describe('refresh-token-repository', () => {
         const token = await deleteRefreshToken(
             connection,
             validRefreshToken.tokenHash,
+        );
+
+        // Assert
+        expect(token).toBe(true);
+        expect(
+            await findRefreshToken(connection, validRefreshToken.tokenHash),
+        ).toBeNull();
+    });
+
+    it('should delete the token and return true when the userId exists', async () => {
+        // Arrange
+        const validRefreshToken = await buildNewRefreshToken();
+        const newRefreshTokenId = await insertRefreshToken(
+            connection,
+            validRefreshToken,
+        );
+
+        // Act
+        const token = await deleteRefreshTokenByUserId(
+            connection,
+            validRefreshToken.userId,
         );
 
         // Assert

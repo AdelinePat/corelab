@@ -1,0 +1,45 @@
+import { ErrorCode } from '../errors/error-code';
+import RamError, { type RamErrorOptions } from '../errors/ram-error';
+
+function defineError(code: ErrorCode, defaultMessage: string) {
+    return class extends RamError {
+        constructor(message = defaultMessage, options?: RamErrorOptions) {
+            super(code, message, options);
+        }
+    };
+}
+
+export class WrongCredentials extends defineError(
+    ErrorCode.Unauthorized,
+    'Invalid email or password'
+) {}
+
+export class InvalidRefresh extends defineError(
+    ErrorCode.Unauthorized,
+    'Invalid refresh token',
+) {}
+
+export class UnauthorizedError extends defineError(
+    ErrorCode.Unauthorized,
+    'Unauthorized',
+) {}
+
+export class WrongCurrentPasswordError extends defineError(
+    ErrorCode.ValidationFailed,
+    'Current password is incorrect',
+) {}
+
+export class WeakPasswordError extends defineError(
+    ErrorCode.ValidationFailed,
+    'Password must be at least 8 characters',
+) {}
+
+export class SamePasswordError extends defineError(
+    ErrorCode.ValidationFailed,
+    'New password must differ from the current one',
+) {}
+
+export class PasswordChangeRequiredError extends defineError(
+    ErrorCode.PasswordChangeRequired,
+    'You must change your password before continuing',
+) {}

@@ -1,12 +1,15 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
-import type { TokenPayload } from './auth-types';
-import { login, logout, refresh } from './auth-service';
+import type { LoginBody, SignToken, ChangePasswordBody } from './auth-types';
+import { login, logout, refresh, changePassword } from './auth-service';
 import {
     ACCESS_TOKEN_TTL,
     REFRESH_COOKIE_NAME,
     REFRESH_COOKIE_MAX_AGE_S,
+    PASSWORD_MAX_LENGTH,
 } from './auth-constants';
+
+import { authenticate } from './auth-middleware';
 
 export const REFRESH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -15,7 +18,9 @@ export const REFRESH_COOKIE_OPTIONS = {
     path: '/api/auth',
 } as const;
 
-type LoginBody = { email: string; password: string };
+function createSignToken(app: FastifyInstance): SignToken {
+    return (payload) => app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
+}
 
 const loginSchema = {
     body: {
@@ -23,20 +28,41 @@ const loginSchema = {
         required: ['email', 'password'],
         properties: {
             email: { type: 'string', minLength: 1 },
-            password: { type: 'string', minLength: 1, maxLength: 1024 },
+            password: {
+                type: 'string',
+                minLength: 1,
+                maxLength: PASSWORD_MAX_LENGTH,
+            },
         },
     },
 };
 
-function loginRoute(app: FastifyInstance, pool: Pool) {
+const changePasswordSchema = {
+    body: {
+        type: 'object',
+        required: ['currentPassword', 'newPassword'],
+        additionalProperties: false,
+        properties: {
+            currentPassword: {
+                type: 'string',
+                minLength: 1,
+                maxLength: PASSWORD_MAX_LENGTH,
+            },
+            newPassword: {
+                type: 'string',
+                minLength: 1,
+                maxLength: PASSWORD_MAX_LENGTH,
+            },
+        },
+    },
+};
+
+function loginRoute(app: FastifyInstance, pool: Pool, signToken: SignToken) {
     app.post<{ Body: LoginBody }>(
         '/api/auth/login',
         { schema: loginSchema },
         async (request, reply) => {
             const { email, password } = request.body;
-
-            const signToken = (payload: TokenPayload) =>
-                app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
 
             const result = await login(pool, signToken, email, password);
             const { refreshToken, ...body } = result;
@@ -65,12 +91,9 @@ function logoutRoute(app: FastifyInstance, pool: Pool) {
     });
 }
 
-function refreshRoute(app: FastifyInstance, pool: Pool) {
+function refreshRoute(app: FastifyInstance, pool: Pool, signToken: SignToken) {
     app.post('/api/auth/refresh', async (request, reply) => {
         const oldRefreshToken = request.cookies[REFRESH_COOKIE_NAME];
-
-        const signToken = (payload: TokenPayload) =>
-            app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
 
         const result = await refresh(pool, signToken, oldRefreshToken);
         const { refreshToken: newRefreshToken, ...body } = result;
@@ -85,8 +108,42 @@ function refreshRoute(app: FastifyInstance, pool: Pool) {
     });
 }
 
+function changePasswordRoute(
+    app: FastifyInstance,
+    pool: Pool,
+    signToken: SignToken,
+) {
+    app.post<{ Body: ChangePasswordBody }>( // gives request.body its type
+        '/api/auth/change-password',
+        { onRequest: [authenticate], schema: changePasswordSchema },
+        async (request, reply) => {
+            const { currentPassword, newPassword } = request.body;
+            const userId = Number(request.user.sub);
+
+            const { refreshToken, ...body } = await changePassword(
+                pool,
+                signToken,
+                userId,
+                currentPassword,
+                newPassword,
+            );
+
+            return reply
+                .setCookie(REFRESH_COOKIE_NAME, refreshToken, {
+                    ...REFRESH_COOKIE_OPTIONS,
+                    maxAge: REFRESH_COOKIE_MAX_AGE_S,
+                })
+                .code(200)
+                .send(body);
+        },
+    );
+}
+
 export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
-    loginRoute(app, pool);
+    const signToken = createSignToken(app);
+
+    loginRoute(app, pool, signToken);
     logoutRoute(app, pool);
-    refreshRoute(app, pool);
+    refreshRoute(app, pool, signToken);
+    changePasswordRoute(app, pool, signToken);
 }

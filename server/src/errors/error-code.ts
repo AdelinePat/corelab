@@ -9,4 +9,5 @@ export enum ErrorCode {
     UnsupportedMediaType = 'UNSUPPORTED_MEDIA_TYPE',
     TooManyRequests = 'TOO_MANY_REQUESTS',
     Conflict = 'CONFLICT',
+    PasswordChangeRequired = 'PASSWORD_CHANGE_REQUIRED',
 }
