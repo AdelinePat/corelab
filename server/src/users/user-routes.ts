@@ -3,7 +3,11 @@ import { type FastifyInstance } from 'fastify';
 import { importUsersFromCsv } from './user-service';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
-import { authenticate, requireRole } from '../auth/auth-middleware';
+import {
+    authenticate,
+    requireRole,
+    requirePasswordChanged,
+} from '../auth/auth-middleware';
 import { Role } from './user-types';
 
 function addCsvParser(app: FastifyInstance) {
@@ -17,7 +21,13 @@ function importUser(app: FastifyInstance, pool: Pool) {
     // This route is currently open: do not deploy it as is.
     app.post(
         '/api/users/import',
-        { onRequest: [authenticate, requireRole(Role.Admin)] },
+        {
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
         async (request, reply) => {
             if (typeof request.body !== 'string') {
                 throw new RamError(

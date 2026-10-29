@@ -39,6 +39,10 @@ export function hashRefreshToken(raw: string): string {
     return createHash('sha256').update(raw).digest('hex');
 }
 
+function doesPasswordMustChange(passwordChangedAt: Date | null): boolean {
+    return passwordChangedAt === null;
+}
+
 function toAuthenticatedUser(user: UserWithPasswordDate): AuthenticatedUser {
     return {
         id: user.id,
@@ -46,7 +50,7 @@ function toAuthenticatedUser(user: UserWithPasswordDate): AuthenticatedUser {
         lastname: user.lastname,
         email: user.email,
         role: user.role,
-        mustChangePassword: user.passwordChangedAt === null,
+        mustChangePassword: doesPasswordMustChange(user.passwordChangedAt),
     };
 }
 
@@ -88,7 +92,11 @@ export async function login(
     password: string,
 ): Promise<LoginResult> {
     const user = await verifyAndGetUser(pool, email, password);
-    const accessToken = signToken({ sub: String(user.id), role: user.role }); // TODO what should be the content of the token?
+    const accessToken = signToken({
+        sub: String(user.id),
+        role: user.role,
+        mustChangePassword: doesPasswordMustChange(user.passwordChangedAt),
+    }); // TODO what should be the content of the token?
     const refreshToken = await generateAndSaveRefreshToken(pool, user.id);
 
     return {
@@ -176,7 +184,11 @@ async function issueTokens(
     signToken: (payload: TokenPayload) => string,
 ): Promise<{ accessToken: string; refreshToken: string }> {
     // Create new token
-    const accessToken = signToken({ sub: String(user.id), role: user.role });
+    const accessToken = signToken({
+        sub: String(user.id),
+        role: user.role,
+        mustChangePassword: doesPasswordMustChange(user.passwordChangedAt),
+    });
     const newRefreshToken = await generateAndSaveRefreshToken(pool, user.id);
 
     return {

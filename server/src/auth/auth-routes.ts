@@ -1,6 +1,6 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
-import type { TokenPayload, SignToken, ChangePasswordBody } from './auth-types';
+import type { LoginBody, SignToken, ChangePasswordBody } from './auth-types';
 import { login, logout, refresh, changePassword } from './auth-service';
 import {
     ACCESS_TOKEN_TTL,
@@ -9,7 +9,7 @@ import {
     PASSWORD_MAX_LENGTH,
 } from './auth-constants';
 
-import { authenticate, requireRole } from './auth-middleware';
+import { authenticate } from './auth-middleware';
 
 export const REFRESH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -18,17 +18,9 @@ export const REFRESH_COOKIE_OPTIONS = {
     path: '/api/auth',
 } as const;
 
-// function signToken(app: FastifyInstance) {
-//     return (payload: TokenPayload) =>
-//         app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
-// }
-// const signToken = (payload: TokenPayload) => app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
-
 function createSignToken(app: FastifyInstance): SignToken {
     return (payload) => app.jwt.sign(payload, { expiresIn: ACCESS_TOKEN_TTL });
 }
-
-type LoginBody = { email: string; password: string };
 
 const loginSchema = {
     body: {

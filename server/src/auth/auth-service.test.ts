@@ -7,7 +7,13 @@ import {
     findUserForLoginById,
     updatePassword,
 } from '../users/user-repository';
-import { login, logout, hashRefreshToken, refresh, changePassword } from './auth-service';
+import {
+    login,
+    logout,
+    hashRefreshToken,
+    refresh,
+    changePassword,
+} from './auth-service';
 import type { UserWithPasswordDate, UserForLogin } from '../users/user-types';
 import { Role } from '../users/user-types';
 import { ErrorCode } from '../errors/error-code';
@@ -110,6 +116,7 @@ describe('login', () => {
         expect(signToken).toHaveBeenCalledWith({
             sub: String(validUser.id),
             role: Role.Student,
+            mustChangePassword: false,
         });
     });
 
@@ -262,6 +269,7 @@ describe('refresh', () => {
         expect(signToken).toHaveBeenCalledWith({
             sub: String(user.id),
             role: user.role,
+            mustChangePassword: false,
         });
     });
 

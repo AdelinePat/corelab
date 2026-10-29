@@ -38,3 +38,8 @@ export class SamePasswordError extends defineError(
     ErrorCode.ValidationFailed,
     'New password must differ from the current one',
 ) {}
+
+export class PasswordChangeRequiredError extends defineError(
+    ErrorCode.PasswordChangeRequired,
+    'You must change your password before continuing',
+) {}

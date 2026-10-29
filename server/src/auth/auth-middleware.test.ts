@@ -1,6 +1,10 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import type { FastifyRequest } from 'fastify';
-import { requireRole, authenticate } from './auth-middleware';
+import {
+    requireRole,
+    authenticate,
+    requirePasswordChanged,
+} from './auth-middleware';
 import { Role } from '../users/user-types';
 import { ErrorCode } from '../errors/error-code';
 import Fastify from 'fastify';
@@ -77,5 +81,25 @@ describe('authenticate', () => {
 
         // Act & Assert
         await expect(authenticate(request)).resolves.toBeUndefined();
+    });
+});
+
+describe('requirePasswordChanged', () => {
+    it('should throw PASSWORD_CHANGE_REQUIRED when mustChangePassword is true', async () => {
+        const request = {
+            user: { mustChangePassword: true },
+        } as FastifyRequest;
+
+        await expect(requirePasswordChanged(request)).rejects.toMatchObject({
+            code: ErrorCode.PasswordChangeRequired,
+        });
+    });
+
+    it('should let the request pass when mustChangePassword is false', async () => {
+        const request = {
+            user: { mustChangePassword: false },
+        } as FastifyRequest;
+
+        await expect(requirePasswordChanged(request)).resolves.toBeUndefined();
     });
 });

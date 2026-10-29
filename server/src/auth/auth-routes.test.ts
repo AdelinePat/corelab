@@ -40,14 +40,18 @@ const AUTHENTICATED_USER: AuthenticatedUser = {
     firstname: 'John',
     email: 'john.doe@email.com',
     role: Role.Student,
-    mustChangePassword: true,
+    mustChangePassword: false,
 };
 
 beforeEach(async () => {
     vi.clearAllMocks();
     app = buildApp({} as Pool, CONFIG, false);
     await app.ready();
-    token = app.jwt.sign({ sub: '1', role: Role.Admin });
+    token = app.jwt.sign({
+        sub: '1',
+        role: Role.Admin,
+        mustChangePassword: false,
+    });
 });
 
 afterEach(async () => {
@@ -369,5 +373,34 @@ describe('POST /api/auth/change-password', () => {
             currentPassword,
             newPassword,
         );
+    });
+
+    it('should let a user who must change their password call change-password', async () => {
+        // Arrange
+        const flaggedToken = app.jwt.sign({
+            sub: '1',
+            role: Role.Student,
+            mustChangePassword: true,
+        });
+        vi.mocked(changePassword).mockResolvedValue({
+            accessToken: 'new-access-token',
+            refreshToken: 'b'.repeat(64),
+            user: AUTHENTICATED_USER,
+        });
+
+        // Act
+        const response = await app.inject({
+            method: 'POST',
+            url: '/api/auth/change-password',
+            headers: { authorization: `Bearer ${flaggedToken}` },
+            payload: {
+                currentPassword: 'old-password',
+                newPassword: 'new-password',
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(changePassword).toHaveBeenCalled();
     });
 });
