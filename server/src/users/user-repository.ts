@@ -8,7 +8,7 @@ import type {
 } from './user-types';
 import RamError from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
-import type { Query, QueryError } from 'mysql2';
+import type { QueryError } from 'mysql2';
 import { type Queryable } from '../databases/mysql-connection';
 
 function toUser(row: RowDataPacket): User {
