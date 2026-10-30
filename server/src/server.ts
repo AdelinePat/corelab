@@ -9,6 +9,18 @@ const mongoClient = createMongoClient(config.mongo);
 await mongoClient.connect();
 const mongoDb = mongoClient.db(config.mongo.database);
 
-const app = buildApp(pool, config);
+const app = buildApp(pool, mongoDb, config);
+
+app.addHook('onClose', async () => {
+    await mongoClient.close();
+    await pool.end();
+});
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+        void app.close();
+    });
+}
+
 await app.listen({ host: config.server.host, port: config.server.port });
 

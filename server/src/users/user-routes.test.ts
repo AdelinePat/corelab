@@ -5,6 +5,7 @@ import { importUsersFromCsv } from './user-service';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import { Role } from './user-types';
+import type { Db } from 'mongodb';
 
 vi.mock('./user-service', () => ({
     importUsersFromCsv: vi.fn(),
@@ -35,7 +36,7 @@ describe('POST /api/users/import', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
-        app = buildApp({} as Pool, CONFIG, false);
+        app = buildApp({} as Pool, {} as Db, CONFIG, false);
         await app.ready();
         token = app.jwt.sign({
             sub: '1',

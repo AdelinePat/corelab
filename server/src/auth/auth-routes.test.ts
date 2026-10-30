@@ -11,6 +11,7 @@ import {
     InvalidRefresh,
     WrongCredentials,
 } from './auth-error';
+import type { Db } from 'mongodb';
 
 let app: ReturnType<typeof buildApp>;
 let token: string;
@@ -45,7 +46,7 @@ const AUTHENTICATED_USER: AuthenticatedUser = {
 
 beforeEach(async () => {
     vi.clearAllMocks();
-    app = buildApp({} as Pool, CONFIG, false);
+    app = buildApp({} as Pool, {} as Db, CONFIG, false);
     await app.ready();
     token = app.jwt.sign({
         sub: '1',

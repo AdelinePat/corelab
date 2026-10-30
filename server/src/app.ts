@@ -7,6 +7,7 @@ import fastifyJwt from '@fastify/jwt';
 import { type RamConfig } from './config/config';
 import { registerAuthRoutes } from './auth/auth-routes';
 import fastifyCookie from '@fastify/cookie';
+import type { Db } from 'mongodb';
 
 function errorHandler(app: FastifyInstance) {
     app.setErrorHandler((error, request, reply) => {
@@ -30,7 +31,12 @@ function errorHandler(app: FastifyInstance) {
     });
 }
 
-export function buildApp(pool: Pool, config: RamConfig, logger = true) {
+export function buildApp(
+    pool: Pool,
+    mongoDb: Db,
+    config: RamConfig,
+    logger = true,
+) {
     const app = Fastify({ logger });
     app.register(fastifyJwt, { secret: config.jwt.secret });
     app.register(fastifyCookie);
