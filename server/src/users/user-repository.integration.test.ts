@@ -21,6 +21,7 @@ import {
     updatePassword,
 } from './user-repository';
 import { ErrorCode } from '../errors/error-code';
+import { UserAlreadyExistsError } from './user-error';
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -93,10 +94,10 @@ describe('createUser', () => {
         const record = buildRecord();
 
         await createUser(connection, record);
-        await expect(createUser(connection, record)).rejects.toMatchObject({
-            code: ErrorCode.Conflict,
-            details: { email: record.email },
-        });
+        UserAlreadyExistsError;
+        await expect(createUser(connection, record)).rejects.toBeInstanceOf(
+            UserAlreadyExistsError,
+        );
     });
 });
 

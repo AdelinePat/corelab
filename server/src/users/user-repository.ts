@@ -6,10 +6,9 @@ import type {
     UserForLogin,
     UserWithPasswordDate,
 } from './user-types';
-import RamError from '../errors/ram-error';
-import { ErrorCode } from '../errors/error-code';
-import type { QueryError } from 'mysql2';
 import { type Queryable } from '../databases/mysql-connection';
+import { UserAlreadyExistsError } from './user-error';
+import { isDuplicateEntry } from '../databases/mysql-error-helper';
 
 function toUser(row: RowDataPacket): User {
     return {
@@ -53,18 +52,13 @@ export async function createUser(
         return result.insertId;
     } catch (err) {
         if (isDuplicateEntry(err)) {
-            throw new RamError(
-                ErrorCode.Conflict,
-                `A user with the email ${record.email} already exists`,
-                { cause: err, details: { email: record.email } },
-            );
+            throw new UserAlreadyExistsError(record.email, {
+                cause: err,
+                details: { email: record.email },
+            });
         }
         throw err;
     }
-}
-
-function isDuplicateEntry(err: unknown): err is QueryError {
-    return err instanceof Error && 'code' in err && err.code === 'ER_DUP_ENTRY';
 }
 
 export async function createUsers(
@@ -108,7 +102,6 @@ export async function findUserForLoginByEmail(
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
 }
 
-
 export async function findUserForLoginById(
     db: Queryable,
     userId: number,
@@ -121,8 +114,6 @@ export async function findUserForLoginById(
 
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
 }
-
-
 
 export async function findUserById(
     db: Queryable,
@@ -146,7 +137,10 @@ export async function updatePassword(
     const sql =
         'UPDATE users SET password_hash = ?, password_changed_at = NOW() ' +
         'WHERE id = ? AND deleted_at IS NULL';
-    const [result] = await db.execute<ResultSetHeader>(sql, [passwordHash, userId]);
+    const [result] = await db.execute<ResultSetHeader>(sql, [
+        passwordHash,
+        userId,
+    ]);
 
     return result.affectedRows > 0;
 }

@@ -1,22 +1,15 @@
 import type { Db, Collection } from 'mongodb';
-import { MongoServerError } from 'mongodb';
+
 import type { LessonNode } from './lesson-types';
 import type { LessonContent } from './lesson-types';
 import { LessonContentAlreadyExistsError } from './lesson-error';
+import { isDuplicateEntry } from '../databases/mongo-error-helper';
 
 const LESSON_CONTENTS_COLLECTION = 'lesson_contents';
 const LESSON_CONTENT_SCHEMA_VERSION = 1;
 
 export function lessonContents(db: Db): Collection<LessonContent> {
     return db.collection<LessonContent>(LESSON_CONTENTS_COLLECTION);
-}
-
-function doesLessonAlreadyExist(err: unknown): err is MongoServerError {
-    return (
-        err instanceof MongoServerError &&
-        err.code === 11000 &&
-        err.keyPattern?.lessonId === 1
-    );
 }
 
 export async function saveNewLessonContent(
@@ -32,7 +25,7 @@ export async function saveNewLessonContent(
             nodes,
         });
     } catch (error) {
-        if (doesLessonAlreadyExist(error)) {
+        if (isDuplicateEntry(error)) {
             throw new LessonContentAlreadyExistsError();
         }
         throw error;
