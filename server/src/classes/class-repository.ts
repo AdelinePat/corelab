@@ -3,19 +3,7 @@ import { type Queryable } from '../databases/mysql-connection';
 import type { NewClassRoom, ClassRoom } from './class-types';
 import { ClassAlreadyExistsError } from './class-error';
 import { isDuplicateEntry } from '../databases/mysql-error-helper';
-
-function toNewClass(row: RowDataPacket): NewClassRoom {
-    return {
-        name: row.name,
-    };
-}
-
-function toClass(row: RowDataPacket): ClassRoom {
-    return {
-        ...toNewClass(row),
-        id: row.id,
-    };
-}
+import { toClass } from './class-mapper';
 
 export async function findClassById(
     db: Queryable,

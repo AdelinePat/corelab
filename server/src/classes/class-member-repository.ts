@@ -1,0 +1,43 @@
+import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
+import { type Queryable } from "../databases/mysql-connection";
+import type { ClassRoom } from "./class-types";
+import { ClassNotFoundError } from "./class-error";
+import { hasNoReference } from "../databases/mysql-error-helper";
+import { toClass } from "./class-mapper";
+import { UsersDoesNotExistError } from "../users/user-error";
+
+export async function findClassById(
+    db: Queryable,
+    classId: number,
+): Promise<ClassRoom | null> {
+    const sql = "SELECT id, name FROM classes WHERE id = ?";
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [classId]);
+
+    return rows.length > 0 ? toClass(rows[0]) : null;
+}
+
+export async function addMembersToClass(
+    db: Queryable,
+    classId: number,
+    userIds: number[],
+): Promise<void> {
+    if (userIds.length === 0) return;
+
+    const placeHolders = userIds.map(() => "(?, ?)").join(", ");
+    const sql = `INSERT INTO class_members (class_id, user_id) VALUES  ${placeHolders} ON DUPLICATE KEY UPDATE class_id = class_id`;
+
+    const params: number[] = [];
+    for (const userId of userIds) {
+        params.push(classId, userId);
+    }
+    try {
+        await db.execute<ResultSetHeader>(sql, params);
+    } catch (error) {
+        if (hasNoReference(error)) {
+            if (error.message.includes("fk_class_members_class"))
+                throw new ClassNotFoundError(classId);
+            else throw new UsersDoesNotExistError(userIds);
+        }
+        throw error;
+    }
+}

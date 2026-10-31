@@ -2,8 +2,8 @@ import RamError, { type RamErrorOptions } from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 
 export class ClassNotFoundError extends RamError {
-    constructor(message = 'Class not found', options?: RamErrorOptions) {
-        super(ErrorCode.NotFound, message, options);
+    constructor(classId: number, options?: RamErrorOptions) {
+        super(ErrorCode.NotFound, `Class id '' not found`, options);
     }
 }
 
