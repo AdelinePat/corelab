@@ -31,8 +31,7 @@ export async function saveNewCourse(
     db: Queryable,
     course: NewCourse,
 ): Promise<number> {
-    const sql =
-        'INSERT INTO courses (title, description) VALUES (?, ?)';
+    const sql = 'INSERT INTO courses (title, description) VALUES (?, ?)';
     const values = [course.title, course.description];
 
     const [result] = await db.execute<ResultSetHeader>(sql, values);

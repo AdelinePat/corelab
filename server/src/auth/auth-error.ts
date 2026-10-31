@@ -9,12 +9,12 @@ function defineError(code: ErrorCode, defaultMessage: string) {
     };
 }
 
-export class WrongCredentials extends defineError(
+export class WrongCredentialsError extends defineError(
     ErrorCode.Unauthorized,
-    'Invalid email or password'
+    'Invalid email or password',
 ) {}
 
-export class InvalidRefresh extends defineError(
+export class InvalidRefreshError extends defineError(
     ErrorCode.Unauthorized,
     'Invalid refresh token',
 ) {}

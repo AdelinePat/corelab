@@ -17,6 +17,7 @@ function addCsvParser(app: FastifyInstance) {
         (req, body, done) => done(null, body), // body is already a UTF-8 string
     );
 }
+
 function importUser(app: FastifyInstance, pool: Pool) {
     // This route is currently open: do not deploy it as is.
     app.post(

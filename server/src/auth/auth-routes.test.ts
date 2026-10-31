@@ -8,8 +8,8 @@ import { ErrorCode } from '../errors/error-code';
 import { HTTP_STATUS_BY_CODE } from '../errors/error-by-status';
 import {
     WrongCurrentPasswordError,
-    InvalidRefresh,
-    WrongCredentials,
+    InvalidRefreshError,
+    WrongCredentialsError,
 } from './auth-error';
 import type { Db } from 'mongodb';
 
@@ -106,7 +106,7 @@ describe('POST /api/auth/login', () => {
 
     it('should answer 401 when the credentials are invalid', async () => {
         // Arrange
-        vi.mocked(login).mockRejectedValue(new WrongCredentials());
+        vi.mocked(login).mockRejectedValue(new WrongCredentialsError());
 
         // Act
         const response = await app.inject({
@@ -225,7 +225,7 @@ describe('POST /api/auth/refresh', () => {
         // Arrange
         const oldRefreshToken = 'a'.repeat(64);
         const newRefreshToken = 'b'.repeat(64);
-        vi.mocked(refresh).mockRejectedValue(new InvalidRefresh());
+        vi.mocked(refresh).mockRejectedValue(new InvalidRefreshError());
 
         // Act
         const response = await app.inject({
@@ -246,7 +246,7 @@ describe('POST /api/auth/refresh', () => {
 
     it('should call refresh with undefined when no cookie is sent', async () => {
         // Arrange
-        vi.mocked(refresh).mockRejectedValue(new InvalidRefresh());
+        vi.mocked(refresh).mockRejectedValue(new InvalidRefreshError());
 
         // Act
         const response = await app.inject({

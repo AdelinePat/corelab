@@ -6,6 +6,7 @@ import type {
 import { type Queryable } from '../databases/mysql-connection';
 import type { NewLesson, Lesson } from './lesson-types';
 import { CourseNotFoundError } from '../courses/course-error';
+import { hasNoReference } from '../databases/mysql-error-helper'
 
 function toNewLesson(row: RowDataPacket): NewLesson {
     return {
@@ -33,14 +34,6 @@ export async function findLessonById(
     return rows.length > 0 ? toLesson(rows[0]) : null;
 }
 
-function isNoCourseReference(err: unknown): err is QueryError {
-    return (
-        err instanceof Error &&
-        'code' in err &&
-        err.code === 'ER_NO_REFERENCED_ROW_2'
-    );
-}
-
 export async function saveNewLesson(
     db: Queryable,
     lesson: NewLesson,
@@ -53,11 +46,8 @@ export async function saveNewLesson(
         const [result] = await db.execute<ResultSetHeader>(sql, values);
         return result.insertId;
     } catch (error) {
-        if (isNoCourseReference(error)) {
-            throw new CourseNotFoundError(
-                `Course with id ${lesson.courseId} was not found`,
-                { cause: error },
-            );
+        if (hasNoReference(error)) {
+            throw new CourseNotFoundError(lesson.courseId, { cause: error });
         }
         throw error;
     }

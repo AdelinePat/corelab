@@ -8,6 +8,7 @@ import { type RamConfig } from './config/config';
 import { registerAuthRoutes } from './auth/auth-routes';
 import fastifyCookie from '@fastify/cookie';
 import type { Db } from 'mongodb';
+import { registerClassRoutes } from './classes/class-routes';
 
 function errorHandler(app: FastifyInstance) {
     app.setErrorHandler((error, request, reply) => {
@@ -46,6 +47,7 @@ export function buildApp(
     app.get('/api/hello', async () => ({ message: 'hello world!' }));
     registerAuthRoutes(app, pool);
     registerUserRoutes(app, pool);
+    registerClassRoutes(app, pool);
 
     return app;
 }

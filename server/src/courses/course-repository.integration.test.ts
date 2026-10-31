@@ -40,7 +40,7 @@ afterEach(async () => {
     connection.release(); // give the connection back to the pool
 });
 
-export function buildNewCourse(): NewCourse {
+function buildNewCourse(): NewCourse {
     return {
         title: 'Some random course',
         description: "trust me you'll learn something",

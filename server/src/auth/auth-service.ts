@@ -25,12 +25,12 @@ import {
 import { REFRESH_TOKEN_TTL_MS } from './auth-constants';
 import type { UserForLogin, UserWithPasswordDate } from '../users/user-types';
 import {
-    InvalidRefresh,
+    InvalidRefreshError,
     UnauthorizedError,
     WrongCurrentPasswordError,
     WeakPasswordError,
     SamePasswordError,
-    WrongCredentials,
+    WrongCredentialsError,
 } from './auth-error';
 
 const DUMMY_HASH = await argon2.hash('anything');
@@ -80,7 +80,7 @@ async function verifyAndGetUser(
     const passwordOk = await argon2.verify(hashToCheck, password);
 
     if (!user || !passwordOk) {
-        throw new WrongCredentials();
+        throw new WrongCredentialsError();
     }
     return user;
 }
@@ -118,7 +118,7 @@ export async function logout(
 function checkAndHashOldRefreshToken(
     oldRefreshToken: string | undefined,
 ): string {
-    if (!oldRefreshToken) throw new InvalidRefresh();
+    if (!oldRefreshToken) throw new InvalidRefreshError();
     // Hash the token
     const oldRefreshTokenHash = hashRefreshToken(oldRefreshToken);
     return oldRefreshTokenHash;
@@ -133,14 +133,14 @@ async function checkAndFindRefreshToken(
         pool,
         oldRefreshTokenHash,
     );
-    if (!storedRefreshToken) throw new InvalidRefresh();
+    if (!storedRefreshToken) throw new InvalidRefreshError();
     return storedRefreshToken;
 }
 
 async function deleteOldRefreshToken(pool: Pool, oldRefreshTokenHash: string) {
     // Delete refresh token
     const wasDeleted = await deleteRefreshToken(pool, oldRefreshTokenHash);
-    if (!wasDeleted) throw new InvalidRefresh();
+    if (!wasDeleted) throw new InvalidRefreshError();
 }
 
 export async function refresh(
@@ -156,11 +156,12 @@ export async function refresh(
     await deleteOldRefreshToken(pool, oldRefreshTokenHash);
 
     // Check token expiration date
-    if (storedRefreshToken.expiresAt <= new Date()) throw new InvalidRefresh();
+    if (storedRefreshToken.expiresAt <= new Date())
+        throw new InvalidRefreshError();
 
     // get user
     const user = await findUserById(pool, storedRefreshToken.userId);
-    if (!user) throw new InvalidRefresh();
+    if (!user) throw new InvalidRefreshError();
 
     // Create new token
     // const accessToken = signToken({ sub: String(user.id), role: user.role });
