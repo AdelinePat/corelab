@@ -1,14 +1,15 @@
-import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     NewUserRecord,
     Role,
     User,
     UserForLogin,
+    UserWithActiveFlag,
     UserWithPasswordDate,
-} from './user-types';
-import { type Queryable } from '../databases/mysql-connection';
-import { UserAlreadyExistsError } from './user-error';
-import { isDuplicateEntry } from '../databases/mysql-error-helper';
+} from "./user-types";
+import { type Queryable } from "../databases/mysql-connection";
+import { UserAlreadyExistsError } from "./user-error";
+import { isDuplicateEntry } from "../databases/mysql-error-helper";
 
 function toUser(row: RowDataPacket): User {
     return {
@@ -19,6 +20,14 @@ function toUser(row: RowDataPacket): User {
         role: row.role as Role,
     };
 }
+
+function toUserWithActiveFlag(row: RowDataPacket): UserWithActiveFlag {
+    return {
+        ...toUser(row),
+        isActive: row.deleted_at === null,
+    };
+}
+
 function toUserWithPasswordDate(row: RowDataPacket): UserWithPasswordDate {
     return {
         ...toUser(row),
@@ -38,7 +47,7 @@ export async function createUser(
     record: NewUserRecord,
 ): Promise<number> {
     const sql =
-        'INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)';
+        "INSERT INTO users (lastname, firstname, email, `role`, password_hash) VALUES (?, ?, ?, ?, ?)";
     const values = [
         record.lastname,
         record.firstname,
@@ -81,7 +90,7 @@ export async function createUsers(
             await conn.rollback();
         } catch (rollbackErr) {
             // Log rollback error, but don't mask the original error
-            console.error('Rollback failed:', rollbackErr);
+            console.error("Rollback failed:", rollbackErr);
         }
         throw err;
     } finally {
@@ -94,9 +103,9 @@ export async function findUserForLoginByEmail(
     email: string,
 ): Promise<UserForLogin | null> {
     const sql =
-        'SELECT id, firstname, lastname, email, `role`, password_hash, ' +
-        'password_changed_at FROM users ' +
-        'WHERE email = ? AND deleted_at IS NULL';
+        "SELECT id, firstname, lastname, email, `role`, password_hash, " +
+        "password_changed_at FROM users " +
+        "WHERE email = ? AND deleted_at IS NULL";
     const [rows] = await db.execute<RowDataPacket[]>(sql, [email]);
 
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
@@ -107,9 +116,9 @@ export async function findUserForLoginById(
     userId: number,
 ): Promise<UserForLogin | null> {
     const sql =
-        'SELECT id, firstname, lastname, email, `role`, password_hash, ' +
-        'password_changed_at FROM users ' +
-        'WHERE id = ? AND deleted_at IS NULL';
+        "SELECT id, firstname, lastname, email, `role`, password_hash, " +
+        "password_changed_at FROM users " +
+        "WHERE id = ? AND deleted_at IS NULL";
     const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
 
     return rows.length > 0 ? toUserForLogin(rows[0]) : null;
@@ -120,9 +129,9 @@ export async function findUserById(
     userId: number,
 ): Promise<UserWithPasswordDate | null> {
     const sql =
-        'SELECT id, firstname, lastname, email, `role`, ' +
-        'password_changed_at FROM users ' +
-        'WHERE id = ? AND deleted_at IS NULL';
+        "SELECT id, firstname, lastname, email, `role`, " +
+        "password_changed_at FROM users " +
+        "WHERE id = ? AND deleted_at IS NULL";
     const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
 
     return rows.length > 0 ? toUserWithPasswordDate(rows[0]) : null;
@@ -135,12 +144,29 @@ export async function updatePassword(
     passwordHash: string,
 ): Promise<boolean> {
     const sql =
-        'UPDATE users SET password_hash = ?, password_changed_at = NOW() ' +
-        'WHERE id = ? AND deleted_at IS NULL';
+        "UPDATE users SET password_hash = ?, password_changed_at = NOW() " +
+        "WHERE id = ? AND deleted_at IS NULL";
     const [result] = await db.execute<ResultSetHeader>(sql, [
         passwordHash,
         userId,
     ]);
 
     return result.affectedRows > 0;
+}
+
+export async function findAllUsersByIds(
+    db: Queryable,
+    userIds: Set<number>,
+): Promise<UserWithActiveFlag[]> {
+    if (userIds.size === 0) return [];
+
+    const placeHolders = Array.from(userIds).map(() => "?").join(", ");
+    const sql = `SELECT id, firstname, lastname, email, \`role\`, deleted_at
+             FROM users
+             WHERE id IN (${placeHolders})
+             ORDER BY id`;
+
+    const [rows] = await db.execute<RowDataPacket[]>(sql, Array.from(userIds));
+
+    return rows.map(toUserWithActiveFlag);
 }

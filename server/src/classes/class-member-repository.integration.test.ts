@@ -65,7 +65,7 @@ describe('addMembersToClass', () => {
         const userId2 = await createUser(connection, buildNewUser());
         const userId3 = await createUser(connection, buildNewUser());
 
-        const userIds = [userId1, userId2, userId3];
+        const userIds = new Set([userId1, userId2, userId3]);
 
         // Act
         await addMembersToClass(connection, classId, userIds);
@@ -88,7 +88,7 @@ describe('addMembersToClass', () => {
         const classId = await saveNewClass(connection, { name: 'Some random class' });
 
         // Act & Assert
-        await expect(addMembersToClass(connection, classId, [INEXISTANT_ID])).rejects.toBeInstanceOf(UsersDoesNotExistError);
+        await expect(addMembersToClass(connection, classId, new Set([INEXISTANT_ID]))).rejects.toBeInstanceOf(UsersDoesNotExistError);
     });
 
      it('should throw ClassNotFoundError when adding members to a non-existent class', async () => {
@@ -97,7 +97,7 @@ describe('addMembersToClass', () => {
         const userId2 = await createUser(connection, buildNewUser());
         const userId3 = await createUser(connection, buildNewUser());
 
-        const userIds = [userId1, userId2, userId3];
+        const userIds = new Set([userId1, userId2, userId3]);
 
         // Act & Assert
         await expect(addMembersToClass(connection, INEXISTANT_ID, userIds)).rejects.toBeInstanceOf(ClassNotFoundError);
@@ -112,8 +112,8 @@ describe('addMembersToClass', () => {
         const userId3 = await createUser(connection, buildNewUser());
 
         // Act
-        await addMembersToClass(connection, classId, [userId1, userId2]);
-        await addMembersToClass(connection, classId, [userId1, userId2, userId3]);
+        await addMembersToClass(connection, classId, new Set([userId1, userId2]));
+        await addMembersToClass(connection, classId, new Set([userId1, userId2, userId3]));
 
         const [rows] = await connection.execute<RowDataPacket[]>(
             'SELECT class_id, user_id FROM class_members WHERE class_id = ?',

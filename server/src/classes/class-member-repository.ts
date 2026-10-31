@@ -19,11 +19,11 @@ export async function findClassById(
 export async function addMembersToClass(
     db: Queryable,
     classId: number,
-    userIds: number[],
+    userIds: Set<number>,
 ): Promise<void> {
-    if (userIds.length === 0) return;
+    if (userIds.size === 0) return;
 
-    const placeHolders = userIds.map(() => "(?, ?)").join(", ");
+    const placeHolders = Array.from(userIds).map(() => "(?, ?)").join(", ");
     const sql = `INSERT INTO class_members (class_id, user_id) VALUES  ${placeHolders} ON DUPLICATE KEY UPDATE class_id = class_id`;
 
     const params: number[] = [];

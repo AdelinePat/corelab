@@ -1,23 +1,42 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { createClass } from './class-service';
-import type { Pool } from 'mysql2/promise';
-import { vi } from 'vitest';
-import { saveNewClass } from './class-repository';
-import { InvalidClassNameError, ClassAlreadyExistsError } from './class-error';
+import { describe, it, expect, beforeEach } from "vitest";
+import { addStudentsToClass, createClass } from "./class-service";
+import type { Pool } from "mysql2/promise";
+import { vi } from "vitest";
+import { findClassById, saveNewClass } from "./class-repository";
+import {
+    InvalidClassNameError,
+    ClassAlreadyExistsError,
+    InvalidClassMembersError,
+} from "./class-error";
+import { findAllUsersByIds } from "../users/user-repository";
+import { Role, type UserWithActiveFlag } from "../users/user-types";
+import { randomUUID } from "crypto";
+import { ClassNotFoundError } from "./class-error";
+import { addMembersToClass } from "./class-member-repository";
+import { ClassMemberProblemCode } from "./class-error";
 
 const pool = {} as Pool;
-vi.mock('./class-repository', () => ({
+vi.mock("./class-repository", () => ({
     saveNewClass: vi.fn(),
+    findClassById: vi.fn(),
+}));
+
+vi.mock("../users/user-repository", () => ({
+    findAllUsersByIds: vi.fn(),
+}));
+
+vi.mock("./class-member-repository", () => ({
+    addMembersToClass: vi.fn(),
 }));
 
 beforeEach(() => {
     vi.clearAllMocks();
 });
 
-describe('createClass', () => {
-    it('should trim and collapse whitespaces', async () => {
+describe("createClass", () => {
+    it("should trim and collapse whitespaces", async () => {
         // Arrange
-        const name = 'name   with\t whitespaces  ';
+        const name = "name   with\t whitespaces  ";
         vi.mocked(saveNewClass).mockResolvedValue(1);
 
         // Act
@@ -25,13 +44,13 @@ describe('createClass', () => {
 
         // Assert
         expect(saveNewClass).toHaveBeenCalledWith(pool, {
-            name: 'name with whitespaces',
+            name: "name with whitespaces",
         });
-        expect(classroom).toEqual({ id: 1, name: 'name with whitespaces' });
+        expect(classroom).toEqual({ id: 1, name: "name with whitespaces" });
     });
 
-    it.each(['', '   '])(
-        'should throw InvalidClassNameError when classname is empty or whitespace only, value: %s',
+    it.each(["", "   "])(
+        "should throw InvalidClassNameError when classname is empty or whitespace only, value: %s",
         async (name) => {
             // Act & Assert
             await expect(createClass(pool, name)).rejects.toBeInstanceOf(
@@ -41,9 +60,9 @@ describe('createClass', () => {
         },
     );
 
-    it('should throw InvalidClassNameError when classname is over 255 characters', async () => {
+    it("should throw InvalidClassNameError when classname is over 255 characters", async () => {
         // Arrange
-        const name = 'a'.repeat(256);
+        const name = "a".repeat(256);
         // Act & Assert
         await expect(createClass(pool, name)).rejects.toBeInstanceOf(
             InvalidClassNameError,
@@ -51,9 +70,9 @@ describe('createClass', () => {
         expect(saveNewClass).not.toHaveBeenCalled();
     });
 
-    it('should accept a classname of 255 characters', async () => {
+    it("should accept a classname of 255 characters", async () => {
         // Arrange
-        const name = 'a'.repeat(255);
+        const name = "a".repeat(255);
         vi.mocked(saveNewClass).mockResolvedValue(1);
 
         // Act
@@ -66,9 +85,9 @@ describe('createClass', () => {
         expect(classroom).toEqual({ id: 1, name });
     });
 
-    it('should propagate ClassAlreadyExistsError when the class already exists', async () => {
+    it("should propagate ClassAlreadyExistsError when the class already exists", async () => {
         // Arrange
-        const name = 'random classname';
+        const name = "random classname";
         vi.mocked(saveNewClass).mockRejectedValue(
             new ClassAlreadyExistsError(name),
         );
@@ -77,5 +96,182 @@ describe('createClass', () => {
             ClassAlreadyExistsError,
         );
         expect(saveNewClass).toHaveBeenCalledWith(pool, { name });
+    });
+});
+
+describe("addStudentsToClass", () => {
+    const classId = 1;
+
+    function buildUserWithActiveFlag(
+        id: number,
+        role = Role.Student,
+        isActive = true,
+    ): UserWithActiveFlag {
+        return {
+            id,
+            lastname: "Doe",
+            firstname: "Jane",
+            email: `test-${randomUUID()}@example.com`,
+            role,
+            isActive,
+        };
+    }
+
+    const student1 = buildUserWithActiveFlag(1);
+    const student2 = buildUserWithActiveFlag(2);
+
+    beforeEach(() => {
+        vi.mocked(findClassById).mockResolvedValue({
+            id: classId,
+            name: "random class name",
+        });
+    });
+
+    it("should add the students to the class when the class exists and every user is an active student", async () => {
+        // Arrange
+        vi.mocked(findAllUsersByIds).mockResolvedValue([student1, student2]);
+        vi.mocked(addMembersToClass).mockResolvedValue();
+
+        // Act
+        await addStudentsToClass(pool, classId, [student1.id, student2.id]);
+        
+        // Assert
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        const expectedSet = new Set([student1.id, student2.id]);
+        expect(findAllUsersByIds).toHaveBeenCalledWith(pool, expectedSet);
+        expect(addMembersToClass).toHaveBeenCalledWith(
+            pool,
+            classId,
+            expectedSet,
+        );
+    });
+
+    it("should pass each id only once to the repository when the list contains duplicates", async () => {
+        // Arrange
+        vi.mocked(findAllUsersByIds).mockResolvedValue([student1, student2]);
+        vi.mocked(addMembersToClass).mockResolvedValue();
+
+        // Act
+        await expect(
+            addStudentsToClass(pool, classId, [
+                student1.id,
+                student2.id,
+                student1.id,
+            ]),
+        ).resolves.not.toThrow();
+
+        // Assert
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        const expectedSet = new Set([student1.id, student2.id]);
+        expect(findAllUsersByIds).toHaveBeenCalledWith(pool, expectedSet);
+        expect(addMembersToClass).toHaveBeenCalledWith(
+            pool,
+            classId,
+            expectedSet,
+        );
+    });
+
+    it("should do nothing when the list of user ids is empty", async () => {
+        // Act
+        await expect(
+            addStudentsToClass(pool, classId, []),
+        ).resolves.not.toThrow();
+
+        // Assert
+        expect(findClassById).not.toHaveBeenCalled();
+        expect(findAllUsersByIds).not.toHaveBeenCalled();
+        expect(addMembersToClass).not.toHaveBeenCalled();
+    });
+
+    it("should throw ClassNotFoundError when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(null);
+
+        // Act
+        await expect(
+            addStudentsToClass(pool, classId, [student1.id, student2.id]),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
+
+        // Assert
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        expect(findAllUsersByIds).not.toHaveBeenCalled();
+        expect(addMembersToClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            case: "does not exist",
+            found: [buildUserWithActiveFlag(1)], // user 2 is absent from the results
+            reason: ClassMemberProblemCode.NotFound,
+        },
+        {
+            case: "an admin",
+            found: [
+                buildUserWithActiveFlag(1),
+                buildUserWithActiveFlag(2, Role.Admin),
+            ],
+            reason: ClassMemberProblemCode.NotAStudent,
+        },
+        {
+            case: "archived",
+            found: [
+                buildUserWithActiveFlag(1),
+                buildUserWithActiveFlag(2, Role.Student, false),
+            ],
+            reason: ClassMemberProblemCode.Archived,
+        },
+    ])("should report $reason when user 2 $case", async ({ found, reason }) => {
+        // Arrange
+        vi.mocked(findAllUsersByIds).mockResolvedValue(found);
+
+        // Act & Assert
+        await expect(
+            addStudentsToClass(pool, classId, [1, 2]),
+        ).rejects.toMatchObject({
+            details: { problems: [{ userId: 2, reason }] },
+        });
+        expect(addMembersToClass).not.toHaveBeenCalled();
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        expect(findAllUsersByIds).toHaveBeenCalledWith(pool, new Set([1, 2]));
+    });
+
+    it("should report only NOT_A_STUDENT when the user is an archived admin", async () => {
+        // Arrange
+        vi.mocked(findAllUsersByIds).mockResolvedValue([
+            buildUserWithActiveFlag(1, Role.Admin, false),
+        ]);
+
+        // Act & Assert
+        await expect(
+            addStudentsToClass(pool, classId, [1]),
+        ).rejects.toMatchObject({
+            details: {
+                problems: [
+                    { userId: 1, reason: ClassMemberProblemCode.NotAStudent },
+                ],
+            },
+        });
+    });
+
+    it("should report every problem at once, in the order of the given ids", async () => {
+        // Arrange
+        vi.mocked(findAllUsersByIds).mockResolvedValue([
+            buildUserWithActiveFlag(1), // valid
+            buildUserWithActiveFlag(3, Role.Admin), // 2 is missing
+            buildUserWithActiveFlag(4, Role.Student, false),
+        ]);
+
+        // Act & Assert
+        await expect(
+            addStudentsToClass(pool, classId, [1, 2, 3, 4]),
+        ).rejects.toMatchObject({
+            details: {
+                problems: [
+                    { userId: 2, reason: ClassMemberProblemCode.NotFound },
+                    { userId: 3, reason: ClassMemberProblemCode.NotAStudent },
+                    { userId: 4, reason: ClassMemberProblemCode.Archived },
+                ],
+            },
+        });
     });
 });

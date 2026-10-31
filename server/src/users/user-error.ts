@@ -12,10 +12,10 @@ export class UserAlreadyExistsError extends RamError {
 }
 
 export class UsersDoesNotExistError extends RamError {
-    constructor(ids: number[], options?: RamErrorOptions) {
+    constructor(ids: Set<number>, options?: RamErrorOptions) {
         super(
             ErrorCode.NotFound,
-            `At least one of the users with ids '${ids.join("', '")}' does not exist`,
+            `At least one of the users with ids '${Array.from(ids).join("', '")}' does not exist`,
             options,
         );
     }

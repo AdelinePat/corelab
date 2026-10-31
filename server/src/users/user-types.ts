@@ -28,6 +28,10 @@ export type UserWithPasswordDate = User & {
     passwordChangedAt: Date | null;
 };
 
+export type UserWithActiveFlag = User & {
+    isActive: boolean;
+};
+
 export type UserForLogin = UserWithPasswordDate & {
     passwordHash: string;
 };
