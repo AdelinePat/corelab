@@ -5,6 +5,8 @@ import { ClassNotFoundError } from "./class-error";
 import { hasNoReference } from "../databases/mysql-error-helper";
 import { toClass } from "./class-mapper";
 import { UsersDoesNotExistError } from "../users/user-error";
+import type { UserWithActiveFlag } from "../users/user-types"
+import { toUserWithActiveFlag } from "../users/user-mapper";
 
 export async function findClassById(
     db: Queryable,
@@ -40,4 +42,26 @@ export async function addMembersToClass(
         }
         throw error;
     }
+}
+
+
+// TODO NEEDS TO BE TESTED
+export async function findUsersByClassId(
+    db: Queryable,
+    classId: number,
+): Promise<UserWithActiveFlag[]> {
+    const sql = `SELECT
+                    u.id,
+                    u.firstname,
+                    u.lastname,
+                    u.email,
+                    \`role\`,
+                    deleted_at
+                FROM users u
+                INNER JOIN class_members cm
+                    ON cm.user_id = u.id
+                WHERE cm.class_id = ?
+                ORDER BY u.lastname, u.firstname, u.id `;
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [classId]);
+    return rows.map(toUserWithActiveFlag);
 }

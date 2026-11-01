@@ -1,8 +1,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { addStudentsToClass, createClass } from "./class-service";
+import { addStudentsToClass, createClass, getClasses, getClassWithMembers } from "./class-service";
 import type { Pool } from "mysql2/promise";
 import { vi } from "vitest";
-import { findClassById, saveNewClass } from "./class-repository";
+import {
+    findClassById,
+    saveNewClass,
+    findAllClasses,
+} from "./class-repository";
 import {
     InvalidClassNameError,
     ClassAlreadyExistsError,
@@ -12,13 +16,19 @@ import { findAllUsersByIds } from "../users/user-repository";
 import { Role, type UserWithActiveFlag } from "../users/user-types";
 import { randomUUID } from "crypto";
 import { ClassNotFoundError } from "./class-error";
-import { addMembersToClass } from "./class-member-repository";
+import {
+    addMembersToClass,
+    findUsersByClassId,
+} from "./class-member-repository";
 import { ClassMemberProblemCode } from "./class-error";
+import type { ClassRoom } from "./class-types";
 
 const pool = {} as Pool;
+
 vi.mock("./class-repository", () => ({
     saveNewClass: vi.fn(),
     findClassById: vi.fn(),
+    findAllClasses: vi.fn(),
 }));
 
 vi.mock("../users/user-repository", () => ({
@@ -27,11 +37,27 @@ vi.mock("../users/user-repository", () => ({
 
 vi.mock("./class-member-repository", () => ({
     addMembersToClass: vi.fn(),
+    findUsersByClassId: vi.fn(),
 }));
 
 beforeEach(() => {
     vi.clearAllMocks();
 });
+
+function buildUserWithActiveFlag(
+    id: number,
+    role = Role.Student,
+    isActive = true,
+): UserWithActiveFlag {
+    return {
+        id,
+        lastname: "Doe",
+        firstname: "Jane",
+        email: `test-${randomUUID()}@example.com`,
+        role,
+        isActive,
+    };
+}
 
 describe("createClass", () => {
     it("should trim and collapse whitespaces", async () => {
@@ -102,21 +128,6 @@ describe("createClass", () => {
 describe("addStudentsToClass", () => {
     const classId = 1;
 
-    function buildUserWithActiveFlag(
-        id: number,
-        role = Role.Student,
-        isActive = true,
-    ): UserWithActiveFlag {
-        return {
-            id,
-            lastname: "Doe",
-            firstname: "Jane",
-            email: `test-${randomUUID()}@example.com`,
-            role,
-            isActive,
-        };
-    }
-
     const student1 = buildUserWithActiveFlag(1);
     const student2 = buildUserWithActiveFlag(2);
 
@@ -134,7 +145,7 @@ describe("addStudentsToClass", () => {
 
         // Act
         await addStudentsToClass(pool, classId, [student1.id, student2.id]);
-        
+
         // Assert
         expect(findClassById).toHaveBeenCalledWith(pool, classId);
         const expectedSet = new Set([student1.id, student2.id]);
@@ -273,5 +284,76 @@ describe("addStudentsToClass", () => {
                 ],
             },
         });
+    });
+});
+
+describe("getClasses", () => {
+    const classes: ClassRoom[] = [
+        {
+            id: 1,
+            name: "some random class name",
+        },
+        {
+            id: 2,
+            name: "another random class name",
+        },
+    ];
+
+    beforeEach(() => {
+        vi.mocked(findAllClasses).mockResolvedValue(classes);
+    });
+
+    it("should get all classes from database", async () => {
+        // Act
+        const classrooms = await getClasses(pool);
+
+        // Assert
+        expect(findAllClasses).toHaveBeenCalledWith(pool); // if the signature change, the test will break
+        expect(classrooms).toEqual(classes);
+    });
+});
+
+describe("getClassWithMembers", () => {
+    const classId = 1;
+    const classroom = { id: classId, name: "random class name" };
+
+    it("should return the class with its students when the class exists", async () => {
+        // Arrange
+        const students = [
+            buildUserWithActiveFlag(1),
+            buildUserWithActiveFlag(2, Role.Student, false),
+        ];
+        vi.mocked(findClassById).mockResolvedValue(classroom);
+        vi.mocked(findUsersByClassId).mockResolvedValue(students);
+
+        // Act
+        const result = await getClassWithMembers(pool, classId);
+
+        // Assert
+        expect(findUsersByClassId).toHaveBeenCalledWith(pool, classId);
+        expect(result).toEqual({ ...classroom, students });
+    });
+
+    it("should return an empty student list when the class has no members", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(classroom);
+        vi.mocked(findUsersByClassId).mockResolvedValue([]);
+
+        // Act
+        const result = await getClassWithMembers(pool, classId);
+
+        // Assert
+        expect(result).toEqual({ ...classroom, students: [] });
+    });
+
+    it("should throw ClassNotFoundError when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(getClassWithMembers(pool, classId)).rejects.toBeInstanceOf(
+            ClassNotFoundError,
+        );
+        expect(findUsersByClassId).not.toHaveBeenCalled();
     });
 });

@@ -10,13 +10,13 @@ import {
 } from 'vitest';
 import { createMysqlPool } from '../databases/mysql-connection';
 import { readMysqlConfig } from '../databases/mysql-config';
-import { addMembersToClass } from './class-member-repository';
 import { ClassNotFoundError } from './class-error';
 import { saveNewClass } from './class-repository';
 import { createUser } from '../users/user-repository';
 import { Role } from '../users/user-types';
 import { UsersDoesNotExistError } from '../users/user-error';
 import { randomUUID } from 'crypto';
+import { addMembersToClass, findUsersByClassId } from './class-member-repository';
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -125,5 +125,110 @@ describe('addMembersToClass', () => {
         expect(rows[0].user_id).toBe(userId1);
         expect(rows[1].user_id).toBe(userId2);
         expect(rows[2].user_id).toBe(userId3);
+    });
+});
+
+describe("findUsersByClassId", () => {
+    async function createClassWithName(name: string) {
+        return saveNewClass(connection, { name });
+    }
+
+    it("should return the members of the class with their role and isActive flag", async () => {
+        // Arrange
+        const classId = await createClassWithName("Class A");
+        const record = buildNewUser();
+        const userId = await createUser(connection, record);
+        await addMembersToClass(connection, classId, new Set([userId]));
+
+        // Act
+        const members = await findUsersByClassId(connection, classId);
+
+        // Assert
+        expect(members).toEqual([
+            {
+                id: userId,
+                lastname: record.lastname,
+                firstname: record.firstname,
+                email: record.email,
+                role: record.role,
+                isActive: true,
+            },
+        ]);
+    });
+
+    it("should return an archived member with isActive false", async () => {
+        // Arrange
+        const classId = await createClassWithName("Class A");
+        const userId = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classId, new Set([userId]));
+        await connection.execute(
+            "UPDATE users SET deleted_at = NOW() WHERE id = ?",
+            [userId],
+        );
+
+        // Act
+        const members = await findUsersByClassId(connection, classId);
+
+        // Assert
+        expect(members).toHaveLength(1);
+        expect(members[0].id).toBe(userId);
+        expect(members[0].isActive).toBe(false);
+    });
+
+    it("should only return the members of the requested class", async () => {
+        // Arrange
+        const classA = await createClassWithName("Class A");
+        const classB = await createClassWithName("Class B");
+        const user1 = await createUser(connection, buildNewUser());
+        const user2 = await createUser(connection, buildNewUser());
+        const user3 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classA, new Set([user1, user2]));
+        await addMembersToClass(connection, classB, new Set([user2, user3])); // user2 is in both
+
+        // Act
+        const membersA = await findUsersByClassId(connection, classA);
+        const membersB = await findUsersByClassId(connection, classB);
+
+        // Assert
+        expect(membersA.map((u) => u.id).sort()).toEqual([user1, user2].sort());
+        expect(membersB.map((u) => u.id).sort()).toEqual([user2, user3].sort());
+    });
+
+    it("should return members ordered by lastname then firstname", async () => {
+        // Arrange
+        const classId = await createClassWithName("Class A");
+        const zed = await createUser(connection, {
+            ...buildNewUser(),
+            lastname: "Zed",
+            firstname: "Anna",
+        });
+        const bobAdams = await createUser(connection, {
+            ...buildNewUser(),
+            lastname: "Adams",
+            firstname: "Bob",
+        });
+        const annAdams = await createUser(connection, {
+            ...buildNewUser(),
+            lastname: "Adams",
+            firstname: "Ann",
+        });
+        await addMembersToClass(connection, classId, new Set([zed, bobAdams, annAdams]));
+
+        // Act
+        const members = await findUsersByClassId(connection, classId);
+
+        // Assert
+        expect(members.map((u) => u.id)).toEqual([annAdams, bobAdams, zed]);
+    });
+
+    it("should return an empty array when the class has no members", async () => {
+        // Arrange
+        const classId = await createClassWithName("Empty class");
+
+        // Act
+        const members = await findUsersByClassId(connection, classId);
+
+        // Assert
+        expect(members).toEqual([]);
     });
 });

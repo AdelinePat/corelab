@@ -27,6 +27,12 @@ export class ClassNotFoundError extends RamError {
     }
 }
 
+export class ClassesNotFoundError extends RamError {
+    constructor(classIds: Set<number>, options?: RamErrorOptions) {
+        super(ErrorCode.NotFound, `At least one class not found in ids : '${Array.from(classIds)}'`, options);
+    }
+}
+
 export class ClassAlreadyExistsError extends RamError {
     constructor(className: string, options?: RamErrorOptions) {
         super(ErrorCode.Conflict, `Class ${className} already exists`, options);

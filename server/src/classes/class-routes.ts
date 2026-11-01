@@ -1,6 +1,11 @@
 import type { Pool } from "mysql2/promise";
 import { type FastifyInstance } from "fastify";
-import { createClass, addStudentsToClass } from "./class-service";
+import {
+    createClass,
+    addStudentsToClass,
+    getClassWithMembers,
+    getClasses,
+} from "./class-service";
 import {
     authenticate,
     requireRole,
@@ -35,6 +40,14 @@ const addStudentsToClassSchema = {
                 maxItems: 1000,
             },
         },
+    },
+};
+
+const getClassSchema = {
+    params: {
+        type: "object",
+        required: ["classId"],
+        properties: { classId: { type: "integer", minimum: 1 } },
     },
 };
 
@@ -75,9 +88,45 @@ function addStudentsToClassRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-// POST /api/classes/:classId/members
+function getClassRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { classId: number } }>(
+        "/api/classes/:classId",
+        {
+            schema: getClassSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            const classroomAndMembers = await getClassWithMembers(pool, classId);
+            return reply.code(200).send(classroomAndMembers);
+        },
+    );
+}
+
+function getClassesRoute(app: FastifyInstance, pool: Pool) {
+    app.get(
+        "/api/classes",
+        {
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classrooms = await getClasses(pool);
+            return reply.code(200).send(classrooms);
+        },
+    );
+}
 
 export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     createClassRoute(app, pool);
     addStudentsToClassRoute(app, pool);
+    getClassRoute(app, pool);
+    getClassesRoute(app, pool);
 }

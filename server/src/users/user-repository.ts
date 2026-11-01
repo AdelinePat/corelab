@@ -1,8 +1,6 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import type {
     NewUserRecord,
-    Role,
-    User,
     UserForLogin,
     UserWithActiveFlag,
     UserWithPasswordDate,
@@ -10,37 +8,8 @@ import type {
 import { type Queryable } from "../databases/mysql-connection";
 import { UserAlreadyExistsError } from "./user-error";
 import { isDuplicateEntry } from "../databases/mysql-error-helper";
+import { toUserForLogin, toUserWithActiveFlag, toUserWithPasswordDate } from "./user-mapper";
 
-function toUser(row: RowDataPacket): User {
-    return {
-        id: row.id,
-        lastname: row.lastname,
-        firstname: row.firstname,
-        email: row.email,
-        role: row.role as Role,
-    };
-}
-
-function toUserWithActiveFlag(row: RowDataPacket): UserWithActiveFlag {
-    return {
-        ...toUser(row),
-        isActive: row.deleted_at === null,
-    };
-}
-
-function toUserWithPasswordDate(row: RowDataPacket): UserWithPasswordDate {
-    return {
-        ...toUser(row),
-        passwordChangedAt: row.password_changed_at ?? null,
-    };
-}
-
-function toUserForLogin(row: RowDataPacket): UserForLogin {
-    return {
-        ...toUserWithPasswordDate(row),
-        passwordHash: row.password_hash,
-    };
-}
 
 export async function createUser(
     db: Queryable,
@@ -160,7 +129,9 @@ export async function findAllUsersByIds(
 ): Promise<UserWithActiveFlag[]> {
     if (userIds.size === 0) return [];
 
-    const placeHolders = Array.from(userIds).map(() => "?").join(", ");
+    const placeHolders = Array.from(userIds)
+        .map(() => "?")
+        .join(", ");
     const sql = `SELECT id, firstname, lastname, email, \`role\`, deleted_at
              FROM users
              WHERE id IN (${placeHolders})
@@ -170,3 +141,4 @@ export async function findAllUsersByIds(
 
     return rows.map(toUserWithActiveFlag);
 }
+

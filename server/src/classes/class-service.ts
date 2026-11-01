@@ -1,16 +1,39 @@
 import {
+    ClassesNotFoundError,
     ClassMemberProblemCode,
     ClassNotFoundError,
     InvalidClassMembersError,
     InvalidClassNameError,
     type ClassMemberProblem,
 } from "./class-error";
-import { findClassById, saveNewClass } from "./class-repository";
+import {
+    findClassById,
+    findAllClasses,
+    saveNewClass,
+} from "./class-repository";
 import type { Pool } from "mysql2/promise";
-import type { ClassRoom } from "./class-types";
-import { findAllUsersByIds } from "../users/user-repository";
+import type { ClassRoom, ClassRoomAndMembers } from "./class-types";
+import {
+    findAllUsersByIds,
+} from "../users/user-repository";
 import { Role, type UserWithActiveFlag } from "../users/user-types";
-import { addMembersToClass } from "./class-member-repository";
+import { addMembersToClass, findUsersByClassId } from "./class-member-repository";
+
+export async function getClasses(pool: Pool): Promise<ClassRoom[]> {
+    const classrooms = await findAllClasses(pool);
+    return classrooms;
+}
+
+// NEEDS TO BE TESTED
+export async function getClassWithMembers(
+    pool: Pool,
+    classId: number,
+): Promise<ClassRoomAndMembers> {
+    const classroom = await findClassById(pool, classId);
+    if (!classroom) throw new ClassNotFoundError(classId);
+    const students = await findUsersByClassId(pool, classId);
+    return { ...classroom, students };
+}
 
 export async function createClass(
     pool: Pool,

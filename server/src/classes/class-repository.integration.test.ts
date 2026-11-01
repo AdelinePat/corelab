@@ -11,7 +11,11 @@ import {
 } from "vitest";
 import { createMysqlPool } from "../databases/mysql-connection";
 import { readMysqlConfig } from "../databases/mysql-config";
-import { saveNewClass, findClassById } from "./class-repository";
+import {
+    saveNewClass,
+    findClassById,
+    findAllClasses,
+} from "./class-repository";
 import { ClassAlreadyExistsError } from "./class-error";
 
 let pool: Pool;
@@ -94,7 +98,7 @@ describe("saveNewClass", () => {
 });
 
 describe("findClassById", () => {
-    it("should return the class without its hash when the id exists", async () => {
+    it("should return the class when the id exists", async () => {
         // Arrange
         const newClass = buildNewClass();
         const id = await saveNewClass(connection, newClass);
@@ -116,5 +120,39 @@ describe("findClassById", () => {
 
         // Assert
         expect(classroom).toBeNull();
+    });
+});
+
+describe("findAllClasses", () => {
+    it("should return all the classes", async () => {
+        // Arrange
+        const newClass = buildNewClass();
+        const newClass2 = { name: "another class name" };
+        const id = await saveNewClass(connection, newClass);
+        const id2 = await saveNewClass(connection, newClass2);
+
+        // Act
+        const classrooms = await findAllClasses(connection);
+
+        // Assert
+        expect(classrooms).not.toBeNull();
+        expect(classrooms).toEqual([
+            {
+                id,
+                name: newClass.name,
+            },
+            {
+                id: id2,
+                name: newClass2.name,
+            },
+        ]);
+    });
+
+    it("should return empty array when no class saved in db", async () => {
+        // Act
+        const classrooms = await findAllClasses(connection);
+
+        // Assert
+        expect(classrooms).toEqual([]);
     });
 });
