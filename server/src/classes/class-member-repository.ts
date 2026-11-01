@@ -5,7 +5,7 @@ import { ClassNotFoundError } from "./class-error";
 import { hasNoReference } from "../databases/mysql-error-helper";
 import { toClass } from "./class-mapper";
 import { UsersDoesNotExistError } from "../users/user-error";
-import type { UserWithActiveFlag } from "../users/user-types"
+import type { UserWithActiveFlag } from "../users/user-types";
 import { toUserWithActiveFlag } from "../users/user-mapper";
 
 export async function findClassById(
@@ -25,7 +25,9 @@ export async function addMembersToClass(
 ): Promise<void> {
     if (userIds.size === 0) return;
 
-    const placeHolders = Array.from(userIds).map(() => "(?, ?)").join(", ");
+    const placeHolders = Array.from(userIds)
+        .map(() => "(?, ?)")
+        .join(", ");
     const sql = `INSERT INTO class_members (class_id, user_id) VALUES  ${placeHolders} ON DUPLICATE KEY UPDATE class_id = class_id`;
 
     const params: number[] = [];
@@ -44,8 +46,19 @@ export async function addMembersToClass(
     }
 }
 
+export async function removeMembersFromClass(
+    db: Queryable,
+    classId: number,
+    userIds: Set<number>,
+): Promise<void> {
+    if (userIds.size === 0) return;
+    const idsList = Array.from(userIds);
+    const placeholders = idsList.map(() => "?").join(", ");
+    const sql = `DELETE FROM class_members WHERE class_id = ? AND user_id IN (${placeholders})`;
 
-// TODO NEEDS TO BE TESTED
+    await db.execute<ResultSetHeader>(sql, [classId, ...idsList]);
+}
+
 export async function findUsersByClassId(
     db: Queryable,
     classId: number,

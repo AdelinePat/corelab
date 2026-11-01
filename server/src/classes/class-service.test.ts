@@ -1,5 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { addStudentsToClass, createClass, getClasses, getClassWithMembers } from "./class-service";
+import {
+    addStudentsToClass,
+    createClass,
+    getClasses,
+    getClassWithMembers,
+    removeStudentsFromClass,
+} from "./class-service";
 import type { Pool } from "mysql2/promise";
 import { vi } from "vitest";
 import {
@@ -7,11 +13,7 @@ import {
     saveNewClass,
     findAllClasses,
 } from "./class-repository";
-import {
-    InvalidClassNameError,
-    ClassAlreadyExistsError,
-    InvalidClassMembersError,
-} from "./class-error";
+import { InvalidClassNameError, ClassAlreadyExistsError } from "./class-error";
 import { findAllUsersByIds } from "../users/user-repository";
 import { Role, type UserWithActiveFlag } from "../users/user-types";
 import { randomUUID } from "crypto";
@@ -19,6 +21,7 @@ import { ClassNotFoundError } from "./class-error";
 import {
     addMembersToClass,
     findUsersByClassId,
+    removeMembersFromClass,
 } from "./class-member-repository";
 import { ClassMemberProblemCode } from "./class-error";
 import type { ClassRoom } from "./class-types";
@@ -38,6 +41,7 @@ vi.mock("../users/user-repository", () => ({
 vi.mock("./class-member-repository", () => ({
     addMembersToClass: vi.fn(),
     findUsersByClassId: vi.fn(),
+    removeMembersFromClass: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -355,5 +359,59 @@ describe("getClassWithMembers", () => {
             ClassNotFoundError,
         );
         expect(findUsersByClassId).not.toHaveBeenCalled();
+    });
+});
+
+describe("removeStudentsFromClass", () => {
+    const classId = 1;
+    const classroom = { id: classId, name: "random class name" };
+
+    beforeEach(() => {
+        vi.mocked(findClassById).mockResolvedValue(classroom);
+    });
+
+    it("should remove the students from the class when the class exists", async () => {
+        // Act
+        await removeStudentsFromClass(pool, classId, [1, 2, 3]);
+
+        // Assert
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        expect(removeMembersFromClass).toHaveBeenCalledWith(
+            pool,
+            classId,
+            new Set([1, 2, 3]),
+        );
+    });
+
+    it("should pass each id only once when the list contains duplicates", async () => {
+        // Act
+        await removeStudentsFromClass(pool, classId, [1, 2, 1]);
+
+        // Assert
+        expect(removeMembersFromClass).toHaveBeenCalledWith(
+            pool,
+            classId,
+            new Set([1, 2]),
+        );
+    });
+
+    it("should do nothing when the list of user ids is empty", async () => {
+        // Act
+        await removeStudentsFromClass(pool, classId, []);
+
+        // Assert
+        expect(findClassById).not.toHaveBeenCalled();
+        expect(removeMembersFromClass).not.toHaveBeenCalled();
+    });
+
+    it("should throw ClassNotFoundError when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            removeStudentsFromClass(pool, classId, [1, 2]),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
+        expect(removeMembersFromClass).not.toHaveBeenCalled();
     });
 });

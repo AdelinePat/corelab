@@ -1,4 +1,4 @@
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 import {
     describe,
     it,
@@ -7,16 +7,20 @@ import {
     afterAll,
     beforeEach,
     afterEach,
-} from 'vitest';
-import { createMysqlPool } from '../databases/mysql-connection';
-import { readMysqlConfig } from '../databases/mysql-config';
-import { ClassNotFoundError } from './class-error';
-import { saveNewClass } from './class-repository';
-import { createUser } from '../users/user-repository';
-import { Role } from '../users/user-types';
-import { UsersDoesNotExistError } from '../users/user-error';
-import { randomUUID } from 'crypto';
-import { addMembersToClass, findUsersByClassId } from './class-member-repository';
+} from "vitest";
+import { createMysqlPool } from "../databases/mysql-connection";
+import { readMysqlConfig } from "../databases/mysql-config";
+import { ClassNotFoundError } from "./class-error";
+import { saveNewClass } from "./class-repository";
+import { createUser } from "../users/user-repository";
+import { Role } from "../users/user-types";
+import { UsersDoesNotExistError } from "../users/user-error";
+import { randomUUID } from "crypto";
+import {
+    addMembersToClass,
+    findUsersByClassId,
+    removeMembersFromClass,
+} from "./class-member-repository";
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -25,7 +29,7 @@ beforeAll(() => {
     const result = readMysqlConfig(process.env);
     if (!result.ok) {
         throw new Error(
-            `Cannot run integration tests: ${result.missing.join(', ')}`,
+            `Cannot run integration tests: ${result.missing.join(", ")}`,
         );
     }
     pool = createMysqlPool(result.config);
@@ -49,18 +53,20 @@ const INEXISTANT_ID = 999_999_999;
 
 function buildNewUser() {
     return {
-        lastname: 'Doe',
-        firstname: 'John',
+        lastname: "Doe",
+        firstname: "John",
         email: `john.doe${randomUUID()}@example.com`,
         role: Role.Student,
-        passwordHash: 'hashedpassword',
+        passwordHash: "hashedpassword",
     };
 }
 
-describe('addMembersToClass', () => {
-    it('should add members to a class', async () => {
+describe("addMembersToClass", () => {
+    it("should add members to a class", async () => {
         // Arrange
-        const classId = await saveNewClass(connection, { name: 'Some random class' });
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
         const userId1 = await createUser(connection, buildNewUser());
         const userId2 = await createUser(connection, buildNewUser());
         const userId3 = await createUser(connection, buildNewUser());
@@ -70,9 +76,8 @@ describe('addMembersToClass', () => {
         // Act
         await addMembersToClass(connection, classId, userIds);
 
-
         const [rows] = await connection.execute<RowDataPacket[]>(
-            'SELECT class_id, user_id FROM class_members WHERE class_id = ?',
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
             [classId],
         );
 
@@ -83,15 +88,19 @@ describe('addMembersToClass', () => {
         expect(rows[2].user_id).toBe(userId3);
     });
 
-    it('should throw UsersDoesNotExistError when adding non existant member to a class', async () => {
+    it("should throw UsersDoesNotExistError when adding non existant member to a class", async () => {
         // Arrange
-        const classId = await saveNewClass(connection, { name: 'Some random class' });
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
 
         // Act & Assert
-        await expect(addMembersToClass(connection, classId, new Set([INEXISTANT_ID]))).rejects.toBeInstanceOf(UsersDoesNotExistError);
+        await expect(
+            addMembersToClass(connection, classId, new Set([INEXISTANT_ID])),
+        ).rejects.toBeInstanceOf(UsersDoesNotExistError);
     });
 
-     it('should throw ClassNotFoundError when adding members to a non-existent class', async () => {
+    it("should throw ClassNotFoundError when adding members to a non-existent class", async () => {
         // Arrange
         const userId1 = await createUser(connection, buildNewUser());
         const userId2 = await createUser(connection, buildNewUser());
@@ -100,23 +109,34 @@ describe('addMembersToClass', () => {
         const userIds = new Set([userId1, userId2, userId3]);
 
         // Act & Assert
-        await expect(addMembersToClass(connection, INEXISTANT_ID, userIds)).rejects.toBeInstanceOf(ClassNotFoundError);
+        await expect(
+            addMembersToClass(connection, INEXISTANT_ID, userIds),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
     });
 
-
-    it('should not duplicate members in a class', async () => {
+    it("should not duplicate members in a class", async () => {
         // Arrange
-        const classId = await saveNewClass(connection, { name: 'Some random class' });
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
         const userId1 = await createUser(connection, buildNewUser());
         const userId2 = await createUser(connection, buildNewUser());
         const userId3 = await createUser(connection, buildNewUser());
 
         // Act
-        await addMembersToClass(connection, classId, new Set([userId1, userId2]));
-        await addMembersToClass(connection, classId, new Set([userId1, userId2, userId3]));
+        await addMembersToClass(
+            connection,
+            classId,
+            new Set([userId1, userId2]),
+        );
+        await addMembersToClass(
+            connection,
+            classId,
+            new Set([userId1, userId2, userId3]),
+        );
 
         const [rows] = await connection.execute<RowDataPacket[]>(
-            'SELECT class_id, user_id FROM class_members WHERE class_id = ?',
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
             [classId],
         );
 
@@ -212,7 +232,11 @@ describe("findUsersByClassId", () => {
             lastname: "Adams",
             firstname: "Ann",
         });
-        await addMembersToClass(connection, classId, new Set([zed, bobAdams, annAdams]));
+        await addMembersToClass(
+            connection,
+            classId,
+            new Set([zed, bobAdams, annAdams]),
+        );
 
         // Act
         const members = await findUsersByClassId(connection, classId);
@@ -230,5 +254,114 @@ describe("findUsersByClassId", () => {
 
         // Assert
         expect(members).toEqual([]);
+    });
+});
+
+describe("removeMembersFromClass", () => {
+    it("should remove the given members and keep the others from the class", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
+        const userId1 = await createUser(connection, buildNewUser());
+        const userId2 = await createUser(connection, buildNewUser());
+        const userId3 = await createUser(connection, buildNewUser());
+        const userIds = new Set([userId1, userId2, userId3]);
+        await addMembersToClass(connection, classId, userIds);
+
+        // Act
+        await removeMembersFromClass(
+            connection,
+            classId,
+            new Set([userId1, userId2]),
+        );
+
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            [classId],
+        );
+
+        // Assert
+        expect(rows).toHaveLength(1);
+        expect(rows[0].user_id).toBe(userId3);
+    });
+
+    it("should not remove the users from other classes", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
+        const classId2 = await saveNewClass(connection, {
+            name: "Some random class2",
+        });
+        const userId1 = await createUser(connection, buildNewUser());
+        const userId2 = await createUser(connection, buildNewUser());
+        const userId3 = await createUser(connection, buildNewUser());
+        const userIds = new Set([userId1, userId2, userId3]);
+        await addMembersToClass(connection, classId, new Set([userId2]));
+        await addMembersToClass(
+            connection,
+            classId2,
+            new Set([userId3, userId2]),
+        );
+
+        // Act
+        await removeMembersFromClass(connection, classId, new Set([userId2]));
+        const [rowsClass1] = await connection.execute<RowDataPacket[]>(
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            [classId],
+        );
+
+        const [rowsClass2] = await connection.execute<RowDataPacket[]>(
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            [classId2],
+        );
+
+        // Assert
+        expect(rowsClass1).toHaveLength(0);
+        expect(rowsClass2).toHaveLength(2);
+    });
+
+    it("should do nothing when a user is not in the class", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
+        const userId1 = await createUser(connection, buildNewUser());
+        const userId2 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classId, new Set([userId1]));
+
+        // Act
+        await removeMembersFromClass(connection, classId, new Set([userId2]));
+
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            [classId],
+        );
+
+        // Assert
+        expect(rows).toHaveLength(1);
+        expect(rows[0].user_id).toBe(userId1);
+    });
+
+    it("should do nothing when the list of user ids is empty", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, {
+            name: "Some random class",
+        });
+        const userId1 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classId, new Set([userId1]));
+
+        // Act
+        await removeMembersFromClass(connection, classId, new Set([]));
+
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            [classId],
+        );
+
+        // Assert
+        expect(rows).toHaveLength(1);
+        expect(rows[0].user_id).toBe(userId1);
     });
 });

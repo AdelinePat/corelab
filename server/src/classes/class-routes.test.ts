@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Pool } from "mysql2/promise";
 import { buildApp } from "../app";
-import { createClass, addStudentsToClass, getClasses, 
-    getClassWithMembers, } from "./class-service";
+import {
+    createClass,
+    addStudentsToClass,
+    getClasses,
+    getClassWithMembers,
+    removeStudentsFromClass,
+} from "./class-service";
 import { ErrorCode } from "../errors/error-code";
 import { Role } from "../users/user-types";
 import type { Db } from "mongodb";
@@ -23,6 +28,7 @@ vi.mock("./class-service", () => ({
     addStudentsToClass: vi.fn(),
     getClasses: vi.fn(),
     getClassWithMembers: vi.fn(),
+    removeStudentsFromClass: vi.fn(),
 }));
 
 const validClass = {
@@ -426,6 +432,103 @@ describe("GET /api/classes/:classId", () => {
 
         // Act
         const response = await getClassRequest(token, classId);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("DELETE /api/classes/:classId/members", () => {
+    const classId = 1;
+    const userIds = [1, 2, 3];
+
+    function deleteClassMembers(
+        jwt: string,
+        id: number | string,
+        payload: object,
+    ) {
+        return app.inject({
+            method: "DELETE",
+            url: `/api/classes/${id}/members`,
+            headers: {
+                authorization: `Bearer ${jwt}`,
+                "content-type": "application/json", // without it, Fastify won't parse the body
+            },
+            payload,
+        });
+    }
+
+    it("should answer 204 when the user ids list is valid", async () => {
+        // Arrange
+        vi.mocked(removeStudentsFromClass).mockResolvedValue();
+
+        // Act
+        const response = await deleteClassMembers(token, classId, { userIds });
+
+        // Assert
+        expect(removeStudentsFromClass).toHaveBeenCalledWith(
+            expect.anything(),
+            classId,
+            userIds,
+        );
+        expect(response.statusCode).toBe(204);
+    });
+
+    it("should answer 403 when a student tries to remove students from a class", async () => {
+        // Act
+        const response = await deleteClassMembers(studentToken, classId, {
+            userIds,
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(removeStudentsFromClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        // Act
+        const response = await deleteClassMembers(
+            studentTokenFlagged,
+            classId,
+            { userIds },
+        );
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(removeStudentsFromClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "an empty list", id: classId, body: { userIds: [] } },
+        { name: "no userIds", id: classId, body: {} },
+        { name: "non-integer ids", id: classId, body: { userIds: [1.5] } },
+        { name: "non-numeric ids", id: classId, body: { userIds: ["a"] } },
+        {
+            name: "a class id that is not a number",
+            id: "abc",
+            body: { userIds },
+        },
+        { name: "a class id of zero", id: 0, body: { userIds } },
+    ])("should answer 400 when the request has $name", async ({ id, body }) => {
+        // Act
+        const response = await deleteClassMembers(token, id, body);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(removeStudentsFromClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the service throws ClassNotFoundError", async () => {
+        // Arrange
+        vi.mocked(removeStudentsFromClass).mockRejectedValue(
+            new ClassNotFoundError(classId),
+        );
+
+        // Act
+        const response = await deleteClassMembers(token, classId, { userIds });
 
         // Assert
         expect(response.statusCode).toBe(404);

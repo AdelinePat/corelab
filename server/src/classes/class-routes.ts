@@ -5,6 +5,7 @@ import {
     addStudentsToClass,
     getClassWithMembers,
     getClasses,
+    removeStudentsFromClass,
 } from "./class-service";
 import {
     authenticate,
@@ -23,7 +24,7 @@ const createClassSchema = {
     },
 };
 
-const addStudentsToClassSchema = {
+const classMembersSchema = {
     params: {
         type: "object",
         required: ["classId"],
@@ -73,7 +74,7 @@ function addStudentsToClassRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Params: { classId: number }; Body: { userIds: number[] } }>(
         "/api/classes/:classId/members",
         {
-            schema: addStudentsToClassSchema,
+            schema: classMembersSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -83,6 +84,25 @@ function addStudentsToClassRoute(app: FastifyInstance, pool: Pool) {
         async (request, reply) => {
             const classId = request.params.classId;
             await addStudentsToClass(pool, classId, request.body.userIds);
+            return reply.code(204).send();
+        },
+    );
+}
+
+function deleteStudentFromClassRoute(app: FastifyInstance, pool: Pool) {
+    app.delete<{ Params: { classId: number }; Body: { userIds: number[] } }>(
+        "/api/classes/:classId/members",
+        {
+            schema: classMembersSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            await removeStudentsFromClass(pool, classId, request.body.userIds);
             return reply.code(204).send();
         },
     );
@@ -101,7 +121,10 @@ function getClassRoute(app: FastifyInstance, pool: Pool) {
         },
         async (request, reply) => {
             const classId = request.params.classId;
-            const classroomAndMembers = await getClassWithMembers(pool, classId);
+            const classroomAndMembers = await getClassWithMembers(
+                pool,
+                classId,
+            );
             return reply.code(200).send(classroomAndMembers);
         },
     );
@@ -129,4 +152,5 @@ export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     addStudentsToClassRoute(app, pool);
     getClassRoute(app, pool);
     getClassesRoute(app, pool);
+    deleteStudentFromClassRoute(app, pool);
 }

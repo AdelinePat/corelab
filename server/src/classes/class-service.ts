@@ -17,7 +17,7 @@ import {
     findAllUsersByIds,
 } from "../users/user-repository";
 import { Role, type UserWithActiveFlag } from "../users/user-types";
-import { addMembersToClass, findUsersByClassId } from "./class-member-repository";
+import { addMembersToClass, findUsersByClassId, removeMembersFromClass } from "./class-member-repository";
 
 export async function getClasses(pool: Pool): Promise<ClassRoom[]> {
     const classrooms = await findAllClasses(pool);
@@ -84,4 +84,19 @@ export async function addStudentsToClass(
     }
 
     await addMembersToClass(pool, classId, uniqueIds);
+}
+
+
+export async function removeStudentsFromClass(
+    pool: Pool,
+    classId: number,
+    userIds: number[],
+): Promise<void> {
+    const uniqueIds = new Set(userIds);
+    if (uniqueIds.size === 0) return;
+
+    const classroom = await findClassById(pool, classId);
+    if (!classroom) throw new ClassNotFoundError(classId);
+
+    await removeMembersFromClass(pool, classId, uniqueIds);
 }
