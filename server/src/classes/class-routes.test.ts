@@ -12,6 +12,18 @@ import { ErrorCode } from "../errors/error-code";
 import { Role } from "../users/user-types";
 import type { Db } from "mongodb";
 import {
+    assignCoursesToClass,
+    removeCoursesFromClass,
+    listCoursesByClassId,
+    listLessonsByCourseIdAndClassId,
+} from "../courses/course-service";
+import {
+    CourseNotFoundError,
+    CourseProblemCode,
+    InvalidCourseError,
+    type CourseProblem,
+} from "../courses/course-error";
+import {
     ClassAlreadyExistsError,
     InvalidClassNameError,
     InvalidClassMembersError,
@@ -22,6 +34,8 @@ import {
 import { UsersDoesNotExistError } from "../users/user-error";
 import { HTTP_STATUS_BY_CODE } from "../errors/error-by-status";
 import type { ClassRoom, ClassRoomAndMembers } from "./class-types";
+import type { Course } from "../courses/course-types";
+import type { LessonMetadata } from "../lessons/lesson-types";
 
 vi.mock("./class-service", () => ({
     createClass: vi.fn(),
@@ -29,6 +43,16 @@ vi.mock("./class-service", () => ({
     getClasses: vi.fn(),
     getClassWithMembers: vi.fn(),
     removeStudentsFromClass: vi.fn(),
+}));
+
+vi.mock("../courses/course-service", () => ({
+    assignCoursesToClass: vi.fn(),
+    removeCoursesFromClass: vi.fn(),
+    listCoursesByClassId: vi.fn(),
+    listLessonsByCourseIdAndClassId: vi.fn(),
+    // used by course-route.ts, which buildApp registers as well
+    listAllActiveCourses: vi.fn(),
+    getCourseById: vi.fn(),
 }));
 
 const validClass = {
@@ -534,4 +558,445 @@ describe("DELETE /api/classes/:classId/members", () => {
         expect(response.statusCode).toBe(404);
         expect(response.json().code).toBe(ErrorCode.NotFound);
     });
+});
+
+describe("POST /api/classes/:classId/courses", () => {
+    const classId = 1;
+    const courseIds = [1, 2, 3];
+    const problems: CourseProblem[] = [
+        { courseId: 1, reason: CourseProblemCode.NotFound },
+        { courseId: 2, reason: CourseProblemCode.Archived },
+    ];
+
+    function postClassCourses(
+        jwt: string,
+        id: number | string,
+        payload: object,
+    ) {
+        return app.inject({
+            method: "POST",
+            url: `/api/classes/${id}/courses`,
+            headers: {
+                authorization: `Bearer ${jwt}`,
+                "content-type": "application/json",
+            },
+            payload,
+        });
+    }
+
+    it("should answer 204 when the course ids list is valid", async () => {
+        // Arrange
+        vi.mocked(assignCoursesToClass).mockResolvedValue();
+
+        // Act
+        const response = await postClassCourses(token, classId, { courseIds });
+
+        // Assert
+        expect(assignCoursesToClass).toHaveBeenCalledWith(
+            expect.anything(),
+            classId,
+            courseIds,
+        );
+        expect(response.statusCode).toBe(204);
+    });
+
+    it("should answer 403 when a student tries to assign courses to a class", async () => {
+        // Act
+        const response = await postClassCourses(studentToken, classId, {
+            courseIds,
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(assignCoursesToClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        // Act
+        const response = await postClassCourses(studentTokenFlagged, classId, {
+            courseIds,
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(assignCoursesToClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "an empty list", id: classId, body: { courseIds: [] } },
+        { name: "no courseIds", id: classId, body: {} },
+        { name: "non-integer ids", id: classId, body: { courseIds: [1.5] } },
+        { name: "non-numeric ids", id: classId, body: { courseIds: ["a"] } },
+        { name: "an id of zero", id: classId, body: { courseIds: [0] } },
+        {
+            name: "a class id that is not a number",
+            id: "abc",
+            body: { courseIds },
+        },
+        { name: "a class id of zero", id: 0, body: { courseIds } },
+    ])("should answer 400 when the request has $name", async ({ id, body }) => {
+        // Act
+        const response = await postClassCourses(token, id, body);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(assignCoursesToClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the service throws ClassNotFoundError", async () => {
+        // Arrange
+        vi.mocked(assignCoursesToClass).mockRejectedValue(
+            new ClassNotFoundError(classId),
+        );
+
+        // Act
+        const response = await postClassCourses(token, classId, { courseIds });
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+
+    it("should send the list of problems to the client when the courses are invalid", async () => {
+        // Arrange
+        vi.mocked(assignCoursesToClass).mockRejectedValue(
+            new InvalidCourseError(problems),
+        );
+
+        // Act
+        const response = await postClassCourses(token, classId, { courseIds });
+
+        // Assert
+        expect(response.statusCode).toBe(422);
+        expect(response.json().code).toBe(ErrorCode.ValidationFailed);
+        expect(response.json().details.problems).toEqual(problems);
+    });
+});
+
+describe("DELETE /api/classes/:classId/courses", () => {
+    const classId = 1;
+    const courseIds = [1, 2, 3];
+
+    function deleteClassCourses(
+        jwt: string,
+        id: number | string,
+        payload: object,
+    ) {
+        return app.inject({
+            method: "DELETE",
+            url: `/api/classes/${id}/courses`,
+            headers: {
+                authorization: `Bearer ${jwt}`,
+                "content-type": "application/json", // without it, Fastify won't parse the body
+            },
+            payload,
+        });
+    }
+
+    it("should answer 204 when the course ids list is valid", async () => {
+        // Arrange
+        vi.mocked(removeCoursesFromClass).mockResolvedValue();
+
+        // Act
+        const response = await deleteClassCourses(token, classId, {
+            courseIds,
+        });
+
+        // Assert
+        expect(removeCoursesFromClass).toHaveBeenCalledWith(
+            expect.anything(),
+            classId,
+            courseIds,
+        );
+        expect(response.statusCode).toBe(204);
+    });
+
+    it("should answer 403 when a student tries to remove courses from a class", async () => {
+        // Act
+        const response = await deleteClassCourses(studentToken, classId, {
+            courseIds,
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(removeCoursesFromClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        // Act
+        const response = await deleteClassCourses(
+            studentTokenFlagged,
+            classId,
+            { courseIds },
+        );
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(removeCoursesFromClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "an empty list", id: classId, body: { courseIds: [] } },
+        { name: "no courseIds", id: classId, body: {} },
+        { name: "non-integer ids", id: classId, body: { courseIds: [1.5] } },
+        { name: "non-numeric ids", id: classId, body: { courseIds: ["a"] } },
+        {
+            name: "a class id that is not a number",
+            id: "abc",
+            body: { courseIds },
+        },
+        { name: "a class id of zero", id: 0, body: { courseIds } },
+    ])("should answer 400 when the request has $name", async ({ id, body }) => {
+        // Act
+        const response = await deleteClassCourses(token, id, body);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(removeCoursesFromClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the service throws ClassNotFoundError", async () => {
+        // Arrange
+        vi.mocked(removeCoursesFromClass).mockRejectedValue(
+            new ClassNotFoundError(classId),
+        );
+
+        // Act
+        const response = await deleteClassCourses(token, classId, {
+            courseIds,
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("GET /api/classes/:classId/courses", () => {
+    const classId = 5;
+    const courses: Course[] = [
+        { id: 1, title: "Algebra", description: "Intro to algebra" },
+        { id: 2, title: "Geometry", description: null },
+    ];
+
+    function getClassCourses(jwt: string, id: number | string) {
+        return app.inject({
+            method: "GET",
+            url: `/api/classes/${id}/courses`,
+            headers: { authorization: `Bearer ${jwt}` },
+        });
+    }
+
+    it("should answer 200 with the courses assigned to the class", async () => {
+        // Arrange
+        vi.mocked(listCoursesByClassId).mockResolvedValue(courses);
+
+        // Act
+        const response = await getClassCourses(token, classId);
+
+        // Assert
+        expect(listCoursesByClassId).toHaveBeenCalledWith(
+            expect.anything(),
+            classId, // a number, not "5": proves the param was coerced
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(courses);
+    });
+
+    it("should answer 200 with an empty array when no course is assigned to the class", async () => {
+        // Arrange
+        vi.mocked(listCoursesByClassId).mockResolvedValue([]);
+
+        // Act
+        const response = await getClassCourses(token, classId);
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual([]);
+    });
+
+    it("should answer 403 when a student tries to read the courses of a class", async () => {
+        // Act
+        const response = await getClassCourses(studentToken, classId);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(listCoursesByClassId).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        // Act
+        const response = await getClassCourses(studentTokenFlagged, classId);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(listCoursesByClassId).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "not a number", id: "abc" },
+        { name: "zero", id: 0 },
+    ])("should answer 400 when the class id is $name", async ({ id }) => {
+        // Act
+        const response = await getClassCourses(token, id);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(listCoursesByClassId).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(listCoursesByClassId).mockRejectedValue(
+            new ClassNotFoundError(classId),
+        );
+
+        // Act
+        const response = await getClassCourses(token, classId);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
+    const classId = 5;
+    const courseId = 7;
+    const lessons: LessonMetadata[] = [
+        {
+            id: 1,
+            courseId,
+            title: "Lesson 1",
+            position: 1,
+            availableFrom: new Date("2026-01-01T00:00:00.000Z"),
+        },
+        {
+            id: 2,
+            courseId,
+            title: "Lesson 2",
+            position: 2,
+            availableFrom: null,
+        },
+    ];
+
+    function getClassCourseLessons(
+        jwt: string,
+        classIdParam: number | string,
+        courseIdParam: number | string,
+    ) {
+        return app.inject({
+            method: "GET",
+            url: `/api/classes/${classIdParam}/courses/${courseIdParam}/lessons`,
+            headers: { authorization: `Bearer ${jwt}` },
+        });
+    }
+
+    it("should answer 200 with the lessons of the course for that class", async () => {
+        // Arrange
+        vi.mocked(listLessonsByCourseIdAndClassId).mockResolvedValue(lessons);
+
+        // Act
+        const response = await getClassCourseLessons(token, classId, courseId);
+
+        // Assert
+        // the service signature is (pool, courseId, classId): easy to swap by mistake
+        expect(listLessonsByCourseIdAndClassId).toHaveBeenCalledWith(
+            expect.anything(),
+            courseId,
+            classId,
+        );
+        expect(response.statusCode).toBe(200);
+        // Dates are serialized to ISO strings in the JSON body
+        expect(response.json()).toEqual(JSON.parse(JSON.stringify(lessons)));
+    });
+
+    it("should answer 200 with an empty array when the course has no lessons", async () => {
+        // Arrange
+        vi.mocked(listLessonsByCourseIdAndClassId).mockResolvedValue([]);
+
+        // Act
+        const response = await getClassCourseLessons(token, classId, courseId);
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual([]);
+    });
+
+    it("should answer 403 when a student tries to read the lessons", async () => {
+        // Act
+        const response = await getClassCourseLessons(
+            studentToken,
+            classId,
+            courseId,
+        );
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        // Act
+        const response = await getClassCourseLessons(
+            studentTokenFlagged,
+            classId,
+            courseId,
+        );
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "a class id that is not a number", classId: "abc", courseId },
+        { name: "a class id of zero", classId: 0, courseId },
+        { name: "a course id that is not a number", classId, courseId: "abc" },
+        { name: "a course id of zero", classId, courseId: 0 },
+    ])(
+        "should answer 400 when the request has $name",
+        async ({ classId: classIdParam, courseId: courseIdParam }) => {
+            // Act
+            const response = await getClassCourseLessons(
+                token,
+                classIdParam,
+                courseIdParam,
+            );
+
+            // Assert
+            expect(response.statusCode).toBe(400);
+            expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each([
+        { error: new ClassNotFoundError(classId) },
+        { error: new CourseNotFoundError(courseId) },
+    ])(
+        "should answer 404 when the service throws $error.name",
+        async ({ error }) => {
+            // Arrange
+            vi.mocked(listLessonsByCourseIdAndClassId).mockRejectedValue(error);
+
+            // Act
+            const response = await getClassCourseLessons(
+                token,
+                classId,
+                courseId,
+            );
+
+            // Assert
+            expect(response.statusCode).toBe(404);
+            expect(response.json().code).toBe(ErrorCode.NotFound);
+        },
+    );
 });

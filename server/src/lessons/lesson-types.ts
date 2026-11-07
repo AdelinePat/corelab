@@ -22,3 +22,7 @@ export type NewLesson = {
 export type Lesson = NewLesson & {
     id: number;
 };
+
+export type LessonMetadata = Lesson & {
+    availableFrom: Date | null,
+};

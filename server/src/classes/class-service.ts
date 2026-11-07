@@ -19,6 +19,12 @@ import {
 import { Role, type UserWithActiveFlag } from "../users/user-types";
 import { addMembersToClass, findUsersByClassId, removeMembersFromClass } from "./class-member-repository";
 
+async function checkClassExist(pool: Pool, classId: number): Promise<void> {
+    const classroom = await findClassById(pool, classId);
+    if (!classroom) throw new ClassNotFoundError(classId);
+}
+
+
 export async function getClasses(pool: Pool): Promise<ClassRoom[]> {
     const classrooms = await findAllClasses(pool);
     return classrooms;
@@ -67,8 +73,7 @@ export async function addStudentsToClass(
     const uniqueIds = new Set(userIds);
     if (uniqueIds.size === 0) return;
 
-    const classIdFromDb = await findClassById(pool, classId);
-    if (!classIdFromDb) throw new ClassNotFoundError(classId);
+    await checkClassExist(pool, classId);
 
     const users = await findAllUsersByIds(pool, uniqueIds);
     const usersByid = new Map(users.map((user) => [user.id, user]));
@@ -95,8 +100,7 @@ export async function removeStudentsFromClass(
     const uniqueIds = new Set(userIds);
     if (uniqueIds.size === 0) return;
 
-    const classroom = await findClassById(pool, classId);
-    if (!classroom) throw new ClassNotFoundError(classId);
+    await checkClassExist(pool, classId);
 
     await removeMembersFromClass(pool, classId, uniqueIds);
 }
