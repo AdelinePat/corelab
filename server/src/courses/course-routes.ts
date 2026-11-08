@@ -10,8 +10,19 @@ import {
     createCourse,
     getCourseById,
     listAllActiveCourses,
+    studentListCourseLessons,
+    listStudentCourses,
 } from "./course-service";
 import type { NewCourse } from "./course-types";
+import { REFRESH_COOKIE_NAME } from "../auth/auth-constants";
+
+export const courseIdSchema = {
+    params: {
+        type: "object",
+        required: ["courseId"],
+        properties: { courseId: { type: "integer", minimum: 1 } },
+    },
+};
 
 const createCourseSchema = {
     body: {
@@ -58,6 +69,7 @@ function getCourseByIdRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { courseId: number } }>(
         "/api/courses/:courseId",
         {
+            schema: courseIdSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -68,6 +80,50 @@ function getCourseByIdRoute(app: FastifyInstance, pool: Pool) {
             const courseId = request.params.courseId;
             const course = await getCourseById(pool, courseId);
             return reply.code(200).send(course);
+        },
+    );
+}
+
+// TODO: test this route
+function getStudentCourses(app: FastifyInstance, pool: Pool) {
+    app.get(
+        "/api/me/courses",
+        {
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub);
+            const course = await listStudentCourses(pool, userId);
+            return reply.code(200).send(course);
+        },
+    );
+}
+
+// TODO: test this route
+function getStudentLessonByCourseId(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { courseId: number } }>(
+        "/api/me/courses/:courseId",
+        {
+            schema: courseIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub);
+            const courseId = request.params.courseId;
+            const courseAndLessons = await studentListCourseLessons(
+                pool,
+                userId,
+                courseId,
+            );
+            return reply.code(200).send(courseAndLessons);
         },
     );
 }
@@ -98,4 +154,6 @@ export function registerCourseRoutes(app: FastifyInstance, pool: Pool) {
     getCoursesRoute(app, pool);
     getCourseByIdRoute(app, pool);
     createCourseRoute(app, pool);
+    getStudentCourses(app, pool);
+    getStudentLessonByCourseId(app, pool);
 }

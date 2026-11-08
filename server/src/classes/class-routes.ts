@@ -23,7 +23,7 @@ import {
 import {
     assignCoursesToClass,
     listCoursesByClassId,
-    listLessonsByCourseIdAndClassId,
+    adminListCourseLessons,
     removeCoursesFromClass,
 } from "../courses/course-service";
 
@@ -180,7 +180,7 @@ function getCoursesByClassRoute(app: FastifyInstance, pool: Pool) {
 }
 
 function getLessonByCourseAndClassRoute(app: FastifyInstance, pool: Pool) {
-    app.get<{ Params: { classId: number, courseId: number } }>(
+    app.get<{ Params: { classId: number; courseId: number } }>(
         "/api/classes/:classId/courses/:courseId/lessons",
         {
             schema: getLessonFromClassAndCourseSchema,
@@ -193,7 +193,7 @@ function getLessonByCourseAndClassRoute(app: FastifyInstance, pool: Pool) {
         async (request, reply) => {
             const classId = request.params.classId;
             const courseId = request.params.courseId;
-            const courses = await listLessonsByCourseIdAndClassId(
+            const courses = await adminListCourseLessons(
                 pool,
                 courseId,
                 classId,

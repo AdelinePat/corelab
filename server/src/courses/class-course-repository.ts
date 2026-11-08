@@ -3,7 +3,7 @@ import { type Queryable } from "../databases/mysql-connection";
 import { hasNoReference } from "../databases/mysql-error-helper";
 import { CoursesNotFoundError } from "./course-error";
 import { ClassNotFoundError } from "../classes/class-error";
-import type { Course, CourseWithLessons } from "./course-types";
+import type { Course } from "./course-types";
 import { toCourse } from "./course-mapper";
 import type { LessonMetadata } from "../lessons/lesson-types";
 import { toLessonMetadata } from "../lessons/lesson-mapper";
@@ -67,28 +67,59 @@ export async function findCoursesByClassId(
     return rows.map(toCourse);
 }
 
-export async function findLessonsByCourseIdAndClassId(
+// export async function findLessonsByCourseIdAndClassId(
+//     db: Queryable,
+//     courseId: number,
+//     classId: number,
+// ): Promise<LessonMetadata[]> {
+//     const sql = `SELECT
+//                     l.id,
+//                     l.course_id,
+//                     l.title,
+//                     l.\`position\`,
+//                     cr.available_from
+//                  FROM lessons l
+//                     INNER JOIN courses c
+//                         ON l.course_id = c.id
+//                     INNER JOIN class_courses cc
+//                         ON c.id = cc.course_id
+//                     LEFT JOIN lesson_release cr
+//                         ON l.id = cr.lesson_id AND cc.class_id = cr.class_id
+//                  WHERE l.course_id = ? AND cc.class_id = ? AND l.deleted_at IS NULL AND c.deleted_at IS NULL
+//                  ORDER BY l.\`position\`, l.id`;
+
+//     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, classId]);
+
+//     return rows.map(toLessonMetadata);
+// }
+export async function findAllCourseWithLessonsByCourseIdAndClassId(
     db: Queryable,
     courseId: number,
     classId: number,
-): Promise<LessonMetadata[]> {
+): Promise<LessonMetadata[] | null> {
     const sql = `SELECT
                     l.id,
                     l.course_id,
                     l.title,
                     l.\`position\`,
                     cr.available_from
-                 FROM lessons l
-                    INNER JOIN courses c 
-                        ON l.course_id = c.id
+                 FROM courses c
+                    LEFT JOIN lessons l 
+                        ON c.id = l.course_id AND
+                        l.deleted_at IS NULL
                     INNER JOIN class_courses cc 
                         ON c.id = cc.course_id
                     LEFT JOIN lesson_release cr 
                         ON l.id = cr.lesson_id AND cc.class_id = cr.class_id
-                 WHERE l.course_id = ? AND cc.class_id = ? AND l.deleted_at IS NULL AND c.deleted_at IS NULL
+                 WHERE
+                    c.id = ? AND 
+                    cc.class_id = ? AND 
+                    c.deleted_at IS NULL
                  ORDER BY l.\`position\`, l.id`;
 
     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, classId]);
+
+    if (rows.length === 0) return null;
 
     return rows.map(toLessonMetadata);
 }

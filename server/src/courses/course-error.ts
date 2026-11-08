@@ -36,3 +36,13 @@ export class InvalidCourseError extends RamError {
         });
     }
 }
+
+export class CourseNotAssignedError extends RamError {
+    constructor(courseId: number, classId: number, options?: RamErrorOptions) {
+        super(
+            ErrorCode.NotFound,
+            `Course with id '${courseId}' is not assigned to class with id '${classId}'`,
+            options,
+        );
+    }
+}

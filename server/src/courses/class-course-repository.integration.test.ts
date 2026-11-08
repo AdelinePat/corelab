@@ -19,7 +19,7 @@ import { saveNewCourse } from "./course-repository";
 import {
     assignCoursesToClassInDb,
     findCoursesByClassId,
-    findLessonsByCourseIdAndClassId,
+    findAllCourseWithLessonsByCourseIdAndClassId,
     removeCoursesFromClassInDb,
 } from "./class-course-repository";
 import { CoursesNotFoundError } from "./course-error";
@@ -360,7 +360,7 @@ describe("findCoursesByClassId", () => {
     });
 });
 
-describe("findLessonsByCourseIdAndClassId", () => {
+describe("findAllCourseWithLessonsByCourseIdAndClassId", () => {
     it("should return the lessons with available_from for a specific course and class", async () => {
         // Arrange
         const classId = await saveNewClass(connection, buildNewClass());
@@ -388,7 +388,7 @@ describe("findLessonsByCourseIdAndClassId", () => {
         );
 
         // Act
-        const lessons = await findLessonsByCourseIdAndClassId(
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
             connection,
             courseId1,
             classId,
@@ -396,69 +396,71 @@ describe("findLessonsByCourseIdAndClassId", () => {
 
         // Assert
         expect(lessons).toHaveLength(2);
-        expect(lessons[0]).toEqual({
-            id: lessonId1,
-            courseId: courseId1,
-            title: newLesson1.title,
-            position: newLesson1.position,
-            availableFrom: null,
-        });
-        expect(lessons[1]).toEqual({
-            id: lessonId2,
-            courseId: courseId1,
-            title: newLesson2.title,
-            position: newLesson2.position,
-            availableFrom: releaseDate,
-        });
+        expect(lessons).toEqual([
+            {
+                id: lessonId1,
+                courseId: courseId1,
+                title: newLesson1.title,
+                position: newLesson1.position,
+                availableFrom: null,
+            },
+            {
+                id: lessonId2,
+                courseId: courseId1,
+                title: newLesson2.title,
+                position: newLesson2.position,
+                availableFrom: releaseDate,
+            },
+        ]);
     });
 
-    it("should return an empty array when classId is unknown", async () => {
+    it("should return null when classId is unknown", async () => {
         // Arrange
         const courseId1 = await saveNewCourse(connection, buildNewCourse());
 
         // Act
-        const lessons = await findLessonsByCourseIdAndClassId(
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
             connection,
             courseId1,
             INEXISTANT_ID,
         );
 
         // Assert
-        expect(lessons).toHaveLength(0);
+        expect(lessons).toBeNull()
     });
 
-    it("should return an empty array when courseId is unknown", async () => {
+    it("should return null when courseId is unknown", async () => {
         // Arrange
         const classId = await saveNewClass(connection, buildNewClass());
 
         // Act
-        const lessons = await findLessonsByCourseIdAndClassId(
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
             connection,
             INEXISTANT_ID,
             classId,
         );
 
         // Assert
-        expect(lessons).toHaveLength(0);
+        expect(lessons).toBeNull()
     });
 
-    it("should return an empty array when course is not assigned to the class", async () => {
+    it("should return null when the course is not assigned to the class", async () => {
         // Arrange
         const classId = await saveNewClass(connection, buildNewClass());
         const courseId1 = await saveNewCourse(connection, buildNewCourse());
 
         // Act
-        const lessons = await findLessonsByCourseIdAndClassId(
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
             connection,
             courseId1,
             classId,
         );
 
         // Assert
-        expect(lessons).toHaveLength(0);
+        expect(lessons).toBeNull()
     });
 
-    it("should return empty array when course is soft deleted", async () => {
+    it("should return null when the course is soft deleted", async () => {
         // Arrange
         const classId = await saveNewClass(connection, buildNewClass());
         const courseId1 = await saveNewCourse(connection, buildNewCourse());
@@ -473,13 +475,79 @@ describe("findLessonsByCourseIdAndClassId", () => {
         );
 
         // Act
-        const lessons = await findLessonsByCourseIdAndClassId(
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
             connection,
             courseId1,
             classId,
         );
 
         // Assert
-        expect(lessons).toHaveLength(0);
+        expect(lessons).toBeNull()
+    });
+
+    it("should return a single placeholder row when the course is assigned but has no lessons", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, buildNewClass());
+        const courseId1 = await saveNewCourse(connection, buildNewCourse());
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId1]),
+        );
+
+        // Act
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
+            connection,
+            courseId1,
+            classId,
+        );
+
+        // Assert
+        expect(lessons).toEqual([
+            {
+                id: null,
+                courseId: null,
+                title: null,
+                position: null,
+                availableFrom: null,
+            },
+        ]);
+    });
+
+    it("should return a single placeholder row when all lessons are soft deleted", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, buildNewClass());
+        const courseId1 = await saveNewCourse(connection, buildNewCourse());
+        const lessonId = await saveNewLesson(
+            connection,
+            buildNewLesson(courseId1),
+        );
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId1]),
+        );
+        await connection.execute(
+            `UPDATE lessons SET deleted_at = NOW() WHERE id = ?`,
+            [lessonId],
+        );
+
+        // Act
+        const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
+            connection,
+            courseId1,
+            classId,
+        );
+
+        // Assert
+        expect(lessons).toEqual([
+            {
+                id: null,
+                courseId: null,
+                title: null,
+                position: null,
+                availableFrom: null,
+            },
+        ]);
     });
 });
