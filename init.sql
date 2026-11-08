@@ -41,7 +41,8 @@ CREATE TABLE class_members (
     user_id  BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (class_id, user_id),
     CONSTRAINT fk_class_members_class FOREIGN KEY (class_id) REFERENCES classes (id) ON DELETE CASCADE,
-    CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE
+    CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE,
+    CONSTRAINT uq_class_members_user UNIQUE (user_id)
 );
 
 -- ---------------------------------------------------------------------

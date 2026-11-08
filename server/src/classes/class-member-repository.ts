@@ -1,8 +1,8 @@
 import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import type { ClassRoom } from "./class-types";
-import { ClassNotFoundError } from "./class-error";
-import { hasNoReference } from "../databases/mysql-error-helper";
+import { ClassNotFoundError, ClassMembersConflictError } from "./class-error";
+import { hasNoReference, isDuplicateEntry } from "../databases/mysql-error-helper";
 import { toClass } from "./class-mapper";
 import { UsersDoesNotExistError } from "../users/user-error";
 import type { UserWithActiveFlag } from "../users/user-types";
@@ -28,8 +28,8 @@ export async function addMembersToClass(
     const placeHolders = Array.from(userIds)
         .map(() => "(?, ?)")
         .join(", ");
-    const sql = `INSERT INTO class_members (class_id, user_id) VALUES  ${placeHolders} ON DUPLICATE KEY UPDATE class_id = class_id`;
 
+    const sql = `INSERT INTO class_members (class_id, user_id) VALUES ${placeHolders}`;
     const params: number[] = [];
     for (const userId of userIds) {
         params.push(classId, userId);
@@ -37,12 +37,14 @@ export async function addMembersToClass(
     try {
         await db.execute<ResultSetHeader>(sql, params);
     } catch (error) {
-        if (hasNoReference(error)) {
-            if (error.message.includes("fk_class_members_class"))
-                throw new ClassNotFoundError(classId);
-            else throw new UsersDoesNotExistError(userIds);
-        }
-        throw error;
+         if (hasNoReference(error)) {
+        if (error.message.includes("fk_class_members_class"))
+            throw new ClassNotFoundError(classId);
+        else throw new UsersDoesNotExistError(userIds);
+    }
+    if (isDuplicateEntry(error))
+        throw new ClassMembersConflictError(classId, userIds);
+    throw error;
     }
 }
 
@@ -77,4 +79,29 @@ export async function findUsersByClassId(
                 ORDER BY u.lastname, u.firstname, u.id `;
     const [rows] = await db.execute<RowDataPacket[]>(sql, [classId]);
     return rows.map(toUserWithActiveFlag);
+}
+
+// TODO : test this method
+export async function findClassIdByUserId(
+    db: Queryable,
+    userId: number,
+): Promise<number | null> {
+    const sql = "SELECT class_id FROM class_members WHERE user_id = ?";
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [userId]);
+
+    return rows.length > 0 ? rows[0].class_id : null;
+}
+
+// TODO : test this method
+export async function findClassIdsByUserIds(
+    db: Queryable,
+    userIds: Set<number>,
+): Promise<Map<number, number>> {
+    if (userIds.size === 0) return new Map();
+    const idsList = Array.from(userIds);
+    const placeholder = idsList.map(() => "?").join(", ");
+    const sql = `SELECT user_id, class_id FROM class_members WHERE user_id IN (${placeholder})`;
+    const [rows] = await db.execute<RowDataPacket[]>(sql, idsList);
+
+    return new Map(rows.map((row) => [row.user_id, row.class_id]));
 }
