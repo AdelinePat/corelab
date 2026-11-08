@@ -5,6 +5,7 @@ import { readMongoConfig } from '../databases/mongo-config';
 import {
     saveNewLessonContent,
     findLessonContentByLessonId,
+    deleteLessonContent,
     lessonContents,
 } from './lesson-content-repository';
 import type { LessonNode } from './lesson-types';
@@ -135,4 +136,51 @@ describe('findLessonContentByLessonId', () => {
         expect(lesson).toBeNull();
     });
     // TODO it('should only return the content of the requested lesson')
+});
+
+describe('deleteLessonContent', () => {
+    it('should delete the content of the lesson', async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+        await lessonContents(db).insertOne({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt: new Date(),
+            nodes: NODES,
+        });
+
+        // Act
+        await deleteLessonContent(db, lessonId);
+
+        // raw count: does not depend on the find function
+        const remaining = await lessonContents(db).countDocuments({ lessonId });
+
+        // Assert
+        expect(remaining).toBe(0);
+    });
+
+    it('should not throw when no content exists for the lessonId', async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+
+        // Act & Assert
+        await expect(deleteLessonContent(db, lessonId)).resolves.toBeUndefined();
+    });
+
+    it('should only delete the content of the requested lesson', async () => {
+        // Arrange
+        const deletedId = newTestLessonId();
+        const keptId = newTestLessonId();
+        await lessonContents(db).insertMany([
+            { lessonId: deletedId, schemaVersion: 1, updatedAt: new Date(), nodes: NODES },
+            { lessonId: keptId, schemaVersion: 1, updatedAt: new Date(), nodes: NODES },
+        ]);
+
+        // Act
+        await deleteLessonContent(db, deletedId);
+
+        // Assert
+        expect(await lessonContents(db).countDocuments({ lessonId: deletedId })).toBe(0);
+        expect(await lessonContents(db).countDocuments({ lessonId: keptId })).toBe(1);
+    });
 });

@@ -97,8 +97,8 @@ function getStudentCourses(app: FastifyInstance, pool: Pool) {
         },
         async (request, reply) => {
             const userId = Number(request.user.sub);
-            const course = await listStudentCourses(pool, userId);
-            return reply.code(200).send(course);
+            const courses = await listStudentCourses(pool, userId);
+            return reply.code(200).send(courses);
         },
     );
 }

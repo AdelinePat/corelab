@@ -1,5 +1,4 @@
 import type { Db, Collection } from 'mongodb';
-
 import type { LessonNode } from './lesson-types';
 import type { LessonContent } from './lesson-types';
 import { LessonContentAlreadyExistsError } from './lesson-error';
@@ -45,4 +44,12 @@ export async function findLessonContentByLessonId(
         updatedAt: document.updatedAt,
         nodes: document.nodes,
     };
+}
+
+// TODO : test this function
+export async function deleteLessonContent(
+    db: Db,
+    lessonId: number,
+): Promise<void> {
+    await lessonContents(db).deleteOne({ lessonId });
 }

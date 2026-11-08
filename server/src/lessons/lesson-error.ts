@@ -9,3 +9,11 @@ export class LessonContentAlreadyExistsError extends RamError {
         super(ErrorCode.Conflict, message, options);
     }
 }
+
+export class FailToCreateLessonDocument extends RamError {
+    constructor(
+        options?: RamErrorOptions
+    ) {
+        super(ErrorCode.Timeout, "Lesson content couldn't be created", options)
+    }
+}
