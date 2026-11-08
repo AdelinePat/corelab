@@ -1,29 +1,29 @@
-import argon2 from 'argon2';
+import argon2 from "argon2";
 import {
     findUserForLoginByEmail,
     findUserById,
     findUserForLoginById,
     updatePassword,
-} from '../users/user-repository';
-import type { Pool } from 'mysql2/promise';
-import RamError from '../errors/ram-error';
-import { ErrorCode } from '../errors/error-code';
+} from "../users/user-repository";
+import type { Pool } from "mysql2/promise";
+import RamError from "../errors/ram-error";
+import { ErrorCode } from "../errors/error-code";
 import type {
     TokenPayload,
     RefreshToken,
     LoginResult,
     AuthenticatedUser,
     SignToken,
-} from './auth-types';
-import { createHash, randomBytes } from 'node:crypto';
+} from "./auth-types";
+import { createHash, randomBytes } from "node:crypto";
 import {
     insertRefreshToken,
     deleteRefreshToken,
     findRefreshToken,
     deleteRefreshTokenByUserId,
-} from './refresh-token-repository';
-import { REFRESH_TOKEN_TTL_MS } from './auth-constants';
-import type { UserForLogin, UserWithPasswordDate } from '../users/user-types';
+} from "./refresh-token-repository";
+import { REFRESH_TOKEN_TTL_MS } from "./auth-constants";
+import type { UserForLogin, UserWithPasswordDate } from "../users/user-types";
 import {
     InvalidRefreshError,
     UnauthorizedError,
@@ -31,12 +31,12 @@ import {
     WeakPasswordError,
     SamePasswordError,
     WrongCredentialsError,
-} from './auth-error';
+} from "./auth-error";
 
-const DUMMY_HASH = await argon2.hash('anything');
+const DUMMY_HASH = await argon2.hash("anything");
 
 export function hashRefreshToken(raw: string): string {
-    return createHash('sha256').update(raw).digest('hex');
+    return createHash("sha256").update(raw).digest("hex");
 }
 
 function doesPasswordMustChange(passwordChangedAt: Date | null): boolean {
@@ -58,7 +58,7 @@ async function generateAndSaveRefreshToken(
     pool: Pool,
     userId: number,
 ): Promise<string> {
-    const refreshToken = randomBytes(32).toString('hex');
+    const refreshToken = randomBytes(32).toString("hex");
     const tokenHash = hashRefreshToken(refreshToken);
     await insertRefreshToken(pool, {
         userId,

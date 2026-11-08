@@ -9,6 +9,7 @@ import {
     listCoursesByClassId,
     listLessonsByCourseIdAndClassId,
     removeCoursesFromClass,
+    createCourse,
 } from "./course-service";
 
 import {
@@ -16,6 +17,7 @@ import {
     findCourseById,
     findActiveCoursesByIds,
     findAllCoursesByIds,
+    saveNewCourse,
 } from "./course-repository";
 
 import {
@@ -36,10 +38,7 @@ import {
 
 import { ClassNotFoundError } from "../classes/class-error";
 
-import type {
-    Course,
-    CourseWithActiveFlag,
-} from "./course-types";
+import type { Course, CourseWithActiveFlag, NewCourse } from "./course-types";
 
 import type { LessonMetadata } from "../lessons/lesson-types";
 
@@ -52,6 +51,7 @@ vi.mock("./course-repository", () => ({
     findCourseById: vi.fn(),
     findActiveCoursesByIds: vi.fn(),
     findAllCoursesByIds: vi.fn(),
+    saveNewCourse: vi.fn(),
 }));
 
 vi.mock("./class-course-repository", () => ({
@@ -70,6 +70,13 @@ beforeEach(() => {
 });
 
 const INEXISTANT_ID = 999_999_999;
+
+function buildNewCourse(): NewCourse {
+    return {
+        title: `Course ${randomUUID()}`,
+        description: "Some course description",
+    };
+}
 
 function buildCourse(id: number): Course {
     return {
@@ -174,14 +181,8 @@ describe("getCoursesByIds", () => {
         const course1 = buildCourse(1);
         const course2 = buildCourse(2);
 
-        vi.mocked(findAllActiveCourses).mockResolvedValue([
-            course1,
-            course2,
-        ]);
-        vi.mocked(findActiveCoursesByIds).mockResolvedValue([
-            course1,
-            course2,
-        ]);
+        vi.mocked(findAllActiveCourses).mockResolvedValue([course1, course2]);
+        vi.mocked(findActiveCoursesByIds).mockResolvedValue([course1, course2]);
 
         // Act
         const result = await getCoursesByIds(pool, [course1.id, course2.id]);
@@ -204,10 +205,7 @@ describe("getCoursesByIds", () => {
         vi.mocked(findActiveCoursesByIds).mockResolvedValue([course]);
 
         // Act
-        const result = await getCoursesByIds(pool, [
-            course.id,
-            course.id,
-        ]);
+        const result = await getCoursesByIds(pool, [course.id, course.id]);
 
         // Assert
         expect(result).toEqual([course]);
@@ -263,10 +261,7 @@ describe("assignCoursesToClass", () => {
         const course1 = buildCourseWithActiveFlag(1);
         const course2 = buildCourseWithActiveFlag(2);
 
-        vi.mocked(findAllCoursesByIds).mockResolvedValue([
-            course1,
-            course2,
-        ]);
+        vi.mocked(findAllCoursesByIds).mockResolvedValue([course1, course2]);
 
         // Act
         await assignCoursesToClass(pool, 10, [course1.id, course2.id]);
@@ -293,10 +288,7 @@ describe("assignCoursesToClass", () => {
         vi.mocked(findAllCoursesByIds).mockResolvedValue([course]);
 
         // Act
-        await assignCoursesToClass(pool, 10, [
-            course.id,
-            course.id,
-        ]);
+        await assignCoursesToClass(pool, 10, [course.id, course.id]);
 
         // Assert
         expect(findAllCoursesByIds).toHaveBeenCalledWith(
@@ -551,5 +543,55 @@ describe("listLessonsByCourseIdAndClassId", () => {
         ).rejects.toBeInstanceOf(CourseNotFoundError);
 
         expect(findLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+    });
+});
+
+describe("createCourse", () => {
+    it("should create and return the course with its generated id", async () => {
+        // Arrange
+        const newCourse = buildNewCourse();
+        const generatedId = 42;
+
+        vi.mocked(saveNewCourse).mockResolvedValue(generatedId);
+
+        // Act
+        const result = await createCourse(pool, newCourse);
+
+        // Assert
+        expect(result).toEqual({
+            id: generatedId,
+            ...newCourse,
+        });
+        expect(saveNewCourse).toHaveBeenCalledOnce();
+        expect(saveNewCourse).toHaveBeenCalledWith(pool, newCourse);
+    });
+
+    it("should create a course with a null description", async () => {
+        // Arrange
+        const newCourse = buildNewCourse();
+        const generatedId = 43;
+
+        vi.mocked(saveNewCourse).mockResolvedValue(generatedId);
+
+        // Act
+        const result = await createCourse(pool, newCourse);
+
+        // Assert
+        expect(result).toEqual({
+            id: generatedId,
+            ...newCourse,
+        });
+        expect(saveNewCourse).toHaveBeenCalledWith(pool, newCourse);
+    });
+
+    it("should propagate repository errors", async () => {
+        // Arrange
+        const newCourse = buildNewCourse();
+        const error = new Error("Database error");
+
+        vi.mocked(saveNewCourse).mockRejectedValue(error);
+
+        // Act & Assert
+        await expect(createCourse(pool, newCourse)).rejects.toThrow(error);
     });
 });

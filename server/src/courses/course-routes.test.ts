@@ -2,16 +2,20 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
 import { buildApp } from "../app";
-import { getCourseById, listAllActiveCourses } from "./course-service";
+import {
+    createCourse,
+    getCourseById,
+    listAllActiveCourses,
+} from "./course-service";
 import { CourseNotFoundError } from "./course-error";
 import { ErrorCode } from "../errors/error-code";
 import { Role } from "../users/user-types";
 import type { Course } from "./course-types";
 
-// buildApp also registers the class routes, which import these functions
 vi.mock("./course-service", () => ({
     listAllActiveCourses: vi.fn(),
     getCourseById: vi.fn(),
+    createCourse: vi.fn(),
     assignCoursesToClass: vi.fn(),
     removeCoursesFromClass: vi.fn(),
     listCoursesByClassId: vi.fn(),
@@ -188,5 +192,118 @@ describe("GET /api/courses/:courseId", () => {
         // Assert
         expect(response.statusCode).toBe(404);
         expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("POST /api/courses", () => {
+    function createCourseRequest(
+        jwt: string,
+        body: { title: string; description?: string },
+    ) {
+        return app.inject({
+            method: "POST",
+            url: "/api/courses",
+            headers: { authorization: `Bearer ${jwt}` },
+            payload: body,
+        });
+    }
+
+    it("should answer 201 when the course is successfully created", async () => {
+        // Arrange
+        const newCourse = {
+            title: "New course",
+            description: "A course description",
+        };
+        const createdCourse = {
+            id: 3,
+            ...newCourse,
+        };
+
+        vi.mocked(createCourse).mockResolvedValue(createdCourse);
+
+        // Act
+        const response = await createCourseRequest(token, newCourse);
+
+        // Assert
+        expect(createCourse).toHaveBeenCalledOnce();
+        expect(createCourse).toHaveBeenCalledWith(expect.anything(), newCourse);
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(createdCourse);
+    });
+
+    it("should use null as the description when it is omitted", async () => {
+        // Arrange
+        const newCourse = {
+            title: "Course without description",
+        };
+        const createdCourse = {
+            id: 4,
+            title: newCourse.title,
+            description: null,
+        };
+
+        vi.mocked(createCourse).mockResolvedValue(createdCourse);
+
+        // Act
+        const response = await createCourseRequest(token, newCourse);
+
+        // Assert
+        expect(createCourse).toHaveBeenCalledWith(expect.anything(), {
+            title: newCourse.title,
+            description: null,
+        });
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(createdCourse);
+    });
+
+    it("should answer 403 when a student tries to create a course", async () => {
+        // Act
+        const response = await createCourseRequest(studentToken, {
+            title: "New course",
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(createCourse).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role", async () => {
+        // Act
+        const response = await createCourseRequest(studentTokenFlagged, {
+            title: "New course",
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(createCourse).not.toHaveBeenCalled();
+    });
+
+    it("should answer 400 when the title is missing", async () => {
+        // Act
+        const response = await app.inject({
+            method: "POST",
+            url: "/api/courses",
+            headers: { authorization: `Bearer ${token}` },
+            payload: {
+                description: "A course description",
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(createCourse).not.toHaveBeenCalled();
+    });
+
+    it("should answer 400 when the title is empty", async () => {
+        // Act
+        const response = await createCourseRequest(token, {
+            title: "",
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(createCourse).not.toHaveBeenCalled();
     });
 });

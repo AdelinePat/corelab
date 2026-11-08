@@ -1,11 +1,12 @@
 import type { Pool } from "mysql2/promise";
 import { InvalidCourseError } from "./course-error";
-import type { Course, CourseWithActiveFlag } from "./course-types";
+import type { Course, CourseWithActiveFlag, NewCourse } from "./course-types";
 import {
     findAllActiveCourses,
     findCourseById,
     findActiveCoursesByIds,
     findAllCoursesByIds,
+    saveNewCourse,
 } from "./course-repository";
 import {
     CourseNotFoundError,
@@ -13,12 +14,15 @@ import {
     CoursesNotFoundError,
     type CourseProblem,
 } from "./course-error";
-import { assignCoursesToClassInDb, findCoursesByClassId, findLessonsByCourseIdAndClassId, removeCoursesFromClassInDb } from "./class-course-repository";
+import {
+    assignCoursesToClassInDb,
+    findCoursesByClassId,
+    findLessonsByCourseIdAndClassId,
+    removeCoursesFromClassInDb,
+} from "./class-course-repository";
 import { ClassNotFoundError } from "../classes/class-error";
 import { findClassById } from "../classes/class-member-repository";
 import type { LessonMetadata } from "../lessons/lesson-types";
-
-// TODO : test every method from this file !
 
 async function checkClassExist(pool: Pool, classId: number): Promise<void> {
     const classroom = await findClassById(pool, classId);
@@ -114,12 +118,27 @@ export async function removeCoursesFromClass(
     await removeCoursesFromClassInDb(pool, classId, uniqueIds);
 }
 
-export async function listCoursesByClassId(pool: Pool, classId: number): Promise<Course[]> {
+export async function listCoursesByClassId(
+    pool: Pool,
+    classId: number,
+): Promise<Course[]> {
     await checkClassExist(pool, classId);
     return await findCoursesByClassId(pool, classId);
 }
 
-export async function listLessonsByCourseIdAndClassId(pool: Pool, courseId: number, classId: number): Promise<LessonMetadata[]> {
+export async function createCourse(
+    pool: Pool,
+    course: NewCourse,
+): Promise<Course> {
+    const id = await saveNewCourse(pool, course);
+    return { id, ...course}
+}
+
+export async function listLessonsByCourseIdAndClassId(
+    pool: Pool,
+    courseId: number,
+    classId: number,
+): Promise<LessonMetadata[]> {
     await checkClassExist(pool, classId);
     await checkCourseExist(pool, courseId);
     return await findLessonsByCourseIdAndClassId(pool, courseId, classId);
