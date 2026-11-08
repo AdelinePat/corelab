@@ -1,26 +1,35 @@
-import type { Pool } from 'mysql2/promise';
-import { type FastifyInstance } from 'fastify';
-import { createClass } from './class-service';
+import type { Pool } from "mysql2/promise";
+import { type FastifyInstance } from "fastify";
+import {
+    createClass,
+    addStudentsToClass,
+    getClassWithMembers,
+    getClasses,
+    removeStudentsFromClass,
+} from "./class-service";
 import {
     authenticate,
     requireRole,
     requirePasswordChanged,
-} from '../auth/auth-middleware';
-import { Role } from '../users/user-types';
-
-const createClassSchema = {
-    body: {
-        type: 'object',
-        required: ['name'],
-        properties: {
-            name: { type: 'string', minLength: 1 },
-        },
-    },
-};
+} from "../auth/auth-middleware";
+import { Role } from "../users/user-types";
+import {
+    createClassSchema,
+    classMembersSchema,
+    getClassSchema,
+    classCoursesSchema,
+    getLessonFromClassAndCourseSchema,
+} from "./class-schemas";
+import {
+    assignCoursesToClass,
+    listCoursesByClassId,
+    listLessonsByCourseIdAndClassId,
+    removeCoursesFromClass,
+} from "../courses/course-service";
 
 function createClassRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Body: { name: string } }>(
-        '/api/classes',
+        "/api/classes",
         {
             schema: createClassSchema,
             onRequest: [
@@ -36,6 +45,172 @@ function createClassRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function addStudentsToClassRoute(app: FastifyInstance, pool: Pool) {
+    app.post<{ Params: { classId: number }; Body: { userIds: number[] } }>(
+        "/api/classes/:classId/members",
+        {
+            schema: classMembersSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            await addStudentsToClass(pool, classId, request.body.userIds);
+            return reply.code(204).send();
+        },
+    );
+}
+
+function deleteStudentFromClassRoute(app: FastifyInstance, pool: Pool) {
+    app.delete<{ Params: { classId: number }; Body: { userIds: number[] } }>(
+        "/api/classes/:classId/members",
+        {
+            schema: classMembersSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            await removeStudentsFromClass(pool, classId, request.body.userIds);
+            return reply.code(204).send();
+        },
+    );
+}
+
+function getClassRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { classId: number } }>(
+        "/api/classes/:classId",
+        {
+            schema: getClassSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            const classroomAndMembers = await getClassWithMembers(
+                pool,
+                classId,
+            );
+            return reply.code(200).send(classroomAndMembers);
+        },
+    );
+}
+
+function getClassesRoute(app: FastifyInstance, pool: Pool) {
+    app.get(
+        "/api/classes",
+        {
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classrooms = await getClasses(pool);
+            return reply.code(200).send(classrooms);
+        },
+    );
+}
+
+function assignCoursesToClassRoute(app: FastifyInstance, pool: Pool) {
+    app.post<{ Params: { classId: number }; Body: { courseIds: number[] } }>(
+        "/api/classes/:classId/courses",
+        {
+            schema: classCoursesSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            await assignCoursesToClass(pool, classId, request.body.courseIds);
+            return reply.code(204).send();
+        },
+    );
+}
+
+function deleteCoursesFromClassRoute(app: FastifyInstance, pool: Pool) {
+    app.delete<{ Params: { classId: number }; Body: { courseIds: number[] } }>(
+        "/api/classes/:classId/courses",
+        {
+            schema: classCoursesSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            await removeCoursesFromClass(pool, classId, request.body.courseIds);
+            return reply.code(204).send();
+        },
+    );
+}
+
+function getCoursesByClassRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { classId: number } }>(
+        "/api/classes/:classId/courses",
+        {
+            schema: getClassSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            const courses = await listCoursesByClassId(pool, classId);
+            return reply.code(200).send(courses);
+        },
+    );
+}
+
+function getLessonByCourseAndClassRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { classId: number, courseId: number } }>(
+        "/api/classes/:classId/courses/:courseId/lessons",
+        {
+            schema: getLessonFromClassAndCourseSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            const courseId = request.params.courseId;
+            const courses = await listLessonsByCourseIdAndClassId(
+                pool,
+                courseId,
+                classId,
+            );
+            return reply.code(200).send(courses);
+        },
+    );
+}
+
 export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     createClassRoute(app, pool);
+    addStudentsToClassRoute(app, pool);
+    getClassRoute(app, pool);
+    getClassesRoute(app, pool);
+    deleteStudentFromClassRoute(app, pool);
+    assignCoursesToClassRoute(app, pool);
+    deleteCoursesFromClassRoute(app, pool);
+    getCoursesByClassRoute(app, pool);
+    getLessonByCourseAndClassRoute(app, pool);
 }

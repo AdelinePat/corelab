@@ -11,7 +11,7 @@
     "typecheck:watch": "tsc --noEmit --watch",
     "test": "vitest run --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
     "test:watch": "vitest --exclude '**/*.integration.test.ts' --exclude '**/node_modules/**'",
-    "test:integration": "vitest run integration"
+    "test:integration": "vitest run --no-file-parallelism integration"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.3",

@@ -1,0 +1,94 @@
+import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
+import { type Queryable } from "../databases/mysql-connection";
+import { hasNoReference } from "../databases/mysql-error-helper";
+import { CoursesNotFoundError } from "./course-error";
+import { ClassNotFoundError } from "../classes/class-error";
+import type { Course, CourseWithLessons } from "./course-types";
+import { toCourse } from "./course-mapper";
+import type { LessonMetadata } from "../lessons/lesson-types";
+import { toLessonMetadata } from "../lessons/lesson-mapper";
+
+export async function assignCoursesToClassInDb(
+    db: Queryable,
+    classId: number,
+    courseIds: Set<number>,
+): Promise<void> {
+    if (courseIds.size === 0) return;
+
+    const placeHolders = Array.from(courseIds)
+        .map(() => "(?, ?)")
+        .join(", ");
+    const sql = `INSERT INTO class_courses (class_id, course_id)
+                VALUES  ${placeHolders}
+                    ON DUPLICATE KEY UPDATE class_id = class_id`;
+
+    const params: number[] = [];
+    for (const courseId of courseIds) {
+        params.push(classId, courseId);
+    }
+    try {
+        await db.execute<ResultSetHeader>(sql, params);
+    } catch (error) {
+        if (hasNoReference(error)) {
+            if (error.message.includes("fk_class_courses_class"))
+                throw new ClassNotFoundError(classId);
+            else throw new CoursesNotFoundError(Array.from(courseIds));
+        }
+        throw error;
+    }
+}
+
+export async function removeCoursesFromClassInDb(
+    db: Queryable,
+    classId: number,
+    courseIds: Set<number>,
+): Promise<void> {
+    if (courseIds.size === 0) return;
+    const idsList = Array.from(courseIds);
+    const placeholders = idsList.map(() => "?").join(", ");
+    const sql = `DELETE FROM class_courses WHERE class_id = ? AND course_id IN (${placeholders})`;
+
+    await db.execute<ResultSetHeader>(sql, [classId, ...idsList]);
+}
+
+export async function findCoursesByClassId(
+    db: Queryable,
+    classId: number,
+): Promise<Course[]> {
+    const sql = `SELECT c.id, c.title , c.description
+                 FROM courses c
+                    INNER JOIN class_courses cc
+                        ON c.id = cc.course_id
+                 WHERE cc.class_id = ? AND c.deleted_at IS NULL
+                 ORDER BY c.id`;
+
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [classId]);
+
+    return rows.map(toCourse);
+}
+
+export async function findLessonsByCourseIdAndClassId(
+    db: Queryable,
+    courseId: number,
+    classId: number,
+): Promise<LessonMetadata[]> {
+    const sql = `SELECT
+                    l.id,
+                    l.course_id,
+                    l.title,
+                    l.\`position\`,
+                    cr.available_from
+                 FROM lessons l
+                    INNER JOIN courses c 
+                        ON l.course_id = c.id
+                    INNER JOIN class_courses cc 
+                        ON c.id = cc.course_id
+                    LEFT JOIN lesson_release cr 
+                        ON l.id = cr.lesson_id AND cc.class_id = cr.class_id
+                 WHERE l.course_id = ? AND cc.class_id = ? AND l.deleted_at IS NULL AND c.deleted_at IS NULL
+                 ORDER BY l.\`position\`, l.id`;
+
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, classId]);
+
+    return rows.map(toLessonMetadata);
+}

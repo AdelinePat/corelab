@@ -1,6 +1,15 @@
 import RamError, { type RamErrorOptions } from '../errors/ram-error';
 import { ErrorCode } from '../errors/error-code';
 
+export enum CourseProblemCode {
+    NotFound = 'NOT_FOUND',
+    Archived = 'ARCHIVED',
+}
+
+export type CourseProblem = {
+    courseId: number
+    reason: CourseProblemCode
+}
 export class CourseNotFoundError extends RamError {
     constructor(courseId: number, options?: RamErrorOptions) {
         super(
@@ -8,5 +17,22 @@ export class CourseNotFoundError extends RamError {
             `Course with id '${courseId}' was not found`,
             options,
         );
+    }
+}
+export class CoursesNotFoundError extends RamError {
+    constructor(courseIds: number[], options?: RamErrorOptions) {
+        super(
+            ErrorCode.NotFound,
+            `Courses with ids '${courseIds.join(", ")}' were not found`,
+            options,
+        );
+    }
+}
+export class InvalidCourseError extends RamError {
+    constructor(problems: CourseProblem[], options?: RamErrorOptions) {
+        super(ErrorCode.ValidationFailed, 'Invalid courses', {
+            ...options,
+            details: { problems },
+        });
     }
 }

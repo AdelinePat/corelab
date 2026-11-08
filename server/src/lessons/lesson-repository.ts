@@ -7,20 +7,7 @@ import { type Queryable } from '../databases/mysql-connection';
 import type { NewLesson, Lesson } from './lesson-types';
 import { CourseNotFoundError } from '../courses/course-error';
 import { hasNoReference } from '../databases/mysql-error-helper'
-
-function toNewLesson(row: RowDataPacket): NewLesson {
-    return {
-        courseId: row.course_id,
-        title: row.title,
-        position: row.position,
-    };
-}
-function toLesson(row: RowDataPacket): Lesson {
-    return {
-        ...toNewLesson(row),
-        id: row.id,
-    };
-}
+import { toLesson } from './lesson-mapper';
 
 export async function findLessonById(
     db: Queryable,
@@ -73,4 +60,17 @@ export async function softDeleteLesson(
     const [result] = await db.execute<ResultSetHeader>(sql, [lessonId]);
 
     return result.affectedRows > 0;
+}
+
+export async function listLessonSummariesByCourse(
+    db: Queryable,
+    courseId: number,
+): Promise<Lesson[]> {
+    const sql =
+        'SELECT id, course_id, title, `position` FROM lessons ' +
+        'WHERE course_id = ? AND deleted_at IS NULL ' +
+        'ORDER BY `position` ASC';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId]);
+
+    return rows.map(toLesson);
 }
