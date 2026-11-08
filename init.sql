@@ -41,7 +41,8 @@ CREATE TABLE class_members (
     user_id  BIGINT UNSIGNED NOT NULL,
     PRIMARY KEY (class_id, user_id),
     CONSTRAINT fk_class_members_class FOREIGN KEY (class_id) REFERENCES classes (id) ON DELETE CASCADE,
-    CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE
+    CONSTRAINT fk_class_members_user  FOREIGN KEY (user_id)  REFERENCES users (id)   ON DELETE CASCADE,
+    CONSTRAINT uq_class_members_user UNIQUE (user_id)
 );
 
 -- ---------------------------------------------------------------------
@@ -147,7 +148,3 @@ CREATE TABLE refresh_tokens (
     UNIQUE KEY uq_refresh_tokens_hash (token_hash),
     CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
-
--- Fake admin for testing purposes, password is "12345678"
-INSERT INTO users (lastname, firstname, email, password_hash, role, password_changed_at)
-VALUES ('Admin', 'CoreLab', 'admin.test@email.com', '$argon2id$v=19$m=65536,p=4,t=3$6l3NNzAoVYppdl4f6nZ/FA$ghX0bQ+sIGlbfdtiXdpPmp4d4CNwL3IHbBl+JOenWG8', 'admin', NOW());

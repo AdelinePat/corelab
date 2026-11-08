@@ -10,7 +10,7 @@ import {
 } from "vitest";
 import { createMysqlPool } from "../databases/mysql-connection";
 import { readMysqlConfig } from "../databases/mysql-config";
-import { ClassNotFoundError } from "./class-error";
+import { ClassNotFoundError, ClassMembersConflictError } from "./class-error";
 import { saveNewClass } from "./class-repository";
 import { createUser } from "../users/user-repository";
 import { Role } from "../users/user-types";
@@ -18,6 +18,8 @@ import { UsersDoesNotExistError } from "../users/user-error";
 import { randomUUID } from "crypto";
 import {
     addMembersToClass,
+    findClassIdByUserId,
+    findClassIdsByUserIds,
     findUsersByClassId,
     removeMembersFromClass,
 } from "./class-member-repository";
@@ -114,37 +116,53 @@ describe("addMembersToClass", () => {
         ).rejects.toBeInstanceOf(ClassNotFoundError);
     });
 
-    it("should not duplicate members in a class", async () => {
+    it("should throw ClassMembersConflictError when a user is already in the class", async () => {
         // Arrange
         const classId = await saveNewClass(connection, {
             name: "Some random class",
         });
         const userId1 = await createUser(connection, buildNewUser());
         const userId2 = await createUser(connection, buildNewUser());
-        const userId3 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classId, new Set([userId1]));
 
-        // Act
-        await addMembersToClass(
-            connection,
-            classId,
-            new Set([userId1, userId2]),
-        );
-        await addMembersToClass(
-            connection,
-            classId,
-            new Set([userId1, userId2, userId3]),
-        );
+        // Act & Assert
+        await expect(
+            addMembersToClass(connection, classId, new Set([userId1, userId2])),
+        ).rejects.toBeInstanceOf(ClassMembersConflictError);
 
+        // the whole statement is rejected: userId2 was not inserted either
         const [rows] = await connection.execute<RowDataPacket[]>(
-            "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
+            "SELECT user_id FROM class_members WHERE class_id = ?",
             [classId],
         );
-
-        // Assert
-        expect(rows).toHaveLength(3);
+        expect(rows).toHaveLength(1);
         expect(rows[0].user_id).toBe(userId1);
-        expect(rows[1].user_id).toBe(userId2);
-        expect(rows[2].user_id).toBe(userId3);
+    });
+
+    it("should throw ClassMembersConflictError when a user is already in another class", async () => {
+        // Arrange
+        const classA = await saveNewClass(connection, { name: "Class A" });
+        const classB = await saveNewClass(connection, { name: "Class B" });
+        const userId1 = await createUser(connection, buildNewUser());
+        const userId2 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classA, new Set([userId1]));
+
+        // Act & Assert
+        await expect(
+            addMembersToClass(connection, classB, new Set([userId1, userId2])),
+        ).rejects.toBeInstanceOf(ClassMembersConflictError);
+
+        // Class B stays empty, user1 is still in class A
+        const [rowsB] = await connection.execute<RowDataPacket[]>(
+            "SELECT user_id FROM class_members WHERE class_id = ?",
+            [classB],
+        );
+        const [rowsA] = await connection.execute<RowDataPacket[]>(
+            "SELECT user_id FROM class_members WHERE class_id = ?",
+            [classA],
+        );
+        expect(rowsB).toHaveLength(0);
+        expect(rowsA).toHaveLength(1);
     });
 });
 
@@ -202,16 +220,23 @@ describe("findUsersByClassId", () => {
         const user1 = await createUser(connection, buildNewUser());
         const user2 = await createUser(connection, buildNewUser());
         const user3 = await createUser(connection, buildNewUser());
+        const user4 = await createUser(connection, buildNewUser());
         await addMembersToClass(connection, classA, new Set([user1, user2]));
-        await addMembersToClass(connection, classB, new Set([user2, user3])); // user2 is in both
+        await addMembersToClass(connection, classB, new Set([user3, user4]));
 
         // Act
         const membersA = await findUsersByClassId(connection, classA);
         const membersB = await findUsersByClassId(connection, classB);
 
         // Assert
-        expect(membersA.map((u) => u.id).sort()).toEqual([user1, user2].sort());
-        expect(membersB.map((u) => u.id).sort()).toEqual([user2, user3].sort());
+        expect(membersA.map((u) => u.id).sort((a, b) => a - b)).toEqual([
+            user1,
+            user2,
+        ]);
+        expect(membersB.map((u) => u.id).sort((a, b) => a - b)).toEqual([
+            user3,
+            user4,
+        ]);
     });
 
     it("should return members ordered by lastname then firstname", async () => {
@@ -297,21 +322,19 @@ describe("removeMembersFromClass", () => {
         const userId1 = await createUser(connection, buildNewUser());
         const userId2 = await createUser(connection, buildNewUser());
         const userId3 = await createUser(connection, buildNewUser());
-        const userIds = new Set([userId1, userId2, userId3]);
-        await addMembersToClass(connection, classId, new Set([userId2]));
+        await addMembersToClass(connection, classId, new Set([userId1]));
         await addMembersToClass(
             connection,
             classId2,
-            new Set([userId3, userId2]),
+            new Set([userId2, userId3]),
         );
 
         // Act
-        await removeMembersFromClass(connection, classId, new Set([userId2]));
+        await removeMembersFromClass(connection, classId, new Set([userId1]));
         const [rowsClass1] = await connection.execute<RowDataPacket[]>(
             "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
             [classId],
         );
-
         const [rowsClass2] = await connection.execute<RowDataPacket[]>(
             "SELECT class_id, user_id FROM class_members WHERE class_id = ?",
             [classId2],
@@ -363,5 +386,121 @@ describe("removeMembersFromClass", () => {
         // Assert
         expect(rows).toHaveLength(1);
         expect(rows[0].user_id).toBe(userId1);
+    });
+});
+
+describe("findClassIdByUserId", () => {
+    it("should return the class id when the user is a member of a class", async () => {
+        // Arrange
+        const classId = await saveNewClass(connection, { name: "Class A" });
+        const userId = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classId, new Set([userId]));
+
+        // Act
+        const result = await findClassIdByUserId(connection, userId);
+
+        // Assert
+        expect(result).toBe(classId);
+    });
+
+    it("should return null when the user has no class", async () => {
+        // Arrange
+        const userId = await createUser(connection, buildNewUser());
+
+        // Act
+        const result = await findClassIdByUserId(connection, userId);
+
+        // Assert
+        expect(result).toBeNull();
+    });
+
+    it("should return null when the user id is unknown", async () => {
+        // Act
+        const result = await findClassIdByUserId(connection, INEXISTANT_ID);
+
+        // Assert
+        expect(result).toBeNull();
+    });
+});
+
+describe("findClassIdsByUserIds", () => {
+    it("should map each user to the class they belong to", async () => {
+        // Arrange
+        const classA = await saveNewClass(connection, { name: "Class A" });
+        const classB = await saveNewClass(connection, { name: "Class B" });
+        const user1 = await createUser(connection, buildNewUser());
+        const user2 = await createUser(connection, buildNewUser());
+        const user3 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classA, new Set([user1, user2]));
+        await addMembersToClass(connection, classB, new Set([user3]));
+
+        // Act
+        const result = await findClassIdsByUserIds(
+            connection,
+            new Set([user1, user2, user3]),
+        );
+
+        // Assert
+        expect(result).toEqual(
+            new Map([
+                [user1, classA],
+                [user2, classA],
+                [user3, classB],
+            ]),
+        );
+    });
+
+    it("should leave out the users that have no class", async () => {
+        // Arrange
+        const classA = await saveNewClass(connection, { name: "Class A" });
+        const member = await createUser(connection, buildNewUser());
+        const loner = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classA, new Set([member]));
+
+        // Act
+        const result = await findClassIdsByUserIds(
+            connection,
+            new Set([member, loner]),
+        );
+
+        // Assert
+        expect(result).toEqual(new Map([[member, classA]]));
+        expect(result.has(loner)).toBe(false);
+    });
+
+    it("should not return users that were not requested", async () => {
+        // Arrange
+        const classA = await saveNewClass(connection, { name: "Class A" });
+        const user1 = await createUser(connection, buildNewUser());
+        const user2 = await createUser(connection, buildNewUser());
+        await addMembersToClass(connection, classA, new Set([user1, user2]));
+
+        // Act
+        const result = await findClassIdsByUserIds(
+            connection,
+            new Set([user1]),
+        );
+
+        // Assert
+        expect(result).toEqual(new Map([[user1, classA]]));
+    });
+
+    it("should return an empty map when the user ids are unknown", async () => {
+        // Act
+        const result = await findClassIdsByUserIds(
+            connection,
+            new Set([INEXISTANT_ID]),
+        );
+
+        // Assert
+        expect(result).toEqual(new Map());
+    });
+
+    it("should return an empty map when the set is empty", async () => {
+        // Act
+        const result = await findClassIdsByUserIds(connection, new Set());
+
+        // Assert
+        expect(result).toEqual(new Map());
     });
 });

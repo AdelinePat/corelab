@@ -1,6 +1,11 @@
 import type { Pool } from "mysql2/promise";
-import { InvalidCourseError } from "./course-error";
-import type { Course, CourseWithActiveFlag, NewCourse } from "./course-types";
+import { CourseNotAssignedError, InvalidCourseError } from "./course-error";
+import type {
+    Course,
+    CourseWithActiveFlag,
+    CourseWithLessons,
+    NewCourse,
+} from "./course-types";
 import {
     findAllActiveCourses,
     findCourseById,
@@ -17,11 +22,17 @@ import {
 import {
     assignCoursesToClassInDb,
     findCoursesByClassId,
-    findLessonsByCourseIdAndClassId,
+    findAllCourseWithLessonsByCourseIdAndClassId,
     removeCoursesFromClassInDb,
 } from "./class-course-repository";
-import { ClassNotFoundError } from "../classes/class-error";
-import { findClassById } from "../classes/class-member-repository";
+import {
+    ClassNotAssignedError,
+    ClassNotFoundError,
+} from "../classes/class-error";
+import {
+    findClassById,
+    findClassIdByUserId,
+} from "../classes/class-member-repository";
 import type { LessonMetadata } from "../lessons/lesson-types";
 
 async function checkClassExist(pool: Pool, classId: number): Promise<void> {
@@ -34,10 +45,6 @@ async function checkCourseExist(pool: Pool, courseId: number): Promise<void> {
     if (!course) throw new CourseNotFoundError(courseId);
 }
 
-export async function listAllActiveCourses(pool: Pool): Promise<Course[]> {
-    return await findAllActiveCourses(pool);
-}
-
 export async function getCourseById(
     pool: Pool,
     courseId: number,
@@ -45,6 +52,10 @@ export async function getCourseById(
     const course = await findCourseById(pool, courseId);
     if (!course) throw new CourseNotFoundError(courseId);
     return course;
+}
+
+export async function listAllActiveCourses(pool: Pool): Promise<Course[]> {
+    return await findAllActiveCourses(pool);
 }
 
 export async function getCoursesByIds(
@@ -131,15 +142,69 @@ export async function createCourse(
     course: NewCourse,
 ): Promise<Course> {
     const id = await saveNewCourse(pool, course);
-    return { id, ...course}
+    return { id, ...course };
 }
 
-export async function listLessonsByCourseIdAndClassId(
+export async function listStudentCourses(
+    pool: Pool,
+    userId: number,
+): Promise<Course[]> {
+    const classId = await findClassIdByUserId(pool, userId);
+    if (!classId) return [];
+    return await findCoursesByClassId(pool, classId);
+}
+
+async function getClassIdFromUserId(
+    pool: Pool,
+    userId: number,
+): Promise<number> {
+    const classId = await findClassIdByUserId(pool, userId);
+    if (!classId) throw new ClassNotAssignedError(userId);
+    return classId;
+}
+
+async function getLessonMetadata(
+    pool: Pool,
+    courseId: number,
+    classId: number,
+): Promise<LessonMetadata[]> {
+    const lessons = await findAllCourseWithLessonsByCourseIdAndClassId(
+        pool,
+        courseId,
+        classId,
+    );
+    if (!lessons) throw new CourseNotAssignedError(courseId, classId);
+     return lessons
+        .filter((lesson) => lesson.id !== null)   // placeholder lesson: assigned, but no lessons
+        .map((lesson): LessonMetadata => ({
+            id: lesson.id,
+            courseId: lesson.courseId,
+            title: lesson.title,
+            position: lesson.position,
+            availableFrom: lesson.availableFrom,
+        }));
+}
+
+export async function adminListCourseLessons(
     pool: Pool,
     courseId: number,
     classId: number,
 ): Promise<LessonMetadata[]> {
     await checkClassExist(pool, classId);
     await checkCourseExist(pool, courseId);
-    return await findLessonsByCourseIdAndClassId(pool, courseId, classId);
+    return await getLessonMetadata(pool, courseId, classId);
+}
+
+
+export async function studentListCourseLessons(
+    pool: Pool,
+    userId: number,
+    courseId: number,
+): Promise<CourseWithLessons> {
+    const classId = await getClassIdFromUserId(pool, userId);
+    const course = await getCourseById(pool, courseId);
+    return {
+        ...course,
+        lessons: await getLessonMetadata(pool, courseId, classId),
+    };
 }

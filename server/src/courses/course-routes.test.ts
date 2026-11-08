@@ -19,7 +19,7 @@ vi.mock("./course-service", () => ({
     assignCoursesToClass: vi.fn(),
     removeCoursesFromClass: vi.fn(),
     listCoursesByClassId: vi.fn(),
-    listLessonsByCourseIdAndClassId: vi.fn(),
+    adminListCourseLessons: vi.fn(),
 }));
 
 let app: ReturnType<typeof buildApp>;

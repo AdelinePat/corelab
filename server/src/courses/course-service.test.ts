@@ -7,9 +7,11 @@ import {
     getCoursesByIds,
     listAllActiveCourses,
     listCoursesByClassId,
-    listLessonsByCourseIdAndClassId,
+    adminListCourseLessons,
     removeCoursesFromClass,
     createCourse,
+    listStudentCourses,
+    studentListCourseLessons,
 } from "./course-service";
 
 import {
@@ -24,21 +26,33 @@ import {
     assignCoursesToClassInDb,
     removeCoursesFromClassInDb,
     findCoursesByClassId,
-    findLessonsByCourseIdAndClassId,
+    findAllCourseWithLessonsByCourseIdAndClassId,
 } from "./class-course-repository";
 
-import { findClassById } from "../classes/class-member-repository";
+import {
+    findClassById,
+    findClassIdByUserId,
+} from "../classes/class-member-repository";
 
 import {
     CourseNotFoundError,
     CoursesNotFoundError,
+    CourseNotAssignedError,
     CourseProblemCode,
     InvalidCourseError,
 } from "./course-error";
 
-import { ClassNotFoundError } from "../classes/class-error";
+import {
+    ClassNotAssignedError,
+    ClassNotFoundError,
+} from "../classes/class-error";
 
-import type { Course, CourseWithActiveFlag, NewCourse } from "./course-types";
+import type {
+    Course,
+    CourseWithActiveFlag,
+    CourseWithLessons,
+    NewCourse,
+} from "./course-types";
 
 import type { LessonMetadata } from "../lessons/lesson-types";
 
@@ -58,11 +72,12 @@ vi.mock("./class-course-repository", () => ({
     assignCoursesToClassInDb: vi.fn(),
     removeCoursesFromClassInDb: vi.fn(),
     findCoursesByClassId: vi.fn(),
-    findLessonsByCourseIdAndClassId: vi.fn(),
+    findAllCourseWithLessonsByCourseIdAndClassId: vi.fn(),
 }));
 
 vi.mock("../classes/class-member-repository", () => ({
     findClassById: vi.fn(),
+    findClassIdByUserId: vi.fn(),
 }));
 
 beforeEach(() => {
@@ -104,6 +119,17 @@ function buildLessonMetadata(id: number, courseId: number): LessonMetadata {
         position: id,
         availableFrom: null,
     };
+}
+
+function buildPlaceholderLessonRow(): LessonMetadata {
+    // LEFT JOIN row when the course is assigned but has no lessons
+    return {
+        id: null,
+        courseId: null,
+        title: null,
+        position: null,
+        availableFrom: null,
+    } as unknown as LessonMetadata;
 }
 
 function mockExistingClass(): void {
@@ -467,85 +493,6 @@ describe("listCoursesByClassId", () => {
     });
 });
 
-describe("listLessonsByCourseIdAndClassId", () => {
-    it("should return the lesson metadata for the course and class", async () => {
-        // Arrange
-        mockExistingClass();
-
-        const course = buildCourse(1);
-        const lessons = [
-            buildLessonMetadata(1, course.id),
-            buildLessonMetadata(2, course.id),
-        ];
-
-        vi.mocked(findCourseById).mockResolvedValue(course);
-        vi.mocked(findLessonsByCourseIdAndClassId).mockResolvedValue(lessons);
-
-        // Act
-        const result = await listLessonsByCourseIdAndClassId(
-            pool,
-            course.id,
-            10,
-        );
-
-        // Assert
-        expect(result).toEqual(lessons);
-        expect(findClassById).toHaveBeenCalledWith(pool, 10);
-        expect(findCourseById).toHaveBeenCalledWith(pool, course.id);
-        expect(findLessonsByCourseIdAndClassId).toHaveBeenCalledOnce();
-        expect(findLessonsByCourseIdAndClassId).toHaveBeenCalledWith(
-            pool,
-            course.id,
-            10,
-        );
-    });
-
-    it("should return an empty array when the course has no lessons for the class", async () => {
-        // Arrange
-        mockExistingClass();
-
-        const course = buildCourse(1);
-        vi.mocked(findCourseById).mockResolvedValue(course);
-        vi.mocked(findLessonsByCourseIdAndClassId).mockResolvedValue([]);
-
-        // Act
-        const result = await listLessonsByCourseIdAndClassId(
-            pool,
-            course.id,
-            10,
-        );
-
-        // Assert
-        expect(result).toEqual([]);
-    });
-
-    it("should throw ClassNotFoundError when the class does not exist", async () => {
-        // Arrange
-        vi.mocked(findClassById).mockResolvedValue(null);
-
-        // Act & Assert
-        await expect(
-            listLessonsByCourseIdAndClassId(pool, 1, INEXISTANT_ID),
-        ).rejects.toBeInstanceOf(ClassNotFoundError);
-
-        expect(findCourseById).not.toHaveBeenCalled();
-        expect(findLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
-    });
-
-    it("should throw CourseNotFoundError when the course does not exist", async () => {
-        // Arrange
-        mockExistingClass();
-        vi.mocked(findCourseById).mockResolvedValue(null);
-
-        // Act & Assert
-        await expect(
-            listLessonsByCourseIdAndClassId(pool, INEXISTANT_ID, 10),
-        ).rejects.toBeInstanceOf(CourseNotFoundError);
-
-        expect(findLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
-    });
-});
-
 describe("createCourse", () => {
     it("should create and return the course with its generated id", async () => {
         // Arrange
@@ -593,5 +540,212 @@ describe("createCourse", () => {
 
         // Act & Assert
         await expect(createCourse(pool, newCourse)).rejects.toThrow(error);
+    });
+});
+
+describe("listStudentCourses", () => {
+    it("should return an empty array when the student has no class", async () => {
+        // Arrange
+        vi.mocked(findClassIdByUserId).mockResolvedValue(null);
+
+        // Act
+        const result = await listStudentCourses(pool, 5);
+
+        // Assert
+        expect(result).toEqual([]);
+        expect(findCoursesByClassId).not.toHaveBeenCalled();
+    });
+
+    it("should return the courses assigned to the student's class", async () => {
+        // Arrange
+        const classId = 10;
+        const courses = [buildCourse(1)];
+
+        vi.mocked(findClassIdByUserId).mockResolvedValue(classId);
+        vi.mocked(findCoursesByClassId).mockResolvedValue(courses);
+
+        // Act
+        const result = await listStudentCourses(pool, 5);
+
+        // Assert
+        expect(result).toEqual(courses);
+        expect(findCoursesByClassId).toHaveBeenCalledWith(pool, classId);
+    });
+});
+describe("adminListCourseLessons", () => {
+    const classId = 10;
+
+    it("should throw ClassNotFoundError when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            adminListCourseLessons(pool, 1, INEXISTANT_ID),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
+
+        expect(findCourseById).not.toHaveBeenCalled();
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).not.toHaveBeenCalled();
+    });
+
+    it("should throw CourseNotFoundError when the course does not exist", async () => {
+        // Arrange
+        mockExistingClass();
+        vi.mocked(findCourseById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            adminListCourseLessons(pool, INEXISTANT_ID, classId),
+        ).rejects.toBeInstanceOf(CourseNotFoundError);
+
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).not.toHaveBeenCalled();
+    });
+
+    it("should throw CourseNotAssignedError when the course is not assigned to the class", async () => {
+        // Arrange
+        mockExistingClass();
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(1));
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            adminListCourseLessons(pool, 1, classId),
+        ).rejects.toBeInstanceOf(CourseNotAssignedError);
+    });
+
+    it("should return an empty array when the course is assigned but has no lessons", async () => {
+        // Arrange
+        mockExistingClass();
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(1));
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue([buildPlaceholderLessonRow()]);
+
+        // Act
+        const result = await adminListCourseLessons(pool, 1, classId);
+
+        // Assert
+        expect(result).toEqual([]);
+    });
+
+    it("should return the lessons of the course for the class", async () => {
+        // Arrange
+        const course = buildCourse(1);
+        const lessons = [
+            buildLessonMetadata(1, course.id),
+            buildLessonMetadata(2, course.id),
+        ];
+        mockExistingClass();
+        vi.mocked(findCourseById).mockResolvedValue(course);
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue(lessons);
+
+        // Act
+        const result = await adminListCourseLessons(pool, course.id, classId);
+
+        // Assert
+        expect(result).toEqual(lessons);
+        expect(findClassById).toHaveBeenCalledWith(pool, classId);
+        expect(findCourseById).toHaveBeenCalledWith(pool, course.id);
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).toHaveBeenCalledWith(pool, course.id, classId);
+    });
+});
+
+describe("studentListCourseLessons", () => {
+    const userId = 5;
+    const classId = 10;
+
+    it("should throw ClassNotAssignedError when the student has no class", async () => {
+        // Arrange
+        vi.mocked(findClassIdByUserId).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            studentListCourseLessons(pool, userId, 1),
+        ).rejects.toBeInstanceOf(ClassNotAssignedError);
+
+        expect(findCourseById).not.toHaveBeenCalled();
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).not.toHaveBeenCalled();
+    });
+
+    it("should throw CourseNotFoundError when the course does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassIdByUserId).mockResolvedValue(classId);
+        vi.mocked(findCourseById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            studentListCourseLessons(pool, userId, INEXISTANT_ID),
+        ).rejects.toBeInstanceOf(CourseNotFoundError);
+
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).not.toHaveBeenCalled();
+    });
+
+    it("should throw CourseNotAssignedError when the course is not assigned to the student's class", async () => {
+        // Arrange
+        vi.mocked(findClassIdByUserId).mockResolvedValue(classId);
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(1));
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            studentListCourseLessons(pool, userId, 1),
+        ).rejects.toBeInstanceOf(CourseNotAssignedError);
+    });
+
+    it("should return the course with an empty lessons array when it has no lessons", async () => {
+        // Arrange
+        const course = buildCourse(1);
+        vi.mocked(findClassIdByUserId).mockResolvedValue(classId);
+        vi.mocked(findCourseById).mockResolvedValue(course);
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue([buildPlaceholderLessonRow()]);
+
+        // Act
+        const result = await studentListCourseLessons(pool, userId, course.id);
+
+        // Assert
+        expect(result).toEqual({ ...course, lessons: [] });
+    });
+
+    it("should return the course with its lessons", async () => {
+        // Arrange
+        const course = buildCourse(1);
+        const lessons = [
+            buildLessonMetadata(1, course.id),
+            buildLessonMetadata(2, course.id),
+        ];
+        vi.mocked(findClassIdByUserId).mockResolvedValue(classId);
+        vi.mocked(findCourseById).mockResolvedValue(course);
+        vi.mocked(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).mockResolvedValue(lessons);
+
+        // Act
+        const result = await studentListCourseLessons(pool, userId, course.id);
+
+        // Assert
+        const expected: CourseWithLessons = { ...course, lessons };
+        expect(result).toEqual(expected);
+        expect(findClassIdByUserId).toHaveBeenCalledWith(pool, userId);
+        expect(
+            findAllCourseWithLessonsByCourseIdAndClassId,
+        ).toHaveBeenCalledWith(pool, course.id, classId);
     });
 });

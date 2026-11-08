@@ -15,7 +15,7 @@ import {
     assignCoursesToClass,
     removeCoursesFromClass,
     listCoursesByClassId,
-    listLessonsByCourseIdAndClassId,
+    adminListCourseLessons,
 } from "../courses/course-service";
 import {
     CourseNotFoundError,
@@ -49,8 +49,7 @@ vi.mock("../courses/course-service", () => ({
     assignCoursesToClass: vi.fn(),
     removeCoursesFromClass: vi.fn(),
     listCoursesByClassId: vi.fn(),
-    listLessonsByCourseIdAndClassId: vi.fn(),
-    // used by course-route.ts, which buildApp registers as well
+    adminListCourseLessons: vi.fn(),
     listAllActiveCourses: vi.fn(),
     getCourseById: vi.fn(),
 }));
@@ -900,14 +899,14 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
 
     it("should answer 200 with the lessons of the course for that class", async () => {
         // Arrange
-        vi.mocked(listLessonsByCourseIdAndClassId).mockResolvedValue(lessons);
+        vi.mocked(adminListCourseLessons).mockResolvedValue(lessons);
 
         // Act
         const response = await getClassCourseLessons(token, classId, courseId);
 
         // Assert
         // the service signature is (pool, courseId, classId): easy to swap by mistake
-        expect(listLessonsByCourseIdAndClassId).toHaveBeenCalledWith(
+        expect(adminListCourseLessons).toHaveBeenCalledWith(
             expect.anything(),
             courseId,
             classId,
@@ -919,7 +918,7 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
 
     it("should answer 200 with an empty array when the course has no lessons", async () => {
         // Arrange
-        vi.mocked(listLessonsByCourseIdAndClassId).mockResolvedValue([]);
+        vi.mocked(adminListCourseLessons).mockResolvedValue([]);
 
         // Act
         const response = await getClassCourseLessons(token, classId, courseId);
@@ -940,7 +939,7 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
         // Assert
         expect(response.statusCode).toBe(403);
         expect(response.json().code).toBe(ErrorCode.Forbidden);
-        expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+        expect(adminListCourseLessons).not.toHaveBeenCalled();
     });
 
     it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
@@ -954,7 +953,7 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
         // Assert
         expect(response.statusCode).toBe(403);
         expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
-        expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+        expect(adminListCourseLessons).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -974,7 +973,7 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
 
             // Assert
             expect(response.statusCode).toBe(400);
-            expect(listLessonsByCourseIdAndClassId).not.toHaveBeenCalled();
+            expect(adminListCourseLessons).not.toHaveBeenCalled();
         },
     );
 
@@ -985,7 +984,7 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
         "should answer 404 when the service throws $error.name",
         async ({ error }) => {
             // Arrange
-            vi.mocked(listLessonsByCourseIdAndClassId).mockRejectedValue(error);
+            vi.mocked(adminListCourseLessons).mockRejectedValue(error);
 
             // Act
             const response = await getClassCourseLessons(

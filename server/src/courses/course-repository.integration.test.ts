@@ -19,6 +19,16 @@ import {
     findAllCoursesByIds,
 } from "./course-repository";
 
+// test-helpers/seed.ts
+export async function loadSeedIds(pool: Pool, table: string): Promise<Set<number>> {
+    const [rows] = await pool.execute<RowDataPacket[]>(`SELECT id FROM ${table}`);
+    return new Set(rows.map((r) => r.id));
+}
+
+export function withoutSeed<T extends { id: number }>(rows: T[], seed: Set<number>): T[] {
+    return rows.filter((r) => !seed.has(r.id));
+}
+
 let pool: Pool;
 let connection: PoolConnection;
 
