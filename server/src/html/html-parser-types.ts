@@ -1,43 +1,111 @@
-// Inline nodes: represent text, links, formatting, etc. inside blocks
-export type HtmlInlineNode =
-  | { type: 'text'; text: string }
-  | { type: 'link'; href: string; children: HtmlInlineNode[] };
+export enum HtmlBlockType {
+  PARAGRAPH = 'PARAGRAPH',
+  HEADING = 'HEADING',
+  IMAGE = 'IMAGE',
+  VIDEO = 'VIDEO',
+  LIST = 'LIST',
+  TABLE = 'TABLE',
+  CODE_BLOCK = 'CODE_BLOCK',
+  CONTAINER = 'CONTAINER',
+}
 
+export enum HtmlInlineType {
+  TEXT = 'TEXT',
+  LINK = 'LINK',
+  BOLD = 'BOLD',
+  ITALIC = 'ITALIC',
+  CODE = 'CODE',
+}
 
-// Block nodes: main structure of the lesson document
-export type HtmlBlockNode = 
-  | { type: 'paragraph'; children: HtmlInlineNode[] }
-  | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; children: HtmlInlineNode[] }
-  | { type: 'image'; src: string; alt: string }
-  | { type: 'video'; src: string }
-  | { type: 'toto'; src: string };
+export type HtmlInlineText = {
+  type: HtmlInlineType.TEXT;
+  text: string;
+};
 
-// Final document AST structure returned by the parser
-export type HtmlDocument = HtmlBlockNode[];
+export type HtmlInlineLink = {
+  type: HtmlInlineType.LINK;
+  href: string;
+  children: HtmlInlineNode[];
+};
 
+export type HtmlInlineFormatting = {
+  type: HtmlInlineType.BOLD | HtmlInlineType.ITALIC | HtmlInlineType.CODE;
+  children: HtmlInlineNode[];
+};
 
-//   export enum HtmlBlockType {
-//       paragraph = 'PARAGRAPH',
-//       heading = 'HEADING',
-//       image = 'IMAGE',
-//       video = 'VIDEO'
-//   }
+export type HtmlInlineNode = HtmlInlineText | HtmlInlineLink | HtmlInlineFormatting;
 
-//   export type HtmlBlockTitle = {
-//     type: HtmlBlockType.heading,
-//     level: number,
-//     children: HtmlInlineNode[]  
-//   }
+export type HtmlBlockContent = {
+  text?: string;
+  src?: string;
+  alt?: string;
+  level?: number;
+  children?: HtmlInlineNode[];
+  items?: HtmlInlineNode[][];
+};
 
-//   export ContentList = [HtmlBlockTitle, HtmlBlockHeading] as const;
-// export type HtmlBlockContent = {
-//  src?: string,
-//  alt?: string,
-//  children?: HtmlBlockContent[],
-//  level?: number
-// }
+export type HtmlBlockNode = {
+  type: HtmlBlockType;
+  content: HtmlBlockContent;
+};
 
-// export type otherType = {
-//   type: HtmlBlockType,
-//   content: HtmlBlockContent,
-// }
+export type HtmlParagraph = Omit<HtmlBlockNode, 'type' | 'content'> & {
+  type: HtmlBlockType.PARAGRAPH;
+  content: {
+    children: HtmlInlineNode[];
+  };
+};
+
+export type HtmlHeading = Omit<HtmlBlockNode, 'type' | 'content'> & {
+  type: HtmlBlockType.HEADING;
+  content: {
+    level: number;
+    children: HtmlInlineNode[];
+  };
+};
+
+export type HtmlImage = Omit<HtmlBlockNode, 'type' | 'content'> & {
+  type: HtmlBlockType.IMAGE;
+  content: {
+    src: string;
+    alt: string;
+  };
+};
+
+export type HtmlVideo = Omit<HtmlBlockNode, 'type' | 'content'> & {
+  type: HtmlBlockType.VIDEO;
+  content: {
+    src: string;
+  };
+};
+
+export type HtmlList = Omit<HtmlBlockNode, 'type' | 'content'> & {
+  type: HtmlBlockType.LIST;
+  content: {
+    items: HtmlInlineNode[][];
+  };
+};
+
+export type HtmlTable = Omit<HtmlBlockNode, 'type'> & {
+  type: HtmlBlockType.TABLE;
+};
+
+export type HtmlCodeBlock = Omit<HtmlBlockNode, 'type'> & {
+  type: HtmlBlockType.CODE_BLOCK;
+};
+
+export type HtmlContainer = Omit<HtmlBlockNode, 'type'> & {
+  type: HtmlBlockType.CONTAINER;
+};
+
+export type HtmlDocumentNode =
+  | HtmlParagraph
+  | HtmlHeading
+  | HtmlImage
+  | HtmlVideo
+  | HtmlList
+  | HtmlTable
+  | HtmlCodeBlock
+  | HtmlContainer;
+
+export type HtmlDocument = HtmlDocumentNode[];
