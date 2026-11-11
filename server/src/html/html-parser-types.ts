@@ -1,111 +1,151 @@
 export enum HtmlBlockType {
-  PARAGRAPH = 'PARAGRAPH',
-  HEADING = 'HEADING',
-  IMAGE = 'IMAGE',
-  VIDEO = 'VIDEO',
-  LIST = 'LIST',
-  TABLE = 'TABLE',
-  CODE_BLOCK = 'CODE_BLOCK',
-  CONTAINER = 'CONTAINER',
+    Paragraph = "PARAGRAPH",
+    Heading = "HEADING",
+    Image = "IMAGE",
+    Video = "VIDEO",
+    Iframe = "IFRAME",
+    List = "LIST",
+    CodeBlock = "CODE_BLOCK",
+    Table = "TABLE",
 }
 
 export enum HtmlInlineType {
-  TEXT = 'TEXT',
-  LINK = 'LINK',
-  BOLD = 'BOLD',
-  ITALIC = 'ITALIC',
-  CODE = 'CODE',
+    Text = "TEXT",
+    Link = "LINK",
+    Bold = "BOLD",
+    Italic = "ITALIC",
+    Code = "CODE",
+    LineBreak = "LINE_BREAK",
 }
 
+export const LIST_ORDERED_BY_TAG = new Map<string, boolean>([
+    ["ul", false],
+    ["ol", true],
+]);
+
+export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
+export type HtmlHeadingLevel = (typeof HEADING_LEVELS)[number];
+export const HEADING_LEVEL_BY_TAG = new Map<string, HtmlHeadingLevel>(
+    HEADING_LEVELS.map((level): [string, HtmlHeadingLevel] => [
+        `h${level}`,
+        level,
+    ]),
+);
+
+export const BLOCK_TAGS: Record<HtmlBlockType, readonly string[]> = {
+    [HtmlBlockType.Paragraph]: ["p"],
+    [HtmlBlockType.Heading]: [...HEADING_LEVEL_BY_TAG.keys()],
+    [HtmlBlockType.Image]: ["img"],
+    [HtmlBlockType.Video]: ["video"],
+    [HtmlBlockType.Iframe]: ["iframe"],
+    [HtmlBlockType.List]: [...LIST_ORDERED_BY_TAG.keys()],
+    [HtmlBlockType.CodeBlock]: ["pre"],
+    [HtmlBlockType.Table]: ["table"],
+};
+
+export const INLINE_TAGS: Record<
+    Exclude<HtmlInlineType, HtmlInlineType.Text>,
+    readonly string[]
+> = {
+    [HtmlInlineType.Link]: ["a"],
+    [HtmlInlineType.Bold]: ["strong", "b"],
+    [HtmlInlineType.Italic]: ["em", "i"],
+    [HtmlInlineType.Code]: ["code"],
+    [HtmlInlineType.LineBreak]: ["br"],
+};
+
 export type HtmlInlineText = {
-  type: HtmlInlineType.TEXT;
-  text: string;
+    type: HtmlInlineType.Text;
+    text: string;
 };
 
 export type HtmlInlineLink = {
-  type: HtmlInlineType.LINK;
-  href: string;
-  children: HtmlInlineNode[];
+    type: HtmlInlineType.Link;
+    href: string;
+    children: HtmlInlineNode[];
 };
 
 export type HtmlInlineFormatting = {
-  type: HtmlInlineType.BOLD | HtmlInlineType.ITALIC | HtmlInlineType.CODE;
-  children: HtmlInlineNode[];
-};
-
-export type HtmlInlineNode = HtmlInlineText | HtmlInlineLink | HtmlInlineFormatting;
-
-export type HtmlBlockContent = {
-  text?: string;
-  src?: string;
-  alt?: string;
-  level?: number;
-  children?: HtmlInlineNode[];
-  items?: HtmlInlineNode[][];
-};
-
-export type HtmlBlockNode = {
-  type: HtmlBlockType;
-  content: HtmlBlockContent;
-};
-
-export type HtmlParagraph = Omit<HtmlBlockNode, 'type' | 'content'> & {
-  type: HtmlBlockType.PARAGRAPH;
-  content: {
+    type: HtmlInlineType.Bold | HtmlInlineType.Italic | HtmlInlineType.Code;
     children: HtmlInlineNode[];
-  };
 };
 
-export type HtmlHeading = Omit<HtmlBlockNode, 'type' | 'content'> & {
-  type: HtmlBlockType.HEADING;
-  content: {
-    level: number;
-    children: HtmlInlineNode[];
-  };
+export type HtmlInlineLineBreak = {
+    type: HtmlInlineType.LineBreak;
 };
 
-export type HtmlImage = Omit<HtmlBlockNode, 'type' | 'content'> & {
-  type: HtmlBlockType.IMAGE;
-  content: {
+export type HtmlInlineNode =
+    | HtmlInlineText
+    | HtmlInlineLink
+    | HtmlInlineFormatting
+    | HtmlInlineLineBreak;
+
+export type HtmlParagraph = {
+    type: HtmlBlockType.Paragraph;
+    content: { children: HtmlInlineNode[] };
+};
+export type HtmlHeading = {
+    type: HtmlBlockType.Heading;
+    content: { level: HtmlHeadingLevel; children: HtmlInlineNode[] };
+};
+export type HtmlImage = {
+    type: HtmlBlockType.Image;
+    content: { src: string; alt: string };
+};
+
+export type HtmlVideoSource = {
     src: string;
-    alt: string;
-  };
+    mimeType: string | null;
 };
 
-export type HtmlVideo = Omit<HtmlBlockNode, 'type' | 'content'> & {
-  type: HtmlBlockType.VIDEO;
-  content: {
-    src: string;
-  };
+export type HtmlVideo = {
+    type: HtmlBlockType.Video;
+    content: {
+        sources: HtmlVideoSource[];
+    };
 };
 
-export type HtmlList = Omit<HtmlBlockNode, 'type' | 'content'> & {
-  type: HtmlBlockType.LIST;
-  content: {
-    items: HtmlInlineNode[][];
-  };
+export type HtmlListItem = {
+    blocks: HtmlBlockNode[];
+}; // nested lists, images...
+
+export type HtmlList = {
+    type: HtmlBlockType.List;
+    content: { isOrdered: boolean; items: HtmlListItem[] };
 };
 
-export type HtmlTable = Omit<HtmlBlockNode, 'type'> & {
-  type: HtmlBlockType.TABLE;
+export type HtmlIFrame = {
+    type: HtmlBlockType.Iframe;
+    content: { src: string };
 };
 
-export type HtmlCodeBlock = Omit<HtmlBlockNode, 'type'> & {
-  type: HtmlBlockType.CODE_BLOCK;
+export type HtmlCodeBlock = {
+    type: HtmlBlockType.CodeBlock;
+    content: { language: string | null; code: string };
 };
 
-export type HtmlContainer = Omit<HtmlBlockNode, 'type'> & {
-  type: HtmlBlockType.CONTAINER;
+// table types
+export type HtmlTableCell = {
+    isHeader: boolean; // th → true, td → false
+    colSpan: number; // default 1
+    rowSpan: number; // default 1
+    blocks: HtmlBlockNode[];
+};
+export type HtmlTableRow = { cells: HtmlTableCell[] };
+
+export type HtmlTable = {
+    type: HtmlBlockType.Table;
+    content: { caption: HtmlInlineNode[] | null; rows: HtmlTableRow[] };
 };
 
-export type HtmlDocumentNode =
-  | HtmlParagraph
-  | HtmlHeading
-  | HtmlImage
-  | HtmlVideo
-  | HtmlList
-  | HtmlTable
-  | HtmlCodeBlock
-  | HtmlContainer;
+export type HtmlBlockNode =
+    | HtmlParagraph
+    | HtmlHeading
+    | HtmlImage
+    | HtmlVideo
+    | HtmlList
+    | HtmlCodeBlock
+    | HtmlTable
+    | HtmlIFrame;
 
-export type HtmlDocument = HtmlDocumentNode[];
+export type HtmlDocument = HtmlBlockNode[];

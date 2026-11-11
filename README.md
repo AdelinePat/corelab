@@ -59,6 +59,11 @@ Client and server share the same dockerfile, they get their own package.json and
 Every port is set through environment variables, make sure to create your own using `.env.template`
 `init.sql` and `mongo-db-init.js` run only once at the first container startup. To refresh everything you need to do `docker compose down -v` to delete volumes
 
+Install dependencies
+```bash
+docker compose run --rm --no-deps <service> npm ci
+```
+
 ### Install a new dependency
 
 Packages with compiled code (like argon2) must be built for the container’s OS, not yours.
