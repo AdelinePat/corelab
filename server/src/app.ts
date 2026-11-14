@@ -10,6 +10,7 @@ import fastifyCookie from '@fastify/cookie';
 import type { Db } from 'mongodb';
 import { registerClassRoutes } from './classes/class-routes';
 import { registerCourseRoutes } from './courses/course-routes';
+import { registerExamRoutes } from './exams/exam-routes';
 
 function errorHandler(app: FastifyInstance) {
     app.setErrorHandler((error, request, reply) => {
@@ -50,6 +51,7 @@ export function buildApp(
     registerUserRoutes(app, pool);
     registerClassRoutes(app, pool);
     registerCourseRoutes(app, pool);
+    registerExamRoutes(app, pool);
 
     return app;
 }

@@ -1,0 +1,110 @@
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { type Queryable } from '../databases/mysql-connection';
+import { hasNoReference } from '../databases/mysql-error-helper';
+import type { CreatedExam, NewChoice, NewExam } from './exam-types';
+import { ExamLessonNotFoundError } from './exam-error';
+
+// highest version already saved for this lesson, 0 when the lesson has no exam yet
+export async function findLatestExamVersion(
+    db: Queryable,
+    lessonId: number,
+): Promise<number> {
+    const sql =
+        'SELECT MAX(version) AS latest_version FROM exams WHERE lesson_id = ?';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [lessonId]);
+
+    return rows[0]?.latest_version ?? 0;
+}
+
+export async function saveNewExam(
+    db: Queryable,
+    exam: NewExam,
+    version: number,
+): Promise<number> {
+    const sql =
+        'INSERT INTO exams (lesson_id, version, title, pass_threshold) ' +
+        'VALUES (?, ?, ?, ?)';
+    const values = [exam.lessonId, version, exam.title, exam.passThreshold];
+
+    try {
+        const [result] = await db.execute<ResultSetHeader>(sql, values);
+        return result.insertId;
+    } catch (error) {
+        if (hasNoReference(error)) {
+            throw new ExamLessonNotFoundError(exam.lessonId, { cause: error });
+        }
+        throw error;
+    }
+}
+
+export async function saveNewQuestion(
+    db: Queryable,
+    examId: number,
+    prompt: string,
+): Promise<number> {
+    const sql = 'INSERT INTO questions (exam_id, prompt) VALUES (?, ?)';
+    const [result] = await db.execute<ResultSetHeader>(sql, [examId, prompt]);
+
+    return result.insertId;
+}
+
+export async function saveNewChoice(
+    db: Queryable,
+    questionId: number,
+    choice: NewChoice,
+): Promise<number> {
+    const sql =
+        'INSERT INTO choices (question_id, label, is_correct) VALUES (?, ?, ?)';
+    const values = [questionId, choice.label, choice.isCorrect];
+    const [result] = await db.execute<ResultSetHeader>(sql, values);
+
+    return result.insertId;
+}
+
+// saves the exam, then its questions, then the choices of each question
+export async function saveExamWithQuestions(
+    db: Queryable,
+    exam: NewExam,
+): Promise<CreatedExam> {
+    const version = (await findLatestExamVersion(db, exam.lessonId)) + 1;
+    const examId = await saveNewExam(db, exam, version);
+
+    for (const question of exam.questions) {
+        const questionId = await saveNewQuestion(db, examId, question.prompt);
+        for (const choice of question.choices) {
+            await saveNewChoice(db, questionId, choice);
+        }
+    }
+
+    return {
+        examId,
+        lessonId: exam.lessonId,
+        version,
+        passThreshold: exam.passThreshold,
+    };
+}
+
+// all or nothing: if one insert fails, nothing is kept in the database
+export async function createExam(
+    pool: Pool,
+    exam: NewExam,
+): Promise<CreatedExam> {
+    const conn = await pool.getConnection();
+
+    try {
+        await conn.beginTransaction();
+        const created = await saveExamWithQuestions(conn, exam);
+        await conn.commit();
+        return created;
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            // Log rollback error, but don't mask the original error
+            console.error('Rollback failed:', rollbackErr);
+        }
+        throw err;
+    } finally {
+        conn.release();
+    }
+}

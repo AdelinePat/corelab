@@ -8,3 +8,23 @@ export type NewQuestion = {
     prompt: string;
     choices: NewChoice[];
 };
+
+// what the admin chooses for the exam (sent in the URL, not in the CSV)
+export type ExamSettings = {
+    lessonId: number;
+    title: string;
+    passThreshold: number;
+};
+
+// everything needed to save an exam: the admin's settings + the questions from the CSV
+export type NewExam = ExamSettings & {
+    questions: NewQuestion[];
+};
+
+// what we answer once the exam is saved
+export type CreatedExam = {
+    examId: number;
+    lessonId: number;
+    version: number;
+    passThreshold: number;
+};
