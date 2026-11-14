@@ -65,12 +65,17 @@ docker compose run --rm --no-deps <service> npm ci
 ```
 
 ### Install a new dependency
-
+#### Prod dependency
 Packages with compiled code (like argon2) must be built for the container’s OS, not yours.
 
 ```bash
 docker compose run --rm <service name> npm install <dependency name>
 ```
+#### Dev dependency
+```bash
+docker compose exec <service> npm install --save-dev <dependency name>
+```
+
 
 ### Run tests
 run tests on every save

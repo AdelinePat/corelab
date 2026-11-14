@@ -15,6 +15,8 @@ export type NewLesson = {
     position: number;
 };
 
+export type UpdateLesson = NewLesson
+
 // what comes back from the DB
 export type Lesson = NewLesson & {
     id: number;

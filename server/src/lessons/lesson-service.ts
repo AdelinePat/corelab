@@ -1,15 +1,25 @@
 import type { Pool, PoolConnection } from "mysql2/promise";
 import type { Db } from "mongodb";
-import { saveNewLesson, softDeleteLessonInDb } from "./lesson-repository";
+import {
+    saveNewLesson,
+    softDeleteLessonInDb,
+    updateLessonInDb,
+} from "./lesson-repository";
 import type { NewLesson, Lesson } from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
 import {
     saveNewLessonContent,
     deleteLessonContent,
 } from "./lesson-content-repository";
-import { FailToCreateLessonDocument } from "./lesson-error";
+import {
+    FailToCreateLessonDocument,
+    InvalidLessonContentError,
+    LessonNotFoundError,
+} from "./lesson-error";
 import type { RamErrorOptions } from "../errors/ram-error";
 import { lessonContentSchema } from "./lessons-content/lesson-content-schema";
+import { parseHtml } from "../html/html-parser";
+import { HtmlEmptyLessonError } from "../html/html-parser-error";
 
 async function saveMongoLesson(
     db: Db,
@@ -36,13 +46,32 @@ async function commitLessonCreation(conn: PoolConnection, db: Db, id: number) {
     }
 }
 
+function parseLessonContent(content: LessonContent): LessonContent {
+    const parsed = lessonContentSchema.safeParse(content);
+    if (!parsed.success) {
+        throw new InvalidLessonContentError({ cause: parsed.error });
+    }
+    return parsed.data;
+}
+
+export async function importLessonFromHtml(
+    pool: Pool,
+    db: Db,
+    lesson: NewLesson,
+    html: string,
+) {
+    const content = parseHtml(html); // throws HtmlParseError & co.
+    if (content.length === 0) throw new HtmlEmptyLessonError();
+    return createLesson(pool, db, lesson, content);
+}
+
 export async function createLesson(
     pool: Pool,
     db: Db,
     lesson: NewLesson,
     content: LessonContent,
 ): Promise<Lesson> {
-    const validContent = lessonContentSchema.parse(content);
+    const validContent = parseLessonContent(content);
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
@@ -58,6 +87,17 @@ export async function createLesson(
     } finally {
         conn.release(); // always, or you leak connections
     }
+}
+
+export async function updateLesson(
+    pool: Pool,
+    lesson: Lesson,
+): Promise<Lesson> {
+    const editedLesson = await updateLessonInDb(pool, lesson);
+    if (!editedLesson) {
+        throw new LessonNotFoundError(lesson.id);
+    }
+    return editedLesson;
 }
 
 export async function softDeleteLesson(pool: Pool, id: number) {

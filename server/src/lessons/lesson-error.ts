@@ -1,9 +1,9 @@
-import RamError, { type RamErrorOptions } from '../errors/ram-error';
-import { ErrorCode } from '../errors/error-code';
+import RamError, { type RamErrorOptions } from "../errors/ram-error";
+import { ErrorCode } from "../errors/error-code";
 
 export class LessonContentAlreadyExistsError extends RamError {
     constructor(
-        message = 'Lesson content already exists',
+        message = "Lesson content already exists",
         options?: RamErrorOptions,
     ) {
         super(ErrorCode.Conflict, message, options);
@@ -11,9 +11,19 @@ export class LessonContentAlreadyExistsError extends RamError {
 }
 
 export class FailToCreateLessonDocument extends RamError {
-    constructor(
-        options?: RamErrorOptions
-    ) {
-        super(ErrorCode.Timeout, "Lesson content couldn't be created", options)
+    constructor(options?: RamErrorOptions) {
+        super(ErrorCode.Timeout, "Lesson content couldn't be created", options);
+    }
+}
+
+export class InvalidLessonContentError extends RamError {
+    constructor(options?: RamErrorOptions) {
+        super(ErrorCode.ValidationFailed, "Lesson content is invalid", options);
+    }
+}
+
+export class LessonNotFoundError extends RamError {
+    constructor(lessonId: number, options?: RamErrorOptions) {
+        super(ErrorCode.NotFound, `Lesson with id '${lessonId}' not found`, options);
     }
 }

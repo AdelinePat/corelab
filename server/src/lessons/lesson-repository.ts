@@ -67,10 +67,36 @@ export async function listLessonSummariesByCourse(
     courseId: number,
 ): Promise<Lesson[]> {
     const sql =
-        "SELECT id, course_id, title, `position` FROM lessons " +
-        "WHERE course_id = ? AND deleted_at IS NULL " +
-        "ORDER BY `position` ASC";
+        `SELECT id, course_id, title, \`position\`
+        FROM lessons 
+        WHERE course_id = ? AND deleted_at IS NULL 
+        ORDER BY \`position\` ASC`;
     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId]);
 
     return rows.map(toLesson);
+}
+
+export async function updateLessonInDb(db: Queryable, lesson: Lesson) {
+    const sql = `UPDATE
+                    lessons
+                SET
+                    course_id = ?,
+                    title = ?,
+                    \`position\` = ?,
+                    updated_at = NOW()
+                WHERE id = ? AND deleted_at IS NULL`;
+    try {
+        await db.execute<ResultSetHeader>(sql, [
+            lesson.courseId,
+            lesson.title,
+            lesson.position,
+            lesson.id,
+        ]);
+    } catch (error) {
+        if (hasNoReference(error)) {
+            throw new CourseNotFoundError(lesson.courseId, { cause: error });
+        }
+        throw error
+    }
+    return await findLessonById(db, lesson.id)
 }

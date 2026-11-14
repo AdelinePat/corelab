@@ -46,10 +46,30 @@ export async function findLessonContentByLessonId(
     };
 }
 
-// TODO : test this function
 export async function deleteLessonContent(
     db: Db,
     lessonId: number,
 ): Promise<void> {
     await lessonContents(db).deleteOne({ lessonId });
+}
+
+// TODO : test this function
+export async function replaceLessonContent(
+    db: Db,
+    lessonId: number,
+    blocks: LessonContent,
+): Promise<void> {
+    const result = await lessonContents(db).replaceOne(
+        { lessonId },
+        {
+            lessonId,
+            schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+            updatedAt: new Date(),
+            blocks,
+        },
+    );
+
+    if (result.matchedCount === 0) {
+        // Handle missing lesson content
+    }
 }

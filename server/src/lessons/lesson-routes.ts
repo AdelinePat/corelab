@@ -1,150 +1,120 @@
-// import type { Pool } from "mysql2/promise";
-// import { type FastifyInstance } from "fastify";
-// import {
-//     authenticate,
-//     requireRole,
-//     requirePasswordChanged,
-// } from "../auth/auth-middleware";
-// import { Role } from "../users/user-types";
-// import {
-//     createLesson
-// } from "./lesson-service";
-// import type { New } from "./lesson-types";
-// import { REFRESH_COOKIE_NAME } from "../auth/auth-constants";
+import { Db } from "mongodb";
+import type { Pool } from "mysql2/promise";
+import { type FastifyInstance } from "fastify";
+import {
+    authenticate,
+    requireRole,
+    requirePasswordChanged,
+} from "../auth/auth-middleware";
+import { Role } from "../users/user-types";
+import { courseIdSchema } from "../courses/course-routes";
+import type { NewLesson, Lesson, UpdateLesson } from "./lesson-types";
+import { importLessonFromHtml, updateLesson } from "./lesson-service";
 
-// export const courseIdSchema = {
-//     params: {
-//         type: "object",
-//         required: ["courseId"],
-//         properties: { courseId: { type: "integer", minimum: 1 } },
-//     },
-// };
+const importLessonSchema = {
+    params: courseIdSchema.params,
+    body: {
+        type: "object",
+        required: ["title", "position", "file"],
+        properties: {
+            title: { type: "string", minLength: 1, maxLength: 255 },
+            position: { type: "integer", minimum: 1 },
+            file: {}, // no JSON schema type exists for a Buffer; presence is enough
+        },
+    },
+};
 
-// const createCourseSchema = {
-//     body: {
-//         type: "object",
-//         required: ["title"],
-//         properties: {
-//             title: {
-//                 type: "string",
-//                 minLength: 1,
-//                 maxLength: 1000,
-//             },
-//             description: {
-//                 type: "string",
-//                 minLength: 1,
-//                 maxLength: 1000,
-//             },
-//         },
-//     },
-// };
+type ImportLessonRequest = {
+    title: string;
+    position: number;
+    file: Buffer;
+};
 
-// type NewCourseRequest = {
-//     title: string;
-//     description?: string;
-// };
+const lessonIdSchema = {
+    params: {
+        type: "object",
+        required: ["lessonId"],
+        properties: {
+            lessonId: {
+                type: "integer",
+                minimum: 1,
+            },
+        },
+    },
+};
 
-// function getCoursesRoute(app: FastifyInstance, pool: Pool) {
-//     app.get(
-//         "/api/courses",
-//         {
-//             onRequest: [
-//                 authenticate,
-//                 requirePasswordChanged,
-//                 requireRole(Role.Admin),
-//             ],
-//         },
-//         async (request, reply) => {
-//             const courses = await listAllActiveCourses(pool);
-//             return reply.code(200).send(courses);
-//         },
-//     );
-// }
+const updateLessonSchema = {
+    ...lessonIdSchema,
+    body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["courseId", "title", "position"],
+        properties: {
+            courseId: { type: "integer", minimum: 1 },
+            title: {
+                type: "string",
+                minLength: 1,
+                maxLength: 255,
+            },
+            position: { type: "integer", minimum: 1 },
+        },
+    },
+};
 
-// function getCourseByIdRoute(app: FastifyInstance, pool: Pool) {
-//     app.get<{ Params: { courseId: number } }>(
-//         "/api/courses/:courseId",
-//         {
-//             schema: courseIdSchema,
-//             onRequest: [
-//                 authenticate,
-//                 requirePasswordChanged,
-//                 requireRole(Role.Admin),
-//             ],
-//         },
-//         async (request, reply) => {
-//             const courseId = request.params.courseId;
-//             const course = await getCourseById(pool, courseId);
-//             return reply.code(200).send(course);
-//         },
-//     );
-// }
+function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
+    app.post<{ Params: { courseId: number }; Body: ImportLessonRequest }>(
+        "/api/courses/:courseId/lessons/import",
+        {
+            schema: importLessonSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const { title, position, file } = request.body;
+            const html = new TextDecoder().decode(file); // bytes to text
+            const lesson: NewLesson = {
+                courseId: request.params.courseId,
+                title,
+                position,
+            };
+            const created = await importLessonFromHtml(pool, db, lesson, html);
+            return reply.code(201).send(created);
+        },
+    );
+}
 
-// // TODO: test this route
-// function getStudentCourses(app: FastifyInstance, pool: Pool) {
-//     app.get(
-//         "/api/me/courses",
-//         {
-//             onRequest: [
-//                 authenticate,
-//                 requirePasswordChanged,
-//                 requireRole(Role.Student),
-//             ],
-//         },
-//         async (request, reply) => {
-//             const userId = Number(request.user.sub);
-//             const courses = await listStudentCourses(pool, userId);
-//             return reply.code(200).send(courses);
-//         },
-//     );
-// }
+function updateLessonRoute(app: FastifyInstance, pool: Pool) {
+    app.put<{
+        Params: { lessonId: number };
+        Body: UpdateLesson;
+    }>(
+        "/api/lessons/:lessonId",
+        {
+            schema: updateLessonSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const lesson: Lesson = {
+                id: request.params.lessonId,
+                courseId: request.body.courseId,
+                title: request.body.title,
+                position: request.body.position,
+            };
+            const updated = await updateLesson(pool, lesson);
 
-// // TODO: test this route
-// function getStudentLessonByCourseId(app: FastifyInstance, pool: Pool) {
-//     app.get<{ Params: { courseId: number } }>(
-//         "/api/me/courses/:courseId",
-//         {
-//             schema: courseIdSchema,
-//             onRequest: [
-//                 authenticate,
-//                 requirePasswordChanged,
-//                 requireRole(Role.Student),
-//             ],
-//         },
-//         async (request, reply) => {
-//             const userId = Number(request.user.sub);
-//             const courseId = request.params.courseId;
-//             const courseAndLessons = await studentListCourseLessons(
-//                 pool,
-//                 userId,
-//                 courseId,
-//             );
-//             return reply.code(200).send(courseAndLessons);
-//         },
-//     );
-// }
+            return reply.code(200).send(updated);
+        },
+    );
+}
 
-// function createLessonRoute(app: FastifyInstance, pool: Pool) {
-//     app.post<{ Body: NewCourseRequest }>(
-//         "/api/courses",
-//         {
-//             schema: createCourseSchema,
-//             onRequest: [
-//                 authenticate,
-//                 requirePasswordChanged,
-//                 requireRole(Role.Admin),
-//             ],
-//         },
-//         async (request, reply) => {
-//             const newCourse: NewCourse = {
-//                 title: request.body.title,
-//                 description: request.body.description ?? null,
-//             };
-//             const course = await createLesson(pool, newCourse);
-//             return reply.code(201).send(course);
-//         },
-//     );
-// }
-
-// export function registerLessonRoutes(app: FastifyInstance, pool: Pool) {
-// }
+export function registerLessonRoutes(app: FastifyInstance, pool: Pool, db: Db) {
+    importLessonRoute(app, pool, db);
+    updateLessonRoute(app, pool);
+}

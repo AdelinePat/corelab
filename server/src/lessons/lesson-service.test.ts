@@ -1,15 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Pool, PoolConnection } from "mysql2/promise";
 import type { Db } from "mongodb";
-import { createLesson } from "./lesson-service";
-import { saveNewLesson } from "./lesson-repository";
+import { createLesson, updateLesson } from "./lesson-service";
+import { saveNewLesson, updateLessonInDb } from "./lesson-repository";
 import {
     saveNewLessonContent,
     deleteLessonContent,
 } from "./lesson-content-repository";
-import { FailToCreateLessonDocument } from "./lesson-error";
+import {
+    FailToCreateLessonDocument,
+    LessonNotFoundError,
+} from "./lesson-error";
 import { CourseNotFoundError } from "../courses/course-error";
-import type { NewLesson } from "./lesson-types";
+import type { NewLesson, Lesson } from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
 import {
     LessonBlockType,
@@ -18,6 +21,7 @@ import {
 
 vi.mock("./lesson-repository", () => ({
     saveNewLesson: vi.fn(),
+    updateLessonInDb: vi.fn(),
 }));
 
 vi.mock("./lesson-content-repository", () => ({
@@ -75,6 +79,10 @@ beforeEach(() => {
     vi.mocked(saveNewLesson).mockResolvedValue(lessonId);
     vi.mocked(saveNewLessonContent).mockResolvedValue();
     vi.mocked(deleteLessonContent).mockResolvedValue();
+    vi.mocked(updateLessonInDb).mockResolvedValue({
+        id: lessonId,
+        ...lesson,
+    });
 
     // the service logs when a rollback fails: keep the test output clean
     vi.spyOn(console, "log").mockImplementation(() => {});
@@ -89,7 +97,11 @@ describe("createLesson", () => {
         expect(result).toEqual({ id: lessonId, ...lesson });
         expect(conn.beginTransaction).toHaveBeenCalledOnce();
         expect(saveNewLesson).toHaveBeenCalledWith(conn, lesson);
-        expect(saveNewLessonContent).toHaveBeenCalledWith(db, lessonId, content);
+        expect(saveNewLessonContent).toHaveBeenCalledWith(
+            db,
+            lessonId,
+            content,
+        );
         expect(conn.commit).toHaveBeenCalledOnce();
         expect(conn.rollback).not.toHaveBeenCalled();
         expect(deleteLessonContent).not.toHaveBeenCalled();
@@ -240,5 +252,48 @@ describe("createLesson", () => {
         );
         expect(saveNewLesson).not.toHaveBeenCalled();
         expect(conn.release).toHaveBeenCalledOnce();
+    });
+});
+
+describe("updateLesson", () => {
+    const updatedLesson: Lesson = {
+        id: lessonId,
+        courseId: 2,
+        title: "Updated lesson title",
+        position: 3,
+    };
+
+    it("should update the lesson and return the updated lesson", async () => {
+        // Arrange
+        vi.mocked(updateLessonInDb).mockResolvedValue(updatedLesson);
+
+        // Act
+        const result = await updateLesson(pool, updatedLesson);
+
+        // Assert
+        expect(updateLessonInDb).toHaveBeenCalledOnce();
+        expect(updateLessonInDb).toHaveBeenCalledWith(pool, updatedLesson);
+        expect(result).toEqual(updatedLesson);
+    });
+
+    it("should throw LessonNotFoundError when the lesson does not exist", async () => {
+        // Arrange
+        vi.mocked(updateLessonInDb).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(updateLesson(pool, updatedLesson)).rejects.toBeInstanceOf(
+            LessonNotFoundError,
+        );
+    });
+
+    it("should propagate unexpected repository errors", async () => {
+        // Arrange
+        const repositoryError = new Error("Database connection failed");
+        vi.mocked(updateLessonInDb).mockRejectedValue(repositoryError);
+
+        // Act & Assert
+        await expect(updateLesson(pool, updatedLesson)).rejects.toBe(
+            repositoryError,
+        );
     });
 });
