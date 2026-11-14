@@ -2,7 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { parseExamQuestions } from './exam-importer';
 
 describe('parseExamQuestions', () => {
+    // first row of every CSV file: the column names
     const header = ['question_number', 'question', 'choice', 'is_correct'];
+
+    // ---------- the case where everything goes well ----------
 
     it('should return the questions in file order when the file is valid', () => {
         const rows = [
@@ -32,6 +35,72 @@ describe('parseExamQuestions', () => {
                         { label: 'A programming language', isCorrect: false },
                     ],
                 },
+            ],
+        });
+    });
+
+    // ---------- the cases where the file is wrong ----------
+
+    // no row at all, not even the header
+    it('should return a "file is empty" error when there are no rows', () => {
+        expect(parseExamQuestions([])).toEqual({
+            ok: false,
+            errors: [{ line: 1, message: 'file is empty' }],
+        });
+    });
+
+    // the header is there, but no question under it
+    it('should return a "no questions in file" error when there is only the header', () => {
+        expect(parseExamQuestions([header])).toEqual({
+            ok: false,
+            errors: [{ line: 1, message: 'no questions in file' }],
+        });
+    });
+
+    // the "choice" column was forgotten in the header
+    it('should report the missing column when a required column is absent', () => {
+        const rows = [
+            ['question_number', 'question', 'is_correct'],
+            ['1', 'What is PHP?', 'true'],
+        ];
+
+        expect(parseExamQuestions(rows)).toEqual({
+            ok: false,
+            errors: [{ line: 1, message: 'missing column: choice' }],
+        });
+    });
+
+    // business rule: only one correct answer per question
+    it('should report the question when it has two correct choices', () => {
+        const rows = [
+            header,
+            ['1', 'What is PHP?', 'A programming language', 'true'],
+            ['1', 'What is PHP?', 'A database', 'true'],
+        ];
+
+        expect(parseExamQuestions(rows)).toEqual({
+            ok: false,
+            errors: [
+                {
+                    line: 2, // line where question 1 starts in the file
+                    message:
+                        'question 1 must have exactly one correct choice, found 2',
+                },
+            ],
+        });
+    });
+
+    // business rule: a question needs at least 2 choices
+    it('should report the question when it has only one choice', () => {
+        const rows = [
+            header,
+            ['1', 'What is PHP?', 'A programming language', 'true'],
+        ];
+
+        expect(parseExamQuestions(rows)).toEqual({
+            ok: false,
+            errors: [
+                { line: 2, message: 'question 1 needs at least 2 choices' },
             ],
         });
     });
