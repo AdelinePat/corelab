@@ -1,38 +1,25 @@
 import type { CheerioAPI } from "cheerio";
 import type { CheerioNode } from "./html-parser-helper";
 import type { CheerioSelection } from "./html-parser-helper";
-import {
-    HtmlParseError,
-    HtmlEmptyLessonError,
-    HtmlTagDuplicatedError,
-    HtmlUnhandledTagTypeError,
-} from "./html-parser-error";
-import type {
-    HtmlBlockNode,
-    HtmlDocument,
-    HtmlInlineNode,
-} from "./html-parser-types";
-import {
-    HtmlBlockType,
-    HtmlInlineType,
-    BLOCK_TAGS,
-    INLINE_TAGS,
-} from "./html-parser-types";
+import { HtmlUnhandledTagTypeError } from "./html-parser-error";
+import type { LessonInlineNode } from "../lessons/lessons-content/lesson-content-types";
+import { INLINE_TAGS } from "./html-parser-types";
+import { LessonInlineType } from "../lessons/lessons-content/lesson-content-enum";
 
 import {
     appendText,
-    sanitizeUrl,
     appendInlineNodes,
     invertTagMap,
     trimInlineEdges,
 } from "./html-parser-helper";
+import { sanitizeUrl } from "../lessons/lessons-content/lesson-content-url";
 
 const INLINE_TAG_MAP = invertTagMap(INLINE_TAGS);
 
 export function parseInlineContent(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlInlineNode[] {
+): LessonInlineNode[] {
     const children = parseInlineChildren(cheerio, element);
     trimInlineEdges(children);
     return children;
@@ -48,8 +35,8 @@ export function parseInlineChildren(
 export function parseInlineNodes(
     cheerio: CheerioAPI,
     nodes: readonly CheerioNode[],
-): HtmlInlineNode[] {
-    const children: HtmlInlineNode[] = [];
+): LessonInlineNode[] {
+    const children: LessonInlineNode[] = [];
     for (const node of nodes) {
         if (node.type === "text") {
             appendText(children, cheerio(node).text());
@@ -62,11 +49,11 @@ export function parseInlineNodes(
         const inlineType = INLINE_TAG_MAP.get(node.name);
 
         switch (inlineType) {
-            case HtmlInlineType.LineBreak:
+            case LessonInlineType.LineBreak:
                 children.push({ type: inlineType });
                 break;
 
-            case HtmlInlineType.Link: {
+            case LessonInlineType.Link: {
                 const href = sanitizeUrl(element.attr("href"));
                 const nested = parseInlineChildren(cheerio, element);
                 if (href === null) {
@@ -77,9 +64,9 @@ export function parseInlineNodes(
                 break;
             }
 
-            case HtmlInlineType.Bold:
-            case HtmlInlineType.Italic:
-            case HtmlInlineType.Code: {
+            case LessonInlineType.Bold:
+            case LessonInlineType.Italic:
+            case LessonInlineType.Code: {
                 const nested = parseInlineChildren(cheerio, element);
                 if (nested.length > 0) {
                     children.push({ type: inlineType, children: nested });

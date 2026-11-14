@@ -2,18 +2,21 @@ import type { CheerioAPI } from "cheerio";
 import type { CheerioSelection, CheerioNode } from "./html-parser-helper";
 import { HtmlParseError } from "./html-parser-error";
 import { HEADING_LEVEL_BY_TAG, LIST_ORDERED_BY_TAG } from "./html-parser-types";
+import { BLOCK_TAGS } from "./html-parser-types";
+import { LessonBlockType } from "../lessons/lessons-content/lesson-content-enum";
 import type {
-    HtmlBlockNode,
-    HtmlListItem,
-    HtmlVideoSource,
-    HtmlTableCell,
-    HtmlTableRow,
-    HtmlInlineNode,
-} from "./html-parser-types";
-import { HtmlBlockType, BLOCK_TAGS } from "./html-parser-types";
-
+    LessonInlineNode,
+    LessonBlock,
+    LessonList,
+    LessonListItem,
+    LessonVideo,
+    LessonVideoSource,
+    LessonTable,
+    LessonTableCell,
+    LessonTableRow,
+} from "../lessons/lessons-content/lesson-content-types";
+import { sanitizeUrl } from "../lessons/lessons-content/lesson-content-url";
 import {
-    sanitizeUrl,
     invertTagMap,
     trimInlineEdges,
     getTagName,
@@ -25,7 +28,7 @@ const MAX_TABLE_SPAN = 100;
 type BlockHandler = (
     cheerio: CheerioAPI,
     element: CheerioSelection,
-) => HtmlBlockNode[];
+) => LessonBlock[];
 
 export const BLOCK_TAG_MAP = invertTagMap(BLOCK_TAGS);
 
@@ -35,26 +38,26 @@ function containsBlocks(element: CheerioSelection): boolean {
     return element.find(BLOCK_SELECTOR).length > 0;
 }
 
-export const BLOCK_HANDLERS: Record<HtmlBlockType, BlockHandler> = {
-    [HtmlBlockType.Paragraph]: parseParagraph,
-    [HtmlBlockType.Heading]: parseHeading,
-    [HtmlBlockType.Image]: parseImage,
-    [HtmlBlockType.Video]: parseVideo,
-    [HtmlBlockType.Iframe]: parseIframe,
-    [HtmlBlockType.List]: parseList,
-    [HtmlBlockType.CodeBlock]: parseCodeBlock,
-    [HtmlBlockType.Table]: parseTable,
+export const BLOCK_HANDLERS: Record<LessonBlockType, BlockHandler> = {
+    [LessonBlockType.Paragraph]: parseParagraph,
+    [LessonBlockType.Heading]: parseHeading,
+    [LessonBlockType.Image]: parseImage,
+    [LessonBlockType.Video]: parseVideo,
+    [LessonBlockType.Iframe]: parseIframe,
+    [LessonBlockType.List]: parseList,
+    [LessonBlockType.CodeBlock]: parseCodeBlock,
+    [LessonBlockType.Table]: parseTable,
 };
 
 function flushRun(
     cheerio: CheerioAPI,
-    blocks: HtmlBlockNode[],
+    blocks: LessonBlock[],
     run: CheerioNode[],
 ) {
     const children = parseInlineNodes(cheerio, run);
     trimInlineEdges(children);
     if (children.length > 0) {
-        blocks.push({ type: HtmlBlockType.Paragraph, content: { children } });
+        blocks.push({ type: LessonBlockType.Paragraph, content: { children } });
     }
     run.length = 0;
 }
@@ -62,8 +65,8 @@ function flushRun(
 export function parseBlocks(
     cheerio: CheerioAPI,
     parent: CheerioSelection,
-): HtmlBlockNode[] {
-    const blocks: HtmlBlockNode[] = [];
+): LessonBlock[] {
+    const blocks: LessonBlock[] = [];
     const run: CheerioNode[] = []; // loose content waiting to become a paragraph
 
     parent.contents().each((_, node) => {
@@ -95,13 +98,13 @@ export function parseBlocks(
 function parseParagraph(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const children = parseInlineContent(cheerio, element);
     if (children.length === 0) return []; // <p></p> or <p> </p>: spacing noise, dropped
 
     return [
         {
-            type: HtmlBlockType.Paragraph,
+            type: LessonBlockType.Paragraph,
             content: { children },
         },
     ];
@@ -110,7 +113,7 @@ function parseParagraph(
 function parseHeading(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const tagName = getTagName(element);
     const level = HEADING_LEVEL_BY_TAG.get(tagName);
     if (level === undefined) {
@@ -122,7 +125,7 @@ function parseHeading(
 
     return [
         {
-            type: HtmlBlockType.Heading,
+            type: LessonBlockType.Heading,
             content: { level, children },
         },
     ];
@@ -131,14 +134,14 @@ function parseHeading(
 function parseImage(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const src = sanitizeUrl(element.attr("src"));
     if (src === null) return [];
 
     const alt = (element.attr("alt") ?? "").trim();
     return [
         {
-            type: HtmlBlockType.Image,
+            type: LessonBlockType.Image,
             content: {
                 src,
                 alt,
@@ -150,7 +153,7 @@ function parseImage(
 function setVideoSources(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-    sources: HtmlVideoSource[],
+    sources: LessonVideoSource[],
 ): void {
     element.children("source").each((_, child) => {
         const source = cheerio(child);
@@ -165,43 +168,43 @@ function setVideoSources(
 function parseVideo(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const direct = sanitizeUrl(element.attr("src"));
     if (direct !== null) {
         return [
             {
-                type: HtmlBlockType.Video,
+                type: LessonBlockType.Video,
                 content: { sources: [{ src: direct, mimeType: null }] },
             },
         ];
     }
 
-    const sources: HtmlVideoSource[] = [];
+    const sources: LessonVideoSource[] = [];
     setVideoSources(cheerio, element, sources);
     if (sources.length === 0) return [];
-    return [{ type: HtmlBlockType.Video, content: { sources } }];
+    return [{ type: LessonBlockType.Video, content: { sources } }];
 }
 
 function parseIframe(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const src = sanitizeUrl(element.attr("src"));
     if (src === null) return [];
-    return [{ type: HtmlBlockType.Iframe, content: { src } }];
+    return [{ type: LessonBlockType.Iframe, content: { src } }];
 }
 
 function parseList(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const tagName = getTagName(element);
     const isOrdered = LIST_ORDERED_BY_TAG.get(tagName);
     if (isOrdered === undefined) {
         throw new HtmlParseError(`<${tagName}> is not a list tag`);
     }
 
-    const items: HtmlListItem[] = [];
+    const items: LessonListItem[] = [];
     element.children("li").each((_, li) => {
         const blocks = parseBlocks(cheerio, cheerio(li));
         if (blocks.length > 0) items.push({ blocks }); // empty <li></li>: dropped
@@ -209,7 +212,7 @@ function parseList(
 
     if (items.length === 0) return [];
 
-    return [{ type: HtmlBlockType.List, content: { isOrdered, items } }];
+    return [{ type: LessonBlockType.List, content: { isOrdered, items } }];
 }
 
 const LANGUAGE_CLASS_PREFIXES = ["language-", "lang-"];
@@ -232,7 +235,7 @@ function readLanguage(element: CheerioSelection): string | null {
 function parseCodeBlock(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const language =
         readLanguage(element.children("code").first()) ?? readLanguage(element);
 
@@ -244,7 +247,7 @@ function parseCodeBlock(
         .trimEnd();
     if (code === "") return [];
 
-    return [{ type: HtmlBlockType.CodeBlock, content: { language, code } }];
+    return [{ type: LessonBlockType.CodeBlock, content: { language, code } }];
 }
 
 // table
@@ -252,8 +255,8 @@ function parseCodeBlock(
 function parseTableRow(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlTableRow | null {
-    const cells: HtmlTableCell[] = [];
+): LessonTableRow | null {
+    const cells: LessonTableCell[] = [];
 
     element.children("th, td").each((_, cell) => {
         cells.push(parseTableCell(cheerio, cheerio(cell)));
@@ -284,7 +287,7 @@ function parseTableSpanDimension(
 function parseTableCell(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlTableCell {
+): LessonTableCell {
     const tagName = getTagName(element);
 
     return {
@@ -298,7 +301,7 @@ function parseTableCell(
 function collectRows(
     cheerio: CheerioAPI,
     parent: CheerioSelection,
-    rows: HtmlTableRow[],
+    rows: LessonTableRow[],
 ): void {
     parent.children().each((_, child) => {
         const childElement = cheerio(child);
@@ -324,9 +327,9 @@ function collectRows(
 function parseTable(
     cheerio: CheerioAPI,
     element: CheerioSelection,
-): HtmlBlockNode[] {
+): LessonBlock[] {
     const captionElement = element.children("caption").first();
-    let caption: HtmlInlineNode[] | null = null;
+    let caption: LessonInlineNode[] | null = null;
 
     if (captionElement.length > 0) {
         const children = parseInlineContent(cheerio, captionElement);
@@ -335,13 +338,13 @@ function parseTable(
             caption = children;
         }
     }
-    const rows: HtmlTableRow[] = [];
+    const rows: LessonTableRow[] = [];
     collectRows(cheerio, element, rows);
     if (rows.length === 0) return [];
 
     return [
         {
-            type: HtmlBlockType.Table,
+            type: LessonBlockType.Table,
             content: {
                 caption,
                 rows,

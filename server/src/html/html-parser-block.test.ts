@@ -1,25 +1,31 @@
 import { describe, it, expect } from "vitest";
 import { load } from "cheerio";
 import { parseBlocks } from "./html-parser-block";
-import { HtmlBlockType, HtmlInlineType } from "./html-parser-types";
-import type { HtmlBlockNode, HtmlInlineNode } from "./html-parser-types";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "../lessons/lessons-content/lesson-content-enum";
+import type {
+    LessonBlock,
+    LessonInlineNode,
+} from "../lessons/lessons-content/lesson-content-types";
 
 // Shared fixtures
-function textNode(text: string): HtmlInlineNode {
+function textNode(text: string): LessonInlineNode {
     return {
-        type: HtmlInlineType.Text,
+        type: LessonInlineType.Text,
         text,
     };
 }
 
-function paragraph(text: string): HtmlBlockNode {
+function paragraph(text: string): LessonBlock {
     return {
-        type: HtmlBlockType.Paragraph,
+        type: LessonBlockType.Paragraph,
         content: { children: [textNode(text)] },
     };
 }
 
-function parse(html: string): HtmlBlockNode[] {
+function parse(html: string): LessonBlock[] {
     const cheerio = load(html);
     return parseBlocks(cheerio, cheerio("body"));
 }
@@ -28,7 +34,7 @@ describe("parseBlocks", () => {
     const cases: {
         name: string;
         input: string;
-        expected: HtmlBlockNode[];
+        expected: LessonBlock[];
     }[] = [
         {
             name: "a paragraph",
@@ -45,7 +51,7 @@ describe("parseBlocks", () => {
             input: "Hello <span>beautiful</span> world",
             expected: [
                 {
-                    type: HtmlBlockType.Paragraph,
+                    type: LessonBlockType.Paragraph,
                     content: {
                         children: [textNode("Hello beautiful world")],
                     },
@@ -57,12 +63,12 @@ describe("parseBlocks", () => {
             input: "Hello <strong>world</strong>",
             expected: [
                 {
-                    type: HtmlBlockType.Paragraph,
+                    type: LessonBlockType.Paragraph,
                     content: {
                         children: [
                             textNode("Hello "),
                             {
-                                type: HtmlInlineType.Bold,
+                                type: LessonInlineType.Bold,
                                 children: [textNode("world")],
                             },
                         ],
@@ -85,7 +91,7 @@ describe("parseBlocks", () => {
             expected: [
                 paragraph("First"),
                 {
-                    type: HtmlBlockType.Heading,
+                    type: LessonBlockType.Heading,
                     content: {
                         level: 2,
                         children: [textNode("Second")],

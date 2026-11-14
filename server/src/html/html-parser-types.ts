@@ -1,151 +1,43 @@
-export enum HtmlBlockType {
-    Paragraph = "PARAGRAPH",
-    Heading = "HEADING",
-    Image = "IMAGE",
-    Video = "VIDEO",
-    Iframe = "IFRAME",
-    List = "LIST",
-    CodeBlock = "CODE_BLOCK",
-    Table = "TABLE",
-}
-
-export enum HtmlInlineType {
-    Text = "TEXT",
-    Link = "LINK",
-    Bold = "BOLD",
-    Italic = "ITALIC",
-    Code = "CODE",
-    LineBreak = "LINE_BREAK",
-}
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "../lessons/lessons-content/lesson-content-enum";
+import type { LessonBlock } from "../lessons/lessons-content/lesson-content-types";
+import { HEADING_LEVELS } from "../lessons/lessons-content/lesson-content-const";
+import type { LessonHeadingLevel } from "../lessons/lessons-content/lesson-content-types";
 
 export const LIST_ORDERED_BY_TAG = new Map<string, boolean>([
     ["ul", false],
     ["ol", true],
 ]);
 
-export const HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
-export type HtmlHeadingLevel = (typeof HEADING_LEVELS)[number];
-export const HEADING_LEVEL_BY_TAG = new Map<string, HtmlHeadingLevel>(
-    HEADING_LEVELS.map((level): [string, HtmlHeadingLevel] => [
+export const HEADING_LEVEL_BY_TAG = new Map<string, LessonHeadingLevel>(
+    HEADING_LEVELS.map((level): [string, LessonHeadingLevel] => [
         `h${level}`,
         level,
     ]),
 );
 
-export const BLOCK_TAGS: Record<HtmlBlockType, readonly string[]> = {
-    [HtmlBlockType.Paragraph]: ["p"],
-    [HtmlBlockType.Heading]: [...HEADING_LEVEL_BY_TAG.keys()],
-    [HtmlBlockType.Image]: ["img"],
-    [HtmlBlockType.Video]: ["video"],
-    [HtmlBlockType.Iframe]: ["iframe"],
-    [HtmlBlockType.List]: [...LIST_ORDERED_BY_TAG.keys()],
-    [HtmlBlockType.CodeBlock]: ["pre"],
-    [HtmlBlockType.Table]: ["table"],
+export const BLOCK_TAGS: Record<LessonBlockType, readonly string[]> = {
+    [LessonBlockType.Paragraph]: ["p"],
+    [LessonBlockType.Heading]: [...HEADING_LEVEL_BY_TAG.keys()],
+    [LessonBlockType.Image]: ["img"],
+    [LessonBlockType.Video]: ["video"],
+    [LessonBlockType.Iframe]: ["iframe"],
+    [LessonBlockType.List]: [...LIST_ORDERED_BY_TAG.keys()],
+    [LessonBlockType.CodeBlock]: ["pre"],
+    [LessonBlockType.Table]: ["table"],
 };
 
 export const INLINE_TAGS: Record<
-    Exclude<HtmlInlineType, HtmlInlineType.Text>,
+    Exclude<LessonInlineType, LessonInlineType.Text>,
     readonly string[]
 > = {
-    [HtmlInlineType.Link]: ["a"],
-    [HtmlInlineType.Bold]: ["strong", "b"],
-    [HtmlInlineType.Italic]: ["em", "i"],
-    [HtmlInlineType.Code]: ["code"],
-    [HtmlInlineType.LineBreak]: ["br"],
+    [LessonInlineType.Link]: ["a"],
+    [LessonInlineType.Bold]: ["strong", "b"],
+    [LessonInlineType.Italic]: ["em", "i"],
+    [LessonInlineType.Code]: ["code"],
+    [LessonInlineType.LineBreak]: ["br"],
 };
 
-export type HtmlInlineText = {
-    type: HtmlInlineType.Text;
-    text: string;
-};
-
-export type HtmlInlineLink = {
-    type: HtmlInlineType.Link;
-    href: string;
-    children: HtmlInlineNode[];
-};
-
-export type HtmlInlineFormatting = {
-    type: HtmlInlineType.Bold | HtmlInlineType.Italic | HtmlInlineType.Code;
-    children: HtmlInlineNode[];
-};
-
-export type HtmlInlineLineBreak = {
-    type: HtmlInlineType.LineBreak;
-};
-
-export type HtmlInlineNode =
-    | HtmlInlineText
-    | HtmlInlineLink
-    | HtmlInlineFormatting
-    | HtmlInlineLineBreak;
-
-export type HtmlParagraph = {
-    type: HtmlBlockType.Paragraph;
-    content: { children: HtmlInlineNode[] };
-};
-export type HtmlHeading = {
-    type: HtmlBlockType.Heading;
-    content: { level: HtmlHeadingLevel; children: HtmlInlineNode[] };
-};
-export type HtmlImage = {
-    type: HtmlBlockType.Image;
-    content: { src: string; alt: string };
-};
-
-export type HtmlVideoSource = {
-    src: string;
-    mimeType: string | null;
-};
-
-export type HtmlVideo = {
-    type: HtmlBlockType.Video;
-    content: {
-        sources: HtmlVideoSource[];
-    };
-};
-
-export type HtmlListItem = {
-    blocks: HtmlBlockNode[];
-}; // nested lists, images...
-
-export type HtmlList = {
-    type: HtmlBlockType.List;
-    content: { isOrdered: boolean; items: HtmlListItem[] };
-};
-
-export type HtmlIFrame = {
-    type: HtmlBlockType.Iframe;
-    content: { src: string };
-};
-
-export type HtmlCodeBlock = {
-    type: HtmlBlockType.CodeBlock;
-    content: { language: string | null; code: string };
-};
-
-// table types
-export type HtmlTableCell = {
-    isHeader: boolean; // th → true, td → false
-    colSpan: number; // default 1
-    rowSpan: number; // default 1
-    blocks: HtmlBlockNode[];
-};
-export type HtmlTableRow = { cells: HtmlTableCell[] };
-
-export type HtmlTable = {
-    type: HtmlBlockType.Table;
-    content: { caption: HtmlInlineNode[] | null; rows: HtmlTableRow[] };
-};
-
-export type HtmlBlockNode =
-    | HtmlParagraph
-    | HtmlHeading
-    | HtmlImage
-    | HtmlVideo
-    | HtmlList
-    | HtmlCodeBlock
-    | HtmlTable
-    | HtmlIFrame;
-
-export type HtmlDocument = HtmlBlockNode[];
+export type HtmlDocument = LessonBlock[];

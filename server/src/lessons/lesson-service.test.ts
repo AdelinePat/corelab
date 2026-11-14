@@ -9,7 +9,12 @@ import {
 } from "./lesson-content-repository";
 import { FailToCreateLessonDocument } from "./lesson-error";
 import { CourseNotFoundError } from "../courses/course-error";
-import type { NewLesson, LessonNode } from "./lesson-types";
+import type { NewLesson } from "./lesson-types";
+import type { LessonContent } from "./lessons-content/lesson-content-types";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "./lessons-content/lesson-content-enum";
 
 vi.mock("./lesson-repository", () => ({
     saveNewLesson: vi.fn(),
@@ -39,9 +44,20 @@ const lesson: NewLesson = {
     position: 1,
 };
 
-const nodes: LessonNode[] = [
-    { type: "heading", level: 1, children: [{ type: "text", text: "Intro" }] },
-    { type: "paragraph", children: [{ type: "text", text: "Hello" }] },
+const content: LessonContent = [
+    {
+        type: LessonBlockType.Heading,
+        content: {
+            level: 1,
+            children: [{ type: LessonInlineType.Text, text: "Intro" }],
+        },
+    },
+    {
+        type: LessonBlockType.Paragraph,
+        content: {
+            children: [{ type: LessonInlineType.Text, text: "Hello" }],
+        },
+    },
 ];
 
 const lessonId = 42;
@@ -67,13 +83,13 @@ beforeEach(() => {
 describe("createLesson", () => {
     it("should create the lesson in sql and its content in mongo, then commit", async () => {
         // Act
-        const result = await createLesson(pool, db, lesson, nodes);
+        const result = await createLesson(pool, db, lesson, content);
 
         // Assert
         expect(result).toEqual({ id: lessonId, ...lesson });
         expect(conn.beginTransaction).toHaveBeenCalledOnce();
         expect(saveNewLesson).toHaveBeenCalledWith(conn, lesson);
-        expect(saveNewLessonContent).toHaveBeenCalledWith(db, lessonId, nodes);
+        expect(saveNewLessonContent).toHaveBeenCalledWith(db, lessonId, content);
         expect(conn.commit).toHaveBeenCalledOnce();
         expect(conn.rollback).not.toHaveBeenCalled();
         expect(deleteLessonContent).not.toHaveBeenCalled();
@@ -82,7 +98,7 @@ describe("createLesson", () => {
 
     it("should only commit after the mongo content has been saved", async () => {
         // Act
-        await createLesson(pool, db, lesson, nodes);
+        await createLesson(pool, db, lesson, content);
 
         // Assert
         const mongoOrder =
@@ -101,7 +117,7 @@ describe("createLesson", () => {
         it("should propagate the error without touching mongo", async () => {
             // Act & Assert
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toBeInstanceOf(CourseNotFoundError);
             expect(saveNewLessonContent).not.toHaveBeenCalled();
             expect(deleteLessonContent).not.toHaveBeenCalled();
@@ -111,7 +127,7 @@ describe("createLesson", () => {
         it("should roll back the transaction and release the connection", async () => {
             // Act
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toThrow();
 
             // Assert
@@ -130,17 +146,17 @@ describe("createLesson", () => {
         it("should throw FailToCreateLessonDocument with the original error as cause", async () => {
             // Act & Assert
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toBeInstanceOf(FailToCreateLessonDocument);
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toMatchObject({ cause: mongoError });
         });
 
         it("should roll back the sql insert instead of committing it", async () => {
             // Act
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toThrow();
 
             // Assert
@@ -152,7 +168,7 @@ describe("createLesson", () => {
         it("should not try to delete mongo content, nothing was written", async () => {
             // Act
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toThrow();
 
             // Assert
@@ -169,7 +185,7 @@ describe("createLesson", () => {
 
         it("should delete the mongo content and propagate the commit error", async () => {
             // Act & Assert
-            await expect(createLesson(pool, db, lesson, nodes)).rejects.toBe(
+            await expect(createLesson(pool, db, lesson, content)).rejects.toBe(
                 commitError,
             );
             expect(deleteLessonContent).toHaveBeenCalledWith(db, lessonId);
@@ -178,7 +194,7 @@ describe("createLesson", () => {
         it("should roll back and release the connection", async () => {
             // Act
             await expect(
-                createLesson(pool, db, lesson, nodes),
+                createLesson(pool, db, lesson, content),
             ).rejects.toThrow();
 
             // Assert
@@ -193,7 +209,7 @@ describe("createLesson", () => {
             );
 
             // Act & Assert
-            await expect(createLesson(pool, db, lesson, nodes)).rejects.toBe(
+            await expect(createLesson(pool, db, lesson, content)).rejects.toBe(
                 commitError,
             );
             expect(conn.release).toHaveBeenCalledOnce();
@@ -208,7 +224,7 @@ describe("createLesson", () => {
 
         // Act & Assert
         await expect(
-            createLesson(pool, db, lesson, nodes),
+            createLesson(pool, db, lesson, content),
         ).rejects.toBeInstanceOf(FailToCreateLessonDocument);
         expect(conn.release).toHaveBeenCalledOnce();
     });
@@ -219,7 +235,7 @@ describe("createLesson", () => {
         conn.beginTransaction.mockRejectedValue(beginError);
 
         // Act & Assert
-        await expect(createLesson(pool, db, lesson, nodes)).rejects.toBe(
+        await expect(createLesson(pool, db, lesson, content)).rejects.toBe(
             beginError,
         );
         expect(saveNewLesson).not.toHaveBeenCalled();

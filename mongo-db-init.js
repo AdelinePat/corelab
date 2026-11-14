@@ -6,19 +6,19 @@ db = db.getSiblingDB(process.env.MONGO_DB_LESSONS);
 
 const lessonContentsSchema = {
     bsonType: "object",
-    required: ["lessonId", "schemaVersion", "updatedAt", "nodes"],
+    required: ["lessonId", "schemaVersion", "updatedAt", "blocks"],
     properties: {
-        lessonId:      { bsonType: "number", minimum: 1, description: "SQL lessons.id" },
+        lessonId: { bsonType: "number", minimum: 1 },
         schemaVersion: { bsonType: "number", minimum: 1 },
-        updatedAt:     { bsonType: "date" },
-        nodes:         { bsonType: "array", items: { bsonType: "object" } }
-    }
+        updatedAt: { bsonType: "date" },
+        blocks: { bsonType: "array", items: { bsonType: "object" } },
+    },
 };
 
 db.createCollection("lesson_contents", {
     validator: { $jsonSchema: lessonContentsSchema },
     validationLevel: "strict",
-    validationAction: "error"
+    validationAction: "error",
 });
 
 // One body per lesson.
@@ -30,9 +30,9 @@ db.createUser({
     roles: [
         {
             role: "readWrite",
-            db: process.env.MONGO_DB_LESSONS
-        }
-    ]
+            db: process.env.MONGO_DB_LESSONS,
+        },
+    ],
 });
 
 print("Lessons database initialized successfully.");

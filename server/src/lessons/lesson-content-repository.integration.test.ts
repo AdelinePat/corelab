@@ -1,16 +1,19 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
-import type { Db, MongoClient } from 'mongodb';
-import { createMongoClient } from '../databases/mongo-connection'; // adjust to your file name
-import { readMongoConfig } from '../databases/mongo-config';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
+import type { Db, MongoClient } from "mongodb";
+import { createMongoClient } from "../databases/mongo-connection"; // adjust to your file name
+import { readMongoConfig } from "../databases/mongo-config";
 import {
     saveNewLessonContent,
     findLessonContentByLessonId,
     deleteLessonContent,
     lessonContents,
-} from './lesson-content-repository';
-import type { LessonNode } from './lesson-types';
-import { LessonContentAlreadyExistsError } from './lesson-error';
-
+} from "./lesson-content-repository";
+import { LessonContentAlreadyExistsError } from "./lesson-error";
+import type { LessonContent } from "./lessons-content/lesson-content-types";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "./lessons-content/lesson-content-enum";
 // Real lesson ids stay far below this value: never use these ids outside tests.
 const TEST_ID_START = 1_000_000;
 
@@ -19,9 +22,20 @@ let db: Db;
 let nextTestId = TEST_ID_START;
 let testLessonIds: number[] = [];
 
-const NODES: LessonNode[] = [
-    { type: 'heading', level: 1, children: [{ type: 'text', text: 'Intro' }] },
-    { type: 'paragraph', children: [{ type: 'text', text: 'Hello' }] },
+const BLOCKS: LessonContent = [
+    {
+        type: LessonBlockType.Heading,
+        content: {
+            level: 1,
+            children: [{ type: LessonInlineType.Text, text: "Intro" }],
+        },
+    },
+    {
+        type: LessonBlockType.Paragraph,
+        content: {
+            children: [{ type: LessonInlineType.Text, text: "Hello" }],
+        },
+    },
 ];
 
 // Hands out a unique id AND registers it for cleanup, before any save happens.
@@ -37,7 +51,7 @@ async function cleanTestData(): Promise<void> {
             lessonId: { $in: testLessonIds },
         });
     } catch (err) {
-        console.error('Test cleanup failed, left in mongo:', testLessonIds);
+        console.error("Test cleanup failed, left in mongo:", testLessonIds);
         throw err;
     }
     testLessonIds = [];
@@ -47,7 +61,7 @@ beforeAll(async () => {
     const result = readMongoConfig(process.env);
     if (!result.ok) {
         throw new Error(
-            `Cannot run integration tests: ${result.missing.join(', ')}`,
+            `Cannot run integration tests: ${result.missing.join(", ")}`,
         );
     }
     client = createMongoClient(result.config);
@@ -61,13 +75,13 @@ afterAll(async () => {
     await client.close(); // otherwise vitest hangs on open connections
 });
 
-describe('saveNewLessonContent', () => {
-    it('should insert the content when the lesson has none yet', async () => {
+describe("saveNewLessonContent", () => {
+    it("should insert the content when the lesson has none yet", async () => {
         // Arrange
         const lessonId = newTestLessonId();
 
         // Act
-        await saveNewLessonContent(db, lessonId, NODES);
+        await saveNewLessonContent(db, lessonId, BLOCKS);
 
         // raw read, like your raw SELECT: does not depend on the find function
         const stored = await lessonContents(db).findOne(
@@ -80,29 +94,29 @@ describe('saveNewLessonContent', () => {
             lessonId,
             schemaVersion: 1,
             updatedAt: expect.any(Date),
-            nodes: NODES,
+            blocks: BLOCKS,
         });
     });
 
-    it('should reject when content already exists for the same lessonId', async () => {
+    it("should reject when content already exists for the same lessonId", async () => {
         // Arrange
         const lessonId = newTestLessonId();
         await lessonContents(db).insertOne({
             lessonId,
             schemaVersion: 1,
             updatedAt: new Date(),
-            nodes: NODES,
+            blocks: BLOCKS,
         });
 
         // Act & Assert
         await expect(
-            saveNewLessonContent(db, lessonId, NODES),
+            saveNewLessonContent(db, lessonId, BLOCKS),
         ).rejects.toBeInstanceOf(LessonContentAlreadyExistsError);
     });
 });
 
-describe('findLessonContentByLessonId', () => {
-    it('should return the content when it exists', async () => {
+describe("findLessonContentByLessonId", () => {
+    it("should return the content when it exists", async () => {
         // Arrange
         const lessonId = newTestLessonId();
         const date = new Date();
@@ -110,7 +124,7 @@ describe('findLessonContentByLessonId', () => {
             lessonId,
             schemaVersion: 1,
             updatedAt: date,
-            nodes: NODES,
+            blocks: BLOCKS,
         });
 
         // Act
@@ -121,11 +135,11 @@ describe('findLessonContentByLessonId', () => {
             lessonId,
             schemaVersion: 1,
             updatedAt: date,
-            nodes: NODES,
+            blocks: BLOCKS,
         });
     });
 
-    it('should return null when no content exists for the lessonId', async () => {
+    it("should return null when no content exists for the lessonId", async () => {
         // Arrange
         const lessonId = newTestLessonId();
 
@@ -138,15 +152,15 @@ describe('findLessonContentByLessonId', () => {
     // TODO it('should only return the content of the requested lesson')
 });
 
-describe('deleteLessonContent', () => {
-    it('should delete the content of the lesson', async () => {
+describe("deleteLessonContent", () => {
+    it("should delete the content of the lesson", async () => {
         // Arrange
         const lessonId = newTestLessonId();
         await lessonContents(db).insertOne({
             lessonId,
             schemaVersion: 1,
             updatedAt: new Date(),
-            nodes: NODES,
+            blocks: BLOCKS,
         });
 
         // Act
@@ -159,28 +173,44 @@ describe('deleteLessonContent', () => {
         expect(remaining).toBe(0);
     });
 
-    it('should not throw when no content exists for the lessonId', async () => {
+    it("should not throw when no content exists for the lessonId", async () => {
         // Arrange
         const lessonId = newTestLessonId();
 
         // Act & Assert
-        await expect(deleteLessonContent(db, lessonId)).resolves.toBeUndefined();
+        await expect(
+            deleteLessonContent(db, lessonId),
+        ).resolves.toBeUndefined();
     });
 
-    it('should only delete the content of the requested lesson', async () => {
+    it("should only delete the content of the requested lesson", async () => {
         // Arrange
         const deletedId = newTestLessonId();
         const keptId = newTestLessonId();
         await lessonContents(db).insertMany([
-            { lessonId: deletedId, schemaVersion: 1, updatedAt: new Date(), nodes: NODES },
-            { lessonId: keptId, schemaVersion: 1, updatedAt: new Date(), nodes: NODES },
+            {
+                lessonId: deletedId,
+                schemaVersion: 1,
+                updatedAt: new Date(),
+                blocks: BLOCKS,
+            },
+            {
+                lessonId: keptId,
+                schemaVersion: 1,
+                updatedAt: new Date(),
+                blocks: BLOCKS,
+            },
         ]);
 
         // Act
         await deleteLessonContent(db, deletedId);
 
         // Assert
-        expect(await lessonContents(db).countDocuments({ lessonId: deletedId })).toBe(0);
-        expect(await lessonContents(db).countDocuments({ lessonId: keptId })).toBe(1);
+        expect(
+            await lessonContents(db).countDocuments({ lessonId: deletedId }),
+        ).toBe(0);
+        expect(
+            await lessonContents(db).countDocuments({ lessonId: keptId }),
+        ).toBe(1);
     });
 });

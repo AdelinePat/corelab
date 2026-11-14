@@ -3,7 +3,10 @@ import { load } from "cheerio";
 import { HtmlParseError } from "./html-parser-error";
 import { parseHtml } from "./html-parser";
 import { parseBlocks } from "./html-parser-block";
-import { HtmlBlockType, HtmlInlineType } from "./html-parser-types";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "../lessons/lessons-content/lesson-content-enum";
 import type { HtmlDocument } from "./html-parser-types";
 
 vi.mock("./html-parser-block", () => ({
@@ -31,10 +34,10 @@ describe("parseHtml", () => {
     it("should parse the HTML document body", () => {
         const expected: HtmlDocument = [
             {
-                type: HtmlBlockType.Paragraph,
+                type: LessonBlockType.Paragraph,
                 content: {
                     children: [
-                        { type: HtmlInlineType.Text, text: "Hello world" },
+                        { type: LessonInlineType.Text, text: "Hello world" },
                     ],
                 },
             },

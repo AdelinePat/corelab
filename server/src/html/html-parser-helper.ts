@@ -1,6 +1,6 @@
 import type { CheerioAPI } from "cheerio";
-import type { HtmlInlineNode } from "./html-parser-types";
-import { HtmlInlineType } from "./html-parser-types";
+import type { LessonInlineNode } from "../lessons/lessons-content/lesson-content-types";
+import { LessonInlineType } from "../lessons/lessons-content/lesson-content-enum";
 import { HtmlTagDuplicatedError } from "./html-parser-error";
 
 export type CheerioSelection = ReturnType<CheerioAPI>;
@@ -22,48 +22,12 @@ export function invertTagMap<T extends string>(
     return map;
 }
 
-function isWebUrl(parsedUrl: URL): boolean {
-    return parsedUrl.protocol === "http:" || parsedUrl.protocol === "https:";
-}
-
-function hasHostAndNoCredentials(parsedUrl: URL): boolean {
-    return parsedUrl.hostname !== "" &&
-            !parsedUrl.username &&
-            !parsedUrl.password
-}
-
-export function sanitizeUrl(urlString: string | undefined): string | null {
-    const url = (urlString ?? "").trim();
-    if (!url) return null;
-
-    if (/[\u0000-\u001f\u007f\\]/.test(url)) return null;
-
-    if (url.startsWith("/") && !url.startsWith("//")) {
-        return url;
-    }
-
-    if (url.startsWith("./")) {
-        return url;
-    }
-
-    try {
-        const parsedUrl = new URL(url);
-        if (isWebUrl(parsedUrl) && hasHostAndNoCredentials(parsedUrl)) {
-            return parsedUrl.href
-        }
-    } catch {
-        return null;
-    }
-
-    return null;
-}
-
 export function appendInlineNodes(
-    target: HtmlInlineNode[],
-    nodes: HtmlInlineNode[],
+    target: LessonInlineNode[],
+    nodes: LessonInlineNode[],
 ): void {
     for (const node of nodes) {
-        if (node.type === HtmlInlineType.Text) {
+        if (node.type === LessonInlineType.Text) {
             appendText(target, node.text ?? "");
         } else {
             target.push(node);
@@ -76,28 +40,28 @@ export function appendInlineNodes(
 // HTML collapses ASCII whitespace only; \u00a0 (nbsp) must survive
 const collapseWhitespace = (text: string) => text.replace(/[ \t\n\r\f]+/g, " ");
 
-export function appendText(nodes: HtmlInlineNode[], text: string): void {
+export function appendText(nodes: LessonInlineNode[], text: string): void {
     if (!text) return;
 
     const previous = nodes[nodes.length - 1];
-    if (previous?.type === HtmlInlineType.Text) {
+    if (previous?.type === LessonInlineType.Text) {
         previous.text = collapseWhitespace(previous.text + text);
         return;
     }
-    nodes.push({ type: HtmlInlineType.Text, text: collapseWhitespace(text) });
+    nodes.push({ type: LessonInlineType.Text, text: collapseWhitespace(text) });
 }
 
-function trimStart(nodes: HtmlInlineNode[]): void {
+function trimStart(nodes: LessonInlineNode[]): void {
     while (true) {
         const first = nodes[0];
         if (first === undefined) return;
 
-        if (first.type === HtmlInlineType.LineBreak) {
+        if (first.type === LessonInlineType.LineBreak) {
             nodes.shift();
             continue;
         }
 
-        if (first.type === HtmlInlineType.Text) {
+        if (first.type === LessonInlineType.Text) {
             // first.text = first.text.trimStart();
             first.text = first.text.replace(/^[ \t\n\r\f]+/, "");
             if (first.text !== "") return;
@@ -110,17 +74,17 @@ function trimStart(nodes: HtmlInlineNode[]): void {
     }
 }
 
-function trimEnd(nodes: HtmlInlineNode[]): void {
+function trimEnd(nodes: LessonInlineNode[]): void {
     while (true) {
         const last = nodes[nodes.length - 1];
         if (last === undefined) return;
 
-        if (last.type === HtmlInlineType.LineBreak) {
+        if (last.type === LessonInlineType.LineBreak) {
             nodes.pop();
             continue;
         }
 
-        if (last.type === HtmlInlineType.Text) {
+        if (last.type === LessonInlineType.Text) {
             // last.text = last.text.trimEnd();
             last.text = last.text.replace(/[ \t\n\r\f]+$/, "");
             if (last.text !== "") return;
@@ -133,7 +97,7 @@ function trimEnd(nodes: HtmlInlineNode[]): void {
     }
 }
 
-export function trimInlineEdges(nodes: HtmlInlineNode[]): void {
+export function trimInlineEdges(nodes: LessonInlineNode[]): void {
     trimStart(nodes);
     trimEnd(nodes);
 }

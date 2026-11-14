@@ -1,14 +1,11 @@
-import type { HtmlBlockNode } from '../html/html-parser-types';   // your teammate's file
-
-// the single place that depends on the teammate's type
-export type LessonNode = HtmlBlockNode;
+import type { LessonContent } from "./lessons-content/lesson-content-types";
 
 // what we store
-export type LessonContent = {
+export type StoredLessonContent = {
     lessonId: number;
     schemaVersion: number;
     updatedAt: Date;
-    nodes: LessonNode[];
+    blocks: LessonContent;
 };
 
 // what the service gives to the repository
@@ -24,5 +21,5 @@ export type Lesson = NewLesson & {
 };
 
 export type LessonMetadata = Lesson & {
-    availableFrom: Date | null,
+    availableFrom: Date | null;
 };

@@ -83,6 +83,32 @@ run tests once
 docker compose exec server npm run test
 ```
 
+run a test file
+```bash
+docker compose exec <service> npm test -- --run src/path/to/test
+```
+
+run unit test coverage
+```bash
+docker compose exec <service> npm test:coverage
+```
+
+run integration test coverage
+```bash
+docker compose exec <service> npm test:integration:coverage
+```
+
+run all tests coverage
+run unit test coverage
+```bash
+docker compose exec <service> npm test:coverage:all
+```
+
+## Generate HTML schema from html parser
+```bash
+docker compose exec server npx ts-to-zod src/html/html-parser-types.ts src/lessons/lesson-content-schema.zod.ts
+```
+
 ## How to test SQL queries
 
 Create an empty `queries.sql` at the project root **before the first `docker compose up`** (it is git-ignored, so a fresh clone doesn't have it):

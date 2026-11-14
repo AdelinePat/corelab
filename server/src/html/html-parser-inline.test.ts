@@ -1,37 +1,43 @@
 import { describe, it, expect } from "vitest";
 import { load } from "cheerio";
 import { parseInlineNodes } from "./html-parser-inline";
-import { HtmlInlineType } from "./html-parser-types";
-import type { HtmlInlineNode } from "./html-parser-types";
+import { LessonInlineType } from "../lessons/lessons-content/lesson-content-enum";
+import type { LessonInlineNode } from "../lessons/lessons-content/lesson-content-types";
 
 // Shared fixtures
-function textNode(text: string): HtmlInlineNode {
-    return { type: HtmlInlineType.Text, text };
+function textNode(text: string): LessonInlineNode {
+    return { type: LessonInlineType.Text, text };
 }
 
 function formattingNode(
-    type: HtmlInlineType.Bold | HtmlInlineType.Italic | HtmlInlineType.Code,
-    children: HtmlInlineNode[],
-): HtmlInlineNode {
+    type:
+        | LessonInlineType.Bold
+        | LessonInlineType.Italic
+        | LessonInlineType.Code,
+    children: LessonInlineNode[],
+): LessonInlineNode {
     return {
         type,
         children,
     };
 }
 
-function linkNode(href: string, children: HtmlInlineNode[]): HtmlInlineNode {
+function linkNode(
+    href: string,
+    children: LessonInlineNode[],
+): LessonInlineNode {
     return {
-        type: HtmlInlineType.Link,
+        type: LessonInlineType.Link,
         href,
         children,
     };
 }
 
-const lineBreakNode: HtmlInlineNode = {
-    type: HtmlInlineType.LineBreak,
+const lineBreakNode: LessonInlineNode = {
+    type: LessonInlineType.LineBreak,
 };
 
-function parseInline(html: string): HtmlInlineNode[] {
+function parseInline(html: string): LessonInlineNode[] {
     const cheerio = load(html);
     return parseInlineNodes(cheerio, cheerio("body").contents().toArray());
 }
@@ -40,7 +46,7 @@ describe("parseInlineNodes", () => {
     const cases: {
         name: string;
         input: string;
-        expected: HtmlInlineNode[];
+        expected: LessonInlineNode[];
     }[] = [
         {
             name: "plain text",
@@ -56,35 +62,35 @@ describe("parseInlineNodes", () => {
             name: "bold text using strong",
             input: "<strong>Hello</strong>",
             expected: [
-                formattingNode(HtmlInlineType.Bold, [textNode("Hello")]),
+                formattingNode(LessonInlineType.Bold, [textNode("Hello")]),
             ],
         },
         {
             name: "bold text using b",
             input: "<b>Hello</b>",
             expected: [
-                formattingNode(HtmlInlineType.Bold, [textNode("Hello")]),
+                formattingNode(LessonInlineType.Bold, [textNode("Hello")]),
             ],
         },
         {
             name: "italic text using em",
             input: "<em>Hello</em>",
             expected: [
-                formattingNode(HtmlInlineType.Italic, [textNode("Hello")]),
+                formattingNode(LessonInlineType.Italic, [textNode("Hello")]),
             ],
         },
         {
             name: "italic text using i",
             input: "<i>Hello</i>",
             expected: [
-                formattingNode(HtmlInlineType.Italic, [textNode("Hello")]),
+                formattingNode(LessonInlineType.Italic, [textNode("Hello")]),
             ],
         },
         {
             name: "inline code",
             input: "<code>const answer = 42;</code>",
             expected: [
-                formattingNode(HtmlInlineType.Code, [
+                formattingNode(LessonInlineType.Code, [
                     textNode("const answer = 42;"),
                 ]),
             ],
@@ -123,9 +129,11 @@ describe("parseInlineNodes", () => {
             name: "nested formatting",
             input: "<strong>Hello <em>world</em></strong>",
             expected: [
-                formattingNode(HtmlInlineType.Bold, [
+                formattingNode(LessonInlineType.Bold, [
                     textNode("Hello "),
-                    formattingNode(HtmlInlineType.Italic, [textNode("world")]),
+                    formattingNode(LessonInlineType.Italic, [
+                        textNode("world"),
+                    ]),
                 ]),
             ],
         },
@@ -134,7 +142,7 @@ describe("parseInlineNodes", () => {
             input: "Hello <strong>beautiful</strong> world",
             expected: [
                 textNode("Hello "),
-                formattingNode(HtmlInlineType.Bold, [textNode("beautiful")]),
+                formattingNode(LessonInlineType.Bold, [textNode("beautiful")]),
                 textNode(" world"),
             ],
         },
