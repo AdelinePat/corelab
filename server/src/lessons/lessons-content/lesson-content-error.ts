@@ -16,3 +16,21 @@ export class EmptyLessonContentError extends RamError {
         super(ErrorCode.ValidationFailed, "Lesson is empty", options);
     }
 }
+export class LessonContentConflictError extends RamError {
+    constructor(options?: RamErrorOptions) {
+        super(
+            ErrorCode.Conflict,
+            "Lesson content was modified by someone else, reload it and retry",
+            options,
+        );
+    }
+}
+export class UnsupportedLessonSchemaVersionError extends RamError {
+    constructor(received: number, supported: number, options?: RamErrorOptions) {
+        super(
+            ErrorCode.ValidationFailed, // 422: we cannot process this content
+            `Unsupported lesson content schema version ${received}, expected ${supported}`,
+            options,
+        );
+    }
+}

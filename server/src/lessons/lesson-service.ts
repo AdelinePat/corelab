@@ -28,13 +28,16 @@ import {
     LessonNotFoundError,
     FailToUpdateLessonDocument,
 } from "./lesson-error";
-import type { RamErrorOptions } from "../errors/ram-error";
 import {
     lessonContentSchema,
     lessonContentDraftSchema,
 } from "./lessons-content/lesson-content-schema";
 import { parseHtml } from "../html/html-parser";
-import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
+import {
+    EmptyLessonContentError,
+    LessonContentConflictError,
+    UnsupportedLessonSchemaVersionError,
+} from "./lessons-content/lesson-content-error";
 import { normalizeLessonContent } from "./lessons-content/lesson-content-normalize";
 
 async function saveMongoLesson(
@@ -45,8 +48,7 @@ async function saveMongoLesson(
     try {
         await saveNewLessonContent(db, lessonId, content);
     } catch (error) {
-        const options: RamErrorOptions = { cause: error };
-        throw new FailToCreateLessonDocument(options);
+        throw new FailToCreateLessonDocument({ cause: error });
     }
 }
 
@@ -54,10 +56,17 @@ async function updateMongoLesson(
     db: Db,
     lessonId: number,
     content: LessonContent,
+    expectedUpdatedAt: Date | null,
 ): Promise<LessonContentDocument> {
     try {
-        return await replaceLessonContent(db, lessonId, content);
+        return await replaceLessonContent(
+            db,
+            lessonId,
+            content,
+            expectedUpdatedAt,
+        );
     } catch (error) {
+        if (error instanceof LessonContentConflictError) throw error;
         throw new FailToUpdateLessonDocument({ cause: error });
     }
 }
@@ -145,11 +154,24 @@ export async function updateLessonContent(
     const lesson = await findLessonById(pool, lessonId);
     if (!lesson) throw new LessonNotFoundError(lessonId);
 
+    checkContentSchema(body);
+
     const draft = parseDraftContent(body.blocks); // shape only
     const normalized = normalizeLessonContent(draft); // drop / trim / collapse
     if (normalized.length === 0) throw new EmptyLessonContentError();
     const valid = parseLessonContent(normalized); // strict: safe URLs, min(1), spans
-    return await updateMongoLesson(db, lessonId, valid); // normalized, so the editor can resync
+    
+    const expectedUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : null;
+    return await updateMongoLesson(db, lessonId, valid, expectedUpdatedAt); // normalized, so the editor can resync
+}
+
+export function checkContentSchema(body: UpdateLessonContent): void {
+    if (body.schemaVersion !== LESSON_CONTENT_SCHEMA_VERSION) {
+        throw new UnsupportedLessonSchemaVersionError(
+            body.schemaVersion,
+            LESSON_CONTENT_SCHEMA_VERSION,
+        );
+    }
 }
 
 export async function getLesson(
