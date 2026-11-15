@@ -1,189 +1,105 @@
-import { describe, expect, it } from 'vitest';
-import { parseHtml } from './html-parser';
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { load } from "cheerio";
+import { HtmlParseError } from "./html-parser-error";
+import { parseHtml } from "./html-parser";
+import { parseBlocks } from "./html-parser-block";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "../lessons/lessons-content/lesson-content-enum";
+import type { HtmlDocument } from "./html-parser-types";
 
-// These tests cover text blocks, media blocks, and their document order.
-describe('parseHtml', () => {
-  // Empty input should not produce any lesson content blocks.
-  it('should return an empty document when the input is empty', () => {
-    expect(parseHtml('')).toEqual([]);
-  });
+vi.mock("./html-parser-block", () => ({
+    parseBlocks: vi.fn(),
+}));
 
-  it('should parse paragraphs as text blocks when paragraph tags are present', () => {
-    expect(parseHtml('<p> A lesson paragraph. </p>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [{ type: 'text', text: 'A lesson paragraph.' }],
-      },
-    ]);
-  });
+vi.mock("cheerio", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("cheerio")>();
 
-  it('should preserve heading and paragraph order when text block tags are mixed', () => {
-    expect(parseHtml('<h1>Introduction</h1><p>First section.</p><h3>Details</h3>')).toEqual([
-      {
-        type: 'heading',
-        level: 1,
-        children: [{ type: 'text', text: 'Introduction' }],
-      },
-      {
-        type: 'paragraph',
-        children: [{ type: 'text', text: 'First section.' }],
-      },
-      {
-        type: 'heading',
-        level: 3,
-        children: [{ type: 'text', text: 'Details' }],
-      },
-    ]);
-  });
+    return {
+        ...actual,
+        load: vi.fn(actual.load),
+    };
+});
 
-  it('should extract nested text when inline markup is present in a paragraph', () => {
-    expect(parseHtml('<p>Read <strong>this carefully</strong>.</p>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [{ type: 'text', text: 'Read this carefully.' }],
-      },
-    ]);
-  });
+const parseBlocksMock = vi.mocked(parseBlocks);
 
-  it('should extract image nodes when img tags are present in html', () => {
-    expect(parseHtml('<img src="/images/lesson.png" alt="Lesson diagram"><img src="/images/other.png">')).toEqual([
-      { type: 'image', src: '/images/lesson.png', alt: 'Lesson diagram' },
-      { type: 'image', src: '/images/other.png', alt: '' },
-    ]);
-  });
+describe("parseHtml", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+        parseBlocksMock.mockReset();
+        vi.mocked(load).mockReset();
+    });
 
-  it('should extract video nodes when video or iframe tags are present in html', () => {
-    expect(parseHtml('<video src="/videos/lesson.mp4"></video><iframe src="https://video.example/embed/1"></iframe>')).toEqual([
-      { type: 'video', src: '/videos/lesson.mp4' },
-      { type: 'video', src: 'https://video.example/embed/1' },
-    ]);
-  });
+    it("should parse the HTML document body", () => {
+        const expected: HtmlDocument = [
+            {
+                type: LessonBlockType.Paragraph,
+                content: {
+                    children: [
+                        { type: LessonInlineType.Text, text: "Hello world" },
+                    ],
+                },
+            },
+        ];
 
-  it('should preserve block order when text and media tags are mixed', () => {
-    expect(parseHtml('<h1>Lesson</h1><img src="/lesson.png"><p>Details</p><video src="/lesson.mp4"></video>')).toEqual([
-      {
-        type: 'heading',
-        level: 1,
-        children: [{ type: 'text', text: 'Lesson' }],
-      },
-      { type: 'image', src: '/lesson.png', alt: '' },
-      {
-        type: 'paragraph',
-        children: [{ type: 'text', text: 'Details' }],
-      },
-      { type: 'video', src: '/lesson.mp4' },
-    ]);
-  });
+        parseBlocksMock.mockReturnValue(expected);
 
-  it('should extract inline link nodes inside paragraphs', () => {
-    expect(parseHtml('<p>Read <a href="https://example.com/guide"><strong>the guide</strong></a> now.</p>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          { type: 'text', text: 'Read ' },
-          {
-            type: 'link',
-            href: 'https://example.com/guide',
-            children: [{ type: 'text', text: 'the guide' }],
-          },
-          { type: 'text', text: ' now.' },
-        ],
-      },
-    ]);
-  });
+        const result = parseHtml(
+            "<html><body><p>Hello world</p></body></html>",
+        );
 
-  it('should sanitize unsafe javascript links in paragraph content', () => {
-    expect(parseHtml('<p><a href="javascript:alert(1)">unsafe link</a></p>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            href: 'unsafe:',
-            children: [{ type: 'text', text: 'unsafe link' }],
-          },
-        ],
-      },
-    ]);
-  });
+        expect(result).toBe(expected);
+        expect(parseBlocksMock).toHaveBeenCalledOnce();
 
-  it('should allow valid http and https urls for images and links', () => {
-    expect(parseHtml('<p><a href="http://example.com">HTTP</a> <a href="https://example.com">HTTPS</a></p><img src="http://example.com/image.png"><img src="https://example.com/image.png">')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            href: 'http://example.com/',
-            children: [{ type: 'text', text: 'HTTP' }],
-          },
-          { type: 'text', text: ' ' },
-          {
-            type: 'link',
-            href: 'https://example.com/',
-            children: [{ type: 'text', text: 'HTTPS' }],
-          },
-        ],
-      },
-      { type: 'image', src: 'http://example.com/image.png', alt: '' },
-      { type: 'image', src: 'https://example.com/image.png', alt: '' },
-    ]);
-  });
+        const [, body] = parseBlocksMock.mock.calls[0];
+        expect(body.html()).toBe("<p>Hello world</p>");
+    });
 
-  it('should allow root-relative and dot-relative URLs when media and links use local paths', () => {
-    expect(parseHtml('<p><a href="/lessons/1">Root path</a> <a href="./guide">Relative path</a></p><img src="/images/lesson.png"><video src="./lesson.mp4"></video>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            href: '/lessons/1',
-            children: [{ type: 'text', text: 'Root path' }],
-          },
-          { type: 'text', text: ' ' },
-          {
-            type: 'link',
-            href: './guide',
-            children: [{ type: 'text', text: 'Relative path' }],
-          },
-        ],
-      },
-      { type: 'image', src: '/images/lesson.png', alt: '' },
-      { type: 'video', src: './lesson.mp4' },
-    ]);
-  });
+    it("should preserve HtmlParseError instances thrown by parseBlocks", () => {
+        const error = new HtmlParseError("Original error");
+        parseBlocksMock.mockImplementation(() => {
+            throw error;
+        });
 
-  it('should replace unsafe URL protocols when links and media tags use them', () => {
-    expect(parseHtml('<p><a href="data:text/html,unsafe">unsafe link</a></p><img src="javascript:alert(1)"><iframe src="file:///etc/passwd"></iframe><video src="vbscript:alert(1)"></video>')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            href: 'unsafe:',
-            children: [{ type: 'text', text: 'unsafe link' }],
-          },
-        ],
-      },
-      { type: 'image', src: 'unsafe:', alt: '' },
-      { type: 'video', src: 'unsafe:' },
-      { type: 'video', src: 'unsafe:' },
-    ]);
-  });
+        expect(() => parseHtml("<p>Hello world</p>")).toThrow(error);
+    });
 
-  it('should reject protocol-relative URLs when attributes use an external authority', () => {
-    expect(parseHtml('<p><a href="//example.com/page">external link</a></p><img src="//example.com/image.png">')).toEqual([
-      {
-        type: 'paragraph',
-        children: [
-          {
-            type: 'link',
-            href: 'unsafe:',
-            children: [{ type: 'text', text: 'external link' }],
-          },
-        ],
-      },
-      { type: 'image', src: 'unsafe:', alt: '' },
-    ]);
-  });
+    it("should wrap unexpected errors thrown by parseBlocks", () => {
+        const originalError = new Error("Unexpected error");
+        parseBlocksMock.mockImplementation(() => {
+            throw originalError;
+        });
+
+        let thrownError: unknown;
+
+        try {
+            parseHtml("<p>Hello world</p>");
+        } catch (error) {
+            thrownError = error;
+        }
+
+        expect(thrownError).toBeInstanceOf(HtmlParseError);
+        expect(thrownError).toHaveProperty("cause", originalError);
+    });
+
+    it("should wrap errors thrown by Cheerio without calling parseBlocks", () => {
+        const originalError = new Error("Cheerio failed");
+
+        vi.mocked(load).mockImplementation(() => {
+            throw originalError;
+        });
+
+        let thrownError: unknown;
+
+        try {
+            parseHtml("<p>Hello world</p>");
+        } catch (error) {
+            thrownError = error;
+        }
+
+        expect(thrownError).toBeInstanceOf(HtmlParseError);
+        expect(thrownError).toHaveProperty("cause", originalError);
+        expect(parseBlocksMock).not.toHaveBeenCalled();
+    });
 });

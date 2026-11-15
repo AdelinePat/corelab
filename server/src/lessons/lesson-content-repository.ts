@@ -1,28 +1,27 @@
-import type { Db, Collection } from 'mongodb';
+import type { Db, Collection } from "mongodb";
+import type { LessonContent } from "./lessons-content/lesson-content-types";
+import type { StoredLessonContent } from "./lesson-types";
+import { LessonContentAlreadyExistsError } from "./lesson-error";
+import { isDuplicateEntry } from "../databases/mongo-error-helper";
 
-import type { LessonNode } from './lesson-types';
-import type { LessonContent } from './lesson-types';
-import { LessonContentAlreadyExistsError } from './lesson-error';
-import { isDuplicateEntry } from '../databases/mongo-error-helper';
-
-const LESSON_CONTENTS_COLLECTION = 'lesson_contents';
+const LESSON_CONTENTS_COLLECTION = "lesson_contents";
 const LESSON_CONTENT_SCHEMA_VERSION = 1;
 
-export function lessonContents(db: Db): Collection<LessonContent> {
-    return db.collection<LessonContent>(LESSON_CONTENTS_COLLECTION);
+export function lessonContents(db: Db): Collection<StoredLessonContent> {
+    return db.collection<StoredLessonContent>(LESSON_CONTENTS_COLLECTION);
 }
 
 export async function saveNewLessonContent(
     db: Db,
     lessonId: number,
-    nodes: LessonNode[],
+    blocks: LessonContent,
 ): Promise<void> {
     try {
         await lessonContents(db).insertOne({
             lessonId,
             schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
             updatedAt: new Date(),
-            nodes,
+            blocks,
         });
     } catch (error) {
         if (isDuplicateEntry(error)) {
@@ -35,7 +34,7 @@ export async function saveNewLessonContent(
 export async function findLessonContentByLessonId(
     db: Db,
     lessonId: number,
-): Promise<LessonContent | null> {
+): Promise<StoredLessonContent | null> {
     const document = await lessonContents(db).findOne({ lessonId });
     if (!document) return null;
 
@@ -43,6 +42,31 @@ export async function findLessonContentByLessonId(
         lessonId: document.lessonId,
         schemaVersion: document.schemaVersion,
         updatedAt: document.updatedAt,
-        nodes: document.nodes,
+        blocks: document.blocks,
     };
+}
+
+export async function deleteLessonContent(
+    db: Db,
+    lessonId: number,
+): Promise<void> {
+    await lessonContents(db).deleteOne({ lessonId });
+}
+
+export async function replaceLessonContent(
+    db: Db,
+    lessonId: number,
+    blocks: LessonContent,
+): Promise<void> {
+    const result = await lessonContents(db).replaceOne(
+        { lessonId },
+        {
+            lessonId,
+            schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+            updatedAt: new Date(),
+            blocks,
+        },
+        // upsert on purpose: SQL is the source of truth, a missing document is repaired, never an error
+        { upsert: true },
+    );
 }

@@ -70,6 +70,7 @@ CREATE TABLE lessons (
     title      VARCHAR(255) NOT NULL,
     `position` INT          NOT NULL,                         -- order in the course, kept consistent by code
     deleted_at DATETIME     NULL,                             -- NULL = active
+    updated_at DATETIME     NOT NULL default NOW(),
     CONSTRAINT fk_lessons_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE RESTRICT
 );
 

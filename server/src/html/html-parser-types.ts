@@ -1,43 +1,43 @@
-// Inline nodes: represent text, links, formatting, etc. inside blocks
-export type HtmlInlineNode =
-  | { type: 'text'; text: string }
-  | { type: 'link'; href: string; children: HtmlInlineNode[] };
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "../lessons/lessons-content/lesson-content-enum";
+import type { LessonBlock } from "../lessons/lessons-content/lesson-content-types";
+import { HEADING_LEVELS } from "../lessons/lessons-content/lesson-content-const";
+import type { LessonHeadingLevel } from "../lessons/lessons-content/lesson-content-types";
 
+export const LIST_ORDERED_BY_TAG = new Map<string, boolean>([
+    ["ul", false],
+    ["ol", true],
+]);
 
-// Block nodes: main structure of the lesson document
-export type HtmlBlockNode = 
-  | { type: 'paragraph'; children: HtmlInlineNode[] }
-  | { type: 'heading'; level: 1 | 2 | 3 | 4 | 5 | 6; children: HtmlInlineNode[] }
-  | { type: 'image'; src: string; alt: string }
-  | { type: 'video'; src: string }
-  | { type: 'toto'; src: string };
+export const HEADING_LEVEL_BY_TAG = new Map<string, LessonHeadingLevel>(
+    HEADING_LEVELS.map((level): [string, LessonHeadingLevel] => [
+        `h${level}`,
+        level,
+    ]),
+);
 
-// Final document AST structure returned by the parser
-export type HtmlDocument = HtmlBlockNode[];
+export const BLOCK_TAGS: Record<LessonBlockType, readonly string[]> = {
+    [LessonBlockType.Paragraph]: ["p"],
+    [LessonBlockType.Heading]: [...HEADING_LEVEL_BY_TAG.keys()],
+    [LessonBlockType.Image]: ["img"],
+    [LessonBlockType.Video]: ["video"],
+    [LessonBlockType.Iframe]: ["iframe"],
+    [LessonBlockType.List]: [...LIST_ORDERED_BY_TAG.keys()],
+    [LessonBlockType.CodeBlock]: ["pre"],
+    [LessonBlockType.Table]: ["table"],
+};
 
+export const INLINE_TAGS: Record<
+    Exclude<LessonInlineType, LessonInlineType.Text>,
+    readonly string[]
+> = {
+    [LessonInlineType.Link]: ["a"],
+    [LessonInlineType.Bold]: ["strong", "b"],
+    [LessonInlineType.Italic]: ["em", "i"],
+    [LessonInlineType.Code]: ["code"],
+    [LessonInlineType.LineBreak]: ["br"],
+};
 
-//   export enum HtmlBlockType {
-//       paragraph = 'PARAGRAPH',
-//       heading = 'HEADING',
-//       image = 'IMAGE',
-//       video = 'VIDEO'
-//   }
-
-//   export type HtmlBlockTitle = {
-//     type: HtmlBlockType.heading,
-//     level: number,
-//     children: HtmlInlineNode[]  
-//   }
-
-//   export ContentList = [HtmlBlockTitle, HtmlBlockHeading] as const;
-// export type HtmlBlockContent = {
-//  src?: string,
-//  alt?: string,
-//  children?: HtmlBlockContent[],
-//  level?: number
-// }
-
-// export type otherType = {
-//   type: HtmlBlockType,
-//   content: HtmlBlockContent,
-// }
+export type HtmlDocument = LessonBlock[];

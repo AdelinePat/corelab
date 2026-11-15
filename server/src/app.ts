@@ -1,21 +1,26 @@
-import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
-import type { Pool } from 'mysql2/promise';
-import RamError from './errors/ram-error';
-import { HTTP_STATUS_BY_CODE } from './errors/error-by-status';
-import { registerUserRoutes } from './users/user-routes';
-import fastifyJwt from '@fastify/jwt';
-import { type RamConfig } from './config/config';
-import { registerAuthRoutes } from './auth/auth-routes';
-import fastifyCookie from '@fastify/cookie';
-import type { Db } from 'mongodb';
-import { registerClassRoutes } from './classes/class-routes';
-import { registerCourseRoutes } from './courses/course-routes';
+import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import type { Pool } from "mysql2/promise";
+import RamError from "./errors/ram-error";
+import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
+import { registerUserRoutes } from "./users/user-routes";
+import fastifyJwt from "@fastify/jwt";
+import { type RamConfig } from "./config/config";
+import { registerAuthRoutes } from "./auth/auth-routes";
+import fastifyCookie from "@fastify/cookie";
+import type { Db } from "mongodb";
+import { registerClassRoutes } from "./classes/class-routes";
+import { registerCourseRoutes } from "./courses/course-routes";
+import multipart from "@fastify/multipart";
+import { registerLessonRoutes } from "./lessons/lesson-routes";
+
+export const MAX_UPLOAD_BYTES = 1_000_000;
 
 function errorHandler(app: FastifyInstance) {
     app.setErrorHandler((error, request, reply) => {
         if (error instanceof RamError) {
             if (error.cause) request.log.error(error.cause);
             const status = HTTP_STATUS_BY_CODE[error.code];
+            MAX_UPLOAD_BYTES;
             return reply.code(status).send({
                 code: error.code,
                 message: error.message,
@@ -27,7 +32,7 @@ function errorHandler(app: FastifyInstance) {
         const status = fastifyError.statusCode ?? 500;
         if (status >= 500) {
             request.log.error(error); // keep the real error in the logs
-            return reply.code(500).send({ message: 'Internal server error' });
+            return reply.code(500).send({ message: "Internal server error" });
         }
         return reply.code(status).send({ message: fastifyError.message });
     });
@@ -39,17 +44,29 @@ export function buildApp(
     config: RamConfig,
     logger = true,
 ) {
-    const app = Fastify({ logger });
+    const app = Fastify({
+        logger,
+        ajv: {
+            customOptions: {
+                removeAdditional: false,
+            },
+        },
+    });
     app.register(fastifyJwt, { secret: config.jwt.secret });
     app.register(fastifyCookie);
+    app.register(multipart, {
+        attachFieldsToBody: "keyValues",
+        limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+    });
 
     errorHandler(app);
-    app.get('/api/health', async () => ({ status: 'ok' }));
-    app.get('/api/hello', async () => ({ message: 'hello world!' }));
+    app.get("/api/health", async () => ({ status: "ok" }));
+    app.get("/api/hello", async () => ({ message: "hello world!" }));
     registerAuthRoutes(app, pool);
     registerUserRoutes(app, pool);
     registerClassRoutes(app, pool);
     registerCourseRoutes(app, pool);
+    registerLessonRoutes(app, pool, mongoDb);
 
     return app;
 }

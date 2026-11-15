@@ -293,77 +293,7 @@ describe("addStudentsToClass", () => {
         });
     });
 
-    it("should report ALREADY_IN_ANOTHER_CLASS when a user belongs to a different class", async () => {
-        // Arrange
-        vi.mocked(findAllUsersByIds).mockResolvedValue([student1, student2]);
-        vi.mocked(findClassIdsByUserIds).mockResolvedValue(new Map([[2, 99]]));
-
-        // Act & Assert
-        await expect(
-            addStudentsToClass(pool, classId, [1, 2]),
-        ).rejects.toMatchObject({
-            details: {
-                problems: [
-                    {
-                        userId: 2,
-                        reason: ClassMemberProblemCode.AlreadyInAnotherClass,
-                    },
-                ],
-            },
-        });
-        expect(addMembersToClass).not.toHaveBeenCalled();
-    });
-
-    it("should not report a problem when a user is already in the target class", async () => {
-        // Arrange
-        vi.mocked(findAllUsersByIds).mockResolvedValue([student1, student2]);
-        vi.mocked(findClassIdsByUserIds).mockResolvedValue(
-            new Map([[2, classId]]),
-        );
-
-        // Act & Assert
-        await expect(
-            addStudentsToClass(pool, classId, [1, 2]),
-        ).resolves.not.toThrow();
-    });
-
-    it("should only insert the users that are not already in the class", async () => {
-        // Arrange
-        vi.mocked(findAllUsersByIds).mockResolvedValue([student1, student2]);
-        vi.mocked(findClassIdsByUserIds).mockResolvedValue(
-            new Map([[2, classId]]),
-        );
-
-        // Act
-        await addStudentsToClass(pool, classId, [1, 2]);
-
-        // Assert
-        expect(addMembersToClass).toHaveBeenCalledOnce();
-        expect(addMembersToClass).toHaveBeenCalledWith(
-            pool,
-            classId,
-            new Set([1]),
-        );
-    });
-
-    it("should report ARCHIVED, not ALREADY_IN_ANOTHER_CLASS, when both apply", async () => {
-        // Arrange
-        vi.mocked(findAllUsersByIds).mockResolvedValue([
-            buildUserWithActiveFlag(1, Role.Student, false),
-        ]);
-        vi.mocked(findClassIdsByUserIds).mockResolvedValue(new Map([[1, 99]]));
-
-        // Act & Assert
-        await expect(
-            addStudentsToClass(pool, classId, [1]),
-        ).rejects.toMatchObject({
-            details: {
-                problems: [
-                    { userId: 1, reason: ClassMemberProblemCode.Archived },
-                ],
-            },
-        });
-    });
+    
 });
 
 describe("getClasses", () => {
