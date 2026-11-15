@@ -5,13 +5,22 @@ import {
     saveNewLesson,
     updateLessonInDb,
 } from "./lesson-repository";
-import type { NewLesson, Lesson } from "./lesson-types";
+import type {
+    NewLesson,
+    Lesson,
+    UpdateLessonContent,
+    LessonContentDocument,
+    LessonAndContent,
+    LessonMetadata,
+} from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
 
 import {
     saveNewLessonContent,
     deleteLessonContent,
     replaceLessonContent,
+    findLessonContentByLessonId,
+    LESSON_CONTENT_SCHEMA_VERSION,
 } from "./lesson-content-repository";
 import {
     FailToCreateLessonDocument,
@@ -45,9 +54,9 @@ async function updateMongoLesson(
     db: Db,
     lessonId: number,
     content: LessonContent,
-) {
+): Promise<LessonContentDocument> {
     try {
-        await replaceLessonContent(db, lessonId, content);
+        return await replaceLessonContent(db, lessonId, content);
     } catch (error) {
         throw new FailToUpdateLessonDocument({ cause: error });
     }
@@ -131,16 +140,47 @@ export async function updateLessonContent(
     pool: Pool,
     db: Db,
     lessonId: number,
-    content: unknown,
-) {
+    body: UpdateLessonContent,
+): Promise<LessonContentDocument> {
     const lesson = await findLessonById(pool, lessonId);
     if (!lesson) throw new LessonNotFoundError(lessonId);
 
-    const draft = parseDraftContent(content); // shape only
+    const draft = parseDraftContent(body.blocks); // shape only
     const normalized = normalizeLessonContent(draft); // drop / trim / collapse
     if (normalized.length === 0) throw new EmptyLessonContentError();
     const valid = parseLessonContent(normalized); // strict: safe URLs, min(1), spans
+    return await updateMongoLesson(db, lessonId, valid); // normalized, so the editor can resync
+}
 
-    await updateMongoLesson(db, lessonId, valid);
-    return valid; // normalized, so the editor can resync
+export async function getLesson(
+    pool: Pool,
+    db: Db,
+    lessonId: number,
+): Promise<LessonAndContent> {
+    const lesson = await findLessonById(pool, lessonId);
+    if (!lesson) throw new LessonNotFoundError(lessonId);
+
+    // no class context for an admin: no release date to read
+    return withContent(db, { ...lesson, availableFrom: null });
+}
+
+// shared with the future student version: it will check access, then build its own metadata
+async function withContent(
+    db: Db,
+    metadata: LessonMetadata,
+): Promise<LessonAndContent> {
+    const stored = await findLessonContentByLessonId(db, metadata.id);
+    const content = stored
+        ? {
+              schemaVersion: stored.schemaVersion,
+              updatedAt: stored.updatedAt,
+              blocks: stored.blocks,
+          }
+        : {
+              schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+              updatedAt: null,
+              blocks: [],
+          };
+
+    return { metadata, content };
 }

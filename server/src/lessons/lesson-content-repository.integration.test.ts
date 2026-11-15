@@ -236,6 +236,49 @@ describe("replaceLessonContent", () => {
         },
     ];
 
+    it("should return the document it stored", async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+
+        // Act
+        const returned = await replaceLessonContent(db, lessonId, BLOCKS);
+
+        // Assert: same content as what is in Mongo, minus the lessonId
+        const stored = await lessonContents(db).findOne(
+            { lessonId },
+            { projection: { _id: 0, lessonId: 0 } },
+        );
+        expect(returned).toEqual(stored);
+        expect(returned).toEqual({
+            schemaVersion: 1,
+            updatedAt: expect.any(Date),
+            blocks: BLOCKS,
+        });
+    });
+
+    it("should return a fresh updatedAt when it replaces an existing document", async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+        const oldDate = new Date("2020-01-01T00:00:00.000Z");
+        await lessonContents(db).insertOne({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt: oldDate,
+            blocks: BLOCKS,
+        });
+
+        // Act
+        const returned = await replaceLessonContent(
+            db,
+            lessonId,
+            UPDATED_BLOCKS,
+        );
+
+        // Assert
+        expect(returned.updatedAt.getTime()).toBeGreaterThan(oldDate.getTime());
+        expect(returned.blocks).toEqual(UPDATED_BLOCKS);
+    });
+
     it("should replace the content when it already exists", async () => {
         // Arrange
         const lessonId = newTestLessonId();
@@ -266,7 +309,7 @@ describe("replaceLessonContent", () => {
         expect(stored!.updatedAt.getTime()).toBeGreaterThan(oldDate.getTime());
     });
 
-    it("should insert the content when no document exists yet", async () => {
+    it("should insert the content when no document exists yet (upsert on purpose: SQL is the source of truth)", async () => {
         // Arrange
         const lessonId = newTestLessonId();
 
@@ -324,12 +367,13 @@ describe("replaceLessonContent", () => {
         expect(kept?.blocks).toEqual(BLOCKS);
     });
 
-    it("creates the document when none exists for the lesson (SQL is the source of truth)", async () => {
-        await replaceLessonContent(db, 99, BLOCKS);
+    // it("creates the document when none exists for the lesson (SQL is the source of truth)", async () => {
+    //     const lessonId = newTestLessonId()
+    //     await replaceLessonContent(db, lessonId, BLOCKS);
 
-        expect(await findLessonContentByLessonId(db, 99)).toMatchObject({
-            lessonId: 99,
-            blocks: BLOCKS,
-        });
-    });
+    //     expect(await findLessonContentByLessonId(db, lessonId)).toMatchObject({
+    //         lessonId: 99,
+    //         blocks: BLOCKS,
+    //     });
+    // });
 });

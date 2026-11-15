@@ -1,11 +1,14 @@
 import type { Db, Collection } from "mongodb";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
-import type { StoredLessonContent } from "./lesson-types";
+import type {
+    LessonContentDocument,
+    StoredLessonContent,
+} from "./lesson-types";
 import { LessonContentAlreadyExistsError } from "./lesson-error";
 import { isDuplicateEntry } from "../databases/mongo-error-helper";
 
 const LESSON_CONTENTS_COLLECTION = "lesson_contents";
-const LESSON_CONTENT_SCHEMA_VERSION = 1;
+export const LESSON_CONTENT_SCHEMA_VERSION = 1;
 
 export function lessonContents(db: Db): Collection<StoredLessonContent> {
     return db.collection<StoredLessonContent>(LESSON_CONTENTS_COLLECTION);
@@ -57,16 +60,20 @@ export async function replaceLessonContent(
     db: Db,
     lessonId: number,
     blocks: LessonContent,
-): Promise<void> {
-    const result = await lessonContents(db).replaceOne(
+): Promise<LessonContentDocument> {
+    const document: LessonContentDocument = {
+        schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+        updatedAt: new Date(),
+        blocks,
+    };
+    await lessonContents(db).replaceOne(
         { lessonId },
         {
             lessonId,
-            schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
-            updatedAt: new Date(),
-            blocks,
+            ...document,
         },
         // upsert on purpose: SQL is the source of truth, a missing document is repaired, never an error
         { upsert: true },
     );
+    return document;
 }

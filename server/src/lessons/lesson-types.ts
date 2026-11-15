@@ -15,7 +15,14 @@ export type NewLesson = {
     position: number;
 };
 
-export type UpdateLesson = NewLesson
+export type UpdateLesson = NewLesson // TODO should it also take updatedAt field too?
+
+// what the client sends to replace a lesson's content
+export type UpdateLessonContent = {
+    schemaVersion: number;
+    updatedAt: string | null; // ISO string (JSON has no Date); null = the lesson has no document yet
+    blocks: unknown; // untrusted: zod validates it in the service
+};
 
 // what comes back from the DB
 export type Lesson = NewLesson & {
@@ -24,4 +31,14 @@ export type Lesson = NewLesson & {
 
 export type LessonMetadata = Lesson & {
     availableFrom: Date | null;
+};
+
+export type LessonContentDocument = Omit<StoredLessonContent, "lessonId">;
+// { schemaVersion, updatedAt, blocks }
+
+export type LessonAndContent = {
+    metadata: LessonMetadata; // null for availableFrom means no release restriction, and is always null when read outside a class context
+    content: Omit<LessonContentDocument, "updatedAt"> & {
+        updatedAt: Date | null; // null = the lesson has no document yet (same meaning as in UpdateLessonContent)
+    };
 };

@@ -5,6 +5,7 @@ import {
     createLesson,
     updateLessonMetadata,
     updateLessonContent,
+    getLesson,
 } from "./lesson-service";
 import {
     saveNewLesson,
@@ -15,6 +16,7 @@ import {
     saveNewLessonContent,
     deleteLessonContent,
     replaceLessonContent,
+    findLessonContentByLessonId,
 } from "./lesson-content-repository";
 import {
     FailToCreateLessonDocument,
@@ -41,6 +43,8 @@ vi.mock("./lesson-content-repository", () => ({
     saveNewLessonContent: vi.fn(),
     deleteLessonContent: vi.fn(),
     replaceLessonContent: vi.fn(),
+    findLessonContentByLessonId: vi.fn(),
+    LESSON_CONTENT_SCHEMA_VERSION: 1,
 }));
 
 const db = {} as Db;
@@ -79,6 +83,16 @@ const content: LessonContent = [
 ];
 
 const lessonId = 42;
+
+function paragraphOf(...children: unknown[]) {
+    return {
+        type: "PARAGRAPH",
+        content: { children },
+    };
+}
+function text(value: string) {
+    return { type: "TEXT", text: value };
+}
 
 beforeEach(() => {
     vi.clearAllMocks();
@@ -319,37 +333,47 @@ describe("updateLesson", () => {
 });
 
 describe("updateLessonContent", () => {
-    function paragraphOf(...children: unknown[]) {
-        return {
-            type: "PARAGRAPH",
-            content: { children },
-        };
-    }
-    function text(value: string) {
-        return { type: "TEXT", text: value };
-    }
+    // the request body: schemaVersion and updatedAt are accepted but not used yet
+    const body = (blocks: unknown) => ({
+        schemaVersion: 1,
+        updatedAt: null,
+        blocks,
+    });
 
-    it("should throws LessonNotFoundError and saves nothing when the lesson does not exist", async () => {
+    // what the repository gives back after a successful save
+    const savedDocument = {
+        schemaVersion: 1,
+        updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+        blocks: [paragraphOf(text("Saved"))],
+    };
+
+    beforeEach(() => {
+        vi.mocked(replaceLessonContent).mockResolvedValue(
+            savedDocument as never,
+        );
+    });
+
+    it("should throw LessonNotFoundError and save nothing when the lesson does not exist", async () => {
         vi.mocked(findLessonById).mockResolvedValue(null);
 
         await expect(
-            updateLessonContent(pool, db, 1, [paragraphOf(text("Hi"))]),
+            updateLessonContent(pool, db, 1, body([paragraphOf(text("Hi"))])),
         ).rejects.toThrow(LessonNotFoundError);
         expect(replaceLessonContent).not.toHaveBeenCalled();
     });
 
-    it("should rejects a malformed payload before saving", async () => {
+    it("should reject a malformed payload before saving", async () => {
         const badHeading = [
             { type: "HEADING", content: { level: 9, children: [text("x")] } },
         ];
 
         await expect(
-            updateLessonContent(pool, db, 1, badHeading),
+            updateLessonContent(pool, db, 1, body(badHeading)),
         ).rejects.toThrow(InvalidLessonContentError);
         expect(replaceLessonContent).not.toHaveBeenCalled();
     });
 
-    it("should rejects an unsafe URL (caught by the strict pass after normalizing)", async () => {
+    it("should reject an unsafe URL (caught by the strict pass after normalizing)", async () => {
         const unsafe = [
             paragraphOf({
                 type: "LINK",
@@ -358,45 +382,45 @@ describe("updateLessonContent", () => {
             }),
         ];
 
-        await expect(updateLessonContent(pool, db, 1, unsafe)).rejects.toThrow(
-            InvalidLessonContentError,
-        );
+        await expect(
+            updateLessonContent(pool, db, 1, body(unsafe)),
+        ).rejects.toThrow(InvalidLessonContentError);
         expect(replaceLessonContent).not.toHaveBeenCalled();
     });
 
     it.each([
         ["an empty array", []],
         ["only empty paragraphs", [paragraphOf(), paragraphOf(text("   "))]],
-    ])(
-        "should throws EmptyLessonContentError for %s",
-        async (_name, content) => {
-            await expect(
-                updateLessonContent(pool, db, 1, content),
-            ).rejects.toThrow(EmptyLessonContentError);
-            expect(replaceLessonContent).not.toHaveBeenCalled();
-        },
-    );
+    ])("should throw EmptyLessonContentError for %s", async (_name, blocks) => {
+        await expect(
+            updateLessonContent(pool, db, 1, body(blocks)),
+        ).rejects.toThrow(EmptyLessonContentError);
+        expect(replaceLessonContent).not.toHaveBeenCalled();
+    });
 
-    it("should saves and returns the normalized content", async () => {
+    it("should save the normalized blocks and return the document given back by the repository", async () => {
         const input = [
             paragraphOf(), // dropped
             paragraphOf(text("  Hello   world  ")), // trimmed and collapsed
         ];
-        const expected = [paragraphOf(text("Hello world"))];
+        const normalized = [paragraphOf(text("Hello world"))];
 
-        const result = await updateLessonContent(pool, db, 1, input);
+        const result = await updateLessonContent(pool, db, 1, body(input));
 
-        expect(result).toEqual(expected);
-        expect(replaceLessonContent).toHaveBeenCalledWith(db, 1, expected);
+        expect(replaceLessonContent).toHaveBeenCalledWith(db, 1, normalized);
+        expect(result).toEqual(savedDocument); // the server's version and timestamp, not the client's
     });
 
-    it("should wraps a Mongo failure in FailToUpdateLessonDocument, keeping the cause", async () => {
+    it("should wrap a Mongo failure in FailToUpdateLessonDocument, keeping the cause", async () => {
         const mongoError = new Error("mongo down");
         vi.mocked(replaceLessonContent).mockRejectedValue(mongoError);
 
-        const promise = updateLessonContent(pool, db, 1, [
-            paragraphOf(text("Hi")),
-        ]);
+        const promise = updateLessonContent(
+            pool,
+            db,
+            1,
+            body([paragraphOf(text("Hi"))]),
+        );
 
         await expect(promise).rejects.toThrow(FailToUpdateLessonDocument);
         await expect(promise).rejects.toMatchObject({ cause: mongoError });
@@ -405,10 +429,63 @@ describe("updateLessonContent", () => {
     it.each([
         ["a string wrapped by Fastify", ["hello"]],
         ["null wrapped by Fastify", [null]],
-    ])("rejects %s", async (_name, content) => {
-        await expect(updateLessonContent(pool, db, 1, content)).rejects.toThrow(
-            InvalidLessonContentError,
-        );
+    ])("should reject %s", async (_name, blocks) => {
+        await expect(
+            updateLessonContent(pool, db, 1, body(blocks)),
+        ).rejects.toThrow(InvalidLessonContentError);
         expect(replaceLessonContent).not.toHaveBeenCalled();
+    });
+});
+describe("getLesson", () => {
+    const lessonRow = { id: 1, courseId: 3, title: "Intro", position: 1 };
+
+    it("should throw LessonNotFoundError and not read Mongo when the lesson does not exist", async () => {
+        vi.mocked(findLessonById).mockResolvedValue(null);
+
+        await expect(getLesson(pool, db, 1)).rejects.toThrow(
+            LessonNotFoundError,
+        );
+        expect(findLessonContentByLessonId).not.toHaveBeenCalled();
+    });
+
+    it("should return the metadata and the stored content document", async () => {
+        const blocks = [paragraphOf(text("Hello"))];
+        const updatedAt = new Date("2026-01-01T10:00:00.000Z");
+        vi.mocked(findLessonById).mockResolvedValue(lessonRow);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue({
+            lessonId: 1,
+            schemaVersion: 1,
+            updatedAt,
+            blocks,
+        } as never);
+
+        await expect(getLesson(pool, db, 1)).resolves.toEqual({
+            metadata: { ...lessonRow, availableFrom: null },
+            content: { schemaVersion: 1, updatedAt, blocks },
+        });
+    });
+
+    it("should not leak the lessonId of the stored document into the content", async () => {
+        vi.mocked(findLessonById).mockResolvedValue(lessonRow);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue({
+            lessonId: 1,
+            schemaVersion: 1,
+            updatedAt: new Date(),
+            blocks: [],
+        } as never);
+
+        const result = await getLesson(pool, db, 1);
+
+        expect(result.content).not.toHaveProperty("lessonId");
+    });
+
+    it("should return an empty content with a null updatedAt when the lesson has no document yet", async () => {
+        vi.mocked(findLessonById).mockResolvedValue(lessonRow);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue(null);
+
+        await expect(getLesson(pool, db, 1)).resolves.toEqual({
+            metadata: { ...lessonRow, availableFrom: null },
+            content: { schemaVersion: 1, updatedAt: null, blocks: [] },
+        });
     });
 });

@@ -7,17 +7,27 @@ import {
     importLessonFromHtml,
     updateLessonMetadata,
     updateLessonContent,
+    getLesson,
 } from "./lesson-service";
 import { CourseNotFoundError } from "../courses/course-error";
 import { HtmlParseError } from "../html/html-parser-error";
 import { ErrorCode } from "../errors/error-code";
 import { Role } from "../users/user-types";
-import type { Lesson } from "./lesson-types";
+import type {
+    Lesson,
+    LessonContentDocument,
+    LessonAndContent,
+} from "./lesson-types";
 import {
     InvalidLessonContentError,
     LessonNotFoundError,
     FailToUpdateLessonDocument,
 } from "./lesson-error";
+import {
+    LessonBlockType,
+    LessonInlineType,
+} from "./lessons-content/lesson-content-enum";
+import type { LessonContent } from "./lessons-content/lesson-content-types";
 import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
 
 vi.mock("./lesson-service", () => ({
@@ -26,6 +36,7 @@ vi.mock("./lesson-service", () => ({
     softDeleteLesson: vi.fn(),
     updateLessonMetadata: vi.fn(),
     updateLessonContent: vi.fn(),
+    getLesson: vi.fn(),
 }));
 
 let app: ReturnType<typeof buildApp>;
@@ -423,16 +434,27 @@ describe("PUT /api/lessons/:lessonId", () => {
 describe("PUT /api/lessons/:lessonId/content", () => {
     const lessonId = 10;
 
-    const content = [
+    // what the client sends
+    const blocks: LessonContent = [
         {
-            type: "PARAGRAPH",
-            content: { children: [{ type: "TEXT", text: "Hello" }] },
+            type: LessonBlockType.Paragraph,
+            content: {
+                children: [{ type: LessonInlineType.Text, text: "Hello" }],
+            },
         },
     ];
 
+    const requestBody = { schemaVersion: 1, updatedAt: null, blocks };
+
+    const savedDocument: LessonContentDocument = {
+        schemaVersion: 1,
+        updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+        blocks,
+    };
+
     function updateContentRequest(
         jwt: string,
-        body: unknown = content,
+        body: unknown = requestBody,
         id: number | string = lessonId,
     ) {
         return app.inject({
@@ -446,10 +468,11 @@ describe("PUT /api/lessons/:lessonId/content", () => {
         });
     }
 
-    it("should answer 200 with the saved content and give the body to the service", async () => {
-        // Arrange
-        vi.mocked(updateLessonContent).mockResolvedValue(content as never);
+    beforeEach(() => {
+        vi.mocked(updateLessonContent).mockResolvedValue(savedDocument);
+    });
 
+    it("should answer 200 with the saved document and give the whole body to the service", async () => {
         // Act
         const response = await updateContentRequest(token);
 
@@ -459,36 +482,61 @@ describe("PUT /api/lessons/:lessonId/content", () => {
             expect.anything(),
             expect.anything(),
             lessonId, // a number: the schema converts the URL text
-            content,
+            requestBody,
         );
         expect(response.statusCode).toBe(200);
-        expect(response.json()).toEqual(content);
+        // the Date becomes an ISO string on the wire
+        expect(response.json()).toEqual({
+            ...savedDocument,
+            updatedAt: "2026-01-01T10:00:00.000Z",
+        });
     });
 
     it("should send back what the service returns, not what the client sent", async () => {
-        // Arrange: the service normalized the content, the client must receive that version
-        const normalized = [
-            {
-                type: "PARAGRAPH",
-                content: { children: [{ type: "TEXT", text: "Hello world" }] },
-            },
-        ];
-        vi.mocked(updateLessonContent).mockResolvedValue(normalized as never);
+        // Arrange: the service normalized the blocks and stamped its own version and date
+        const normalized: LessonContentDocument = {
+            schemaVersion: 1,
+            updatedAt: new Date("2026-02-02T08:00:00.000Z"),
+            blocks: [
+                {
+                    type: LessonBlockType.Paragraph,
+                    content: {
+                        children: [
+                            {
+                                type: LessonInlineType.Text,
+                                text: "Hello world",
+                            },
+                        ],
+                    },
+                },
+            ],
+        };
+        vi.mocked(updateLessonContent).mockResolvedValue(normalized);
 
         // Act
-        const response = await updateContentRequest(token, [
-            ...content,
-            { type: "PARAGRAPH", content: { children: [] } },
-        ]);
+        const response = await updateContentRequest(token, {
+            schemaVersion: 1,
+            updatedAt: "2020-01-01T00:00:00.000Z", // the client's old date
+            blocks: [
+                ...blocks,
+                { type: "PARAGRAPH", content: { children: [] } },
+            ],
+        });
 
         // Assert
-        expect(response.json()).toEqual(normalized);
+        expect(response.json()).toEqual({
+            ...normalized,
+            updatedAt: "2026-02-02T08:00:00.000Z",
+        });
     });
 
-    it("should give the service the content as is, without validating its structure", async () => {
+    it("should give the service the blocks as is, without validating their structure", async () => {
         // Arrange: the route only checks "array"; zod runs in the service
-        vi.mocked(updateLessonContent).mockResolvedValue([]);
-        const garbage = [{ whatever: true }];
+        const garbage = {
+            schemaVersion: 1,
+            updatedAt: null,
+            blocks: [{ whatever: true }],
+        };
 
         // Act
         await updateContentRequest(token, garbage);
@@ -499,6 +547,27 @@ describe("PUT /api/lessons/:lessonId/content", () => {
             expect.anything(),
             lessonId,
             garbage,
+        );
+    });
+
+    it("should accept an ISO date for updatedAt and pass it to the service", async () => {
+        // Arrange
+        const body = {
+            schemaVersion: 1,
+            updatedAt: "2026-01-01T10:00:00.000Z",
+            blocks,
+        };
+
+        // Act
+        const response = await updateContentRequest(token, body);
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(updateLessonContent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            lessonId,
+            body,
         );
     });
 
@@ -522,15 +591,39 @@ describe("PUT /api/lessons/:lessonId/content", () => {
         ["the lesson ID is not a number", "abc"],
         ["the lesson ID is 0", 0],
     ])("should answer 400 when %s", async (_name, id) => {
-        const response = await updateContentRequest(token, content, id);
+        const response = await updateContentRequest(token, requestBody, id);
 
         expect(response.statusCode).toBe(400);
         expect(updateLessonContent).not.toHaveBeenCalled();
     });
 
     it.each([
-        ["the body is an object", { blocks: [] }],
-        ["the body has more than 1000 blocks", new Array(1001).fill({})],
+        ["schemaVersion is missing", { updatedAt: null, blocks }],
+        ["updatedAt is missing", { schemaVersion: 1, blocks }],
+        ["blocks is missing", { schemaVersion: 1, updatedAt: null }],
+        ["schemaVersion is 0", { schemaVersion: 0, updatedAt: null, blocks }],
+        [
+            "schemaVersion is not an integer",
+            { schemaVersion: 1.5, updatedAt: null, blocks },
+        ],
+        [
+            "updatedAt is not a date",
+            { schemaVersion: 1, updatedAt: "yesterday", blocks },
+        ],
+        [
+            "blocks is an object",
+            { schemaVersion: 1, updatedAt: null, blocks: {} },
+        ],
+        [
+            "blocks has more than 1000 items",
+            {
+                schemaVersion: 1,
+                updatedAt: null,
+                blocks: new Array(1001).fill({}),
+            },
+        ],
+        ["the body has an unexpected property", { ...requestBody, extra: 1 }],
+        ["the body is a bare array (the old format)", blocks],
     ])("should answer 400 when %s", async (_name, body) => {
         const response = await updateContentRequest(token, body);
 
@@ -579,5 +672,113 @@ describe("PUT /api/lessons/:lessonId/content", () => {
         const response = await updateContentRequest(token);
 
         expect(response.statusCode).toBeGreaterThanOrEqual(500);
+    });
+});
+
+describe("GET /api/lessons/:lessonId", () => {
+    const lessonId = 10;
+
+    const lesson: LessonAndContent = {
+        metadata: {
+            id: lessonId,
+            courseId: 3,
+            title: "Intro",
+            position: 1,
+            availableFrom: null,
+        },
+        content: {
+            schemaVersion: 1,
+            updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+            blocks: [
+                {
+                    type: LessonBlockType.Paragraph,
+                    content: {
+                        children: [{ type: LessonInlineType.Text, text: "Hi" }],
+                    },
+                },
+            ],
+        },
+    };
+
+    function getLessonRequest(jwt: string, id: number | string = lessonId) {
+        return app.inject({
+            method: "GET",
+            url: `/api/lessons/${id}`,
+            headers: { authorization: `Bearer ${jwt}` },
+        });
+    }
+
+    it("should answer 200 with the whole lesson and give the numeric lesson ID to the service", async () => {
+        vi.mocked(getLesson).mockResolvedValue(lesson);
+
+        const response = await getLessonRequest(token);
+
+        expect(getLesson).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            lessonId,
+        );
+        expect(response.statusCode).toBe(200);
+        // the Date becomes an ISO string on the wire
+        expect(response.json()).toEqual({
+            ...lesson,
+            content: {
+                ...lesson.content,
+                updatedAt: "2026-01-01T10:00:00.000Z",
+            },
+        });
+    });
+
+    it("should answer 200 with a null updatedAt for a lesson without a document", async () => {
+        vi.mocked(getLesson).mockResolvedValue({
+            ...lesson,
+            content: { schemaVersion: 1, updatedAt: null, blocks: [] },
+        });
+
+        const response = await getLessonRequest(token);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json().content).toEqual({
+            schemaVersion: 1,
+            updatedAt: null,
+            blocks: [],
+        });
+    });
+
+    it("should answer 403 when a student calls the admin route", async () => {
+        const response = await getLessonRequest(studentToken);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(getLesson).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        const response = await getLessonRequest(studentTokenFlagged);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(getLesson).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the lesson ID is not a number", "abc"],
+        ["the lesson ID is 0", 0],
+    ])("should answer 400 when %s", async (_name, id) => {
+        const response = await getLessonRequest(token, id);
+
+        expect(response.statusCode).toBe(400);
+        expect(getLesson).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the lesson does not exist", async () => {
+        vi.mocked(getLesson).mockRejectedValue(
+            new LessonNotFoundError(lessonId),
+        );
+
+        const response = await getLessonRequest(token);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
     });
 });
