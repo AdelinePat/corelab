@@ -1,17 +1,19 @@
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import Fastify from "fastify";
+import type { FastifyError, FastifyInstance } from "fastify";
+import multipart from "@fastify/multipart";
+import fastifyJwt from "@fastify/jwt";
+import fastifyCookie from "@fastify/cookie";
 import type { Pool } from "mysql2/promise";
+import type { Db } from "mongodb";
+import type { RamConfig } from "./config/config";
 import RamError from "./errors/ram-error";
 import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
 import { registerUserRoutes } from "./users/user-routes";
-import fastifyJwt from "@fastify/jwt";
-import { type RamConfig } from "./config/config";
 import { registerAuthRoutes } from "./auth/auth-routes";
-import fastifyCookie from "@fastify/cookie";
-import type { Db } from "mongodb";
 import { registerClassRoutes } from "./classes/class-routes";
 import { registerCourseRoutes } from "./courses/course-routes";
-import multipart from "@fastify/multipart";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
+import { registerExamRoutes } from "./exams/exam-routes";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -67,6 +69,7 @@ export function buildApp(
     registerClassRoutes(app, pool);
     registerCourseRoutes(app, pool);
     registerLessonRoutes(app, pool, mongoDb);
+    registerExamRoutes(app, pool);
 
     return app;
 }
