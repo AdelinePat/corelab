@@ -16,6 +16,13 @@ export class FailToCreateLessonDocument extends RamError {
     }
 }
 
+export class FailToUpdateLessonDocument extends RamError {
+    constructor(options?: RamErrorOptions) {
+        super(ErrorCode.Timeout, "Lesson content couldn't be updated", options);
+    }
+}
+
+
 export class InvalidLessonContentError extends RamError {
     constructor(options?: RamErrorOptions) {
         super(ErrorCode.ValidationFailed, "Lesson content is invalid", options);

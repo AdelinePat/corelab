@@ -1,43 +1,48 @@
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
-import { lessonContentSchema } from "./lesson-content-schema";
+import {
+    lessonContentSchema,
+    lessonContentDraftSchema,
+} from "./lesson-content-schema";
 import { LessonBlockType, LessonInlineType } from "./lesson-content-enum";
 import { parseHtml } from "../../html/html-parser";
-import type {
-    LessonCodeBlock,
-    LessonHeading,
-    LessonInlineFormatting,
-    LessonInlineNode,
-    LessonParagraph,
-    LessonTableCell,
-} from "./lesson-content-types";
-import { expectFailure } from "node:test";
-
+import type { LessonInlineNode } from "./lesson-content-types";
 // -----------------------------------------------------------------------------
 // Helpers
 // -----------------------------------------------------------------------------
 
 // Returns the paths where validation failed. [] means the document is valid.
 //   documentFailures(doc)  -> ["0.content.children.0.href"]
-function documentFailures(document: unknown): string[] {
-    const result = lessonContentSchema.safeParse(document);
-    return result.success
-        ? []
-        : result.error.issues.map((issue) => issue.path.map(String).join("."));
+function makeHelpers(schema: z.ZodType) {
+    // paths where validation failed; [] means valid
+    function documentFailures(document: unknown): string[] {
+        const result = schema.safeParse(document);
+        return result.success
+            ? []
+            : result.error.issues.map((issue) =>
+                  issue.path.map(String).join("."),
+              );
+    }
+
+    // one block, wrapped in a one-block document so paths start at "0"
+    function failures(block: unknown): string[] {
+        return documentFailures([block]);
+    }
+
+    function expectValid(block: unknown) {
+        expect(failures(block)).toEqual([]);
+    }
+
+    function expectDocumentValid(document: unknown) {
+        expect(documentFailures(document)).toEqual([]);
+    }
+
+    return { documentFailures, failures, expectValid, expectDocumentValid };
 }
 
-// Same, for a single block (wrapped in a one-block document, so paths start at "0")
-function failures(block: unknown): string[] {
-    return documentFailures([block]);
-}
-
-function expectValid(block: unknown) {
-    expect(failures(block)).toEqual([]); // prints the rejected paths if it breaks
-}
-
-function expectDocumentValid(document: unknown) {
-    expect(documentFailures(document)).toEqual([]);
-}
+const strict = makeHelpers(lessonContentSchema);
+const draft = makeHelpers(lessonContentDraftSchema);
+// const { documentFailures, failures, expectValid, expectDocumentValid } = strict;
 
 function text(value: string): LessonInlineNode {
     return { type: LessonInlineType.Text, text: value };
@@ -197,11 +202,11 @@ describe("lessonContentSchema valid content", () => {
     ];
 
     it.each(cases)("accepts $name", ({ value }) => {
-        expectValid(value);
+        strict.expectValid(value);
     });
 
-    it("accepts an empty document", () => {
-        expectDocumentValid([]);
+    it("should accepts an empty document", () => {
+        strict.expectDocumentValid([]);
     });
 });
 
@@ -244,7 +249,7 @@ describe("lessonContentSchema inline content", () => {
     ];
 
     it.each(cases)("accepts $name", ({ node }) => {
-        expectValid(paragraphOf(node));
+        strict.expectValid(paragraphOf(node));
         // expect(failures(paragraphOf(node))).toEqual([]);
     });
 });
@@ -421,8 +426,8 @@ describe("lessonContentSchema invalid content", () => {
         },
     ];
 
-    it.each(cases)("rejects $name", ({ value, path }) => {
-        expect(failures(value)).toEqual([path]);
+    it.each(cases)("should rejects $name", ({ value, path }) => {
+        expect(strict.failures(value)).toEqual([path]);
     });
 });
 
@@ -432,7 +437,7 @@ describe("lessonContentSchema invalid content", () => {
 // -----------------------------------------------------------------------------
 
 describe("lessonContentSchema deep validation", () => {
-    it("rejects an unsafe link buried in a list inside a table cell", () => {
+    it("should rejects an unsafe link buried in a list inside a table cell", () => {
         const deep = table([
             [
                 cell([
@@ -443,21 +448,21 @@ describe("lessonContentSchema deep validation", () => {
             ],
         ]);
 
-        expect(failures(deep)).toEqual([
+        expect(strict.failures(deep)).toEqual([
             "0.content.rows.0.cells.0.blocks.0.content.items.0.blocks.0.content.children.0.href",
         ]);
     });
 
-    it("rejects an empty paragraph nested in a list item", () => {
-        expect(failures(list(false, [paragraphOf()]))).toEqual([
+    it("should rejects an empty paragraph nested in a list item", () => {
+        expect(strict.failures(list(false, [paragraphOf()]))).toEqual([
             "0.content.items.0.blocks.0.content.children",
         ]);
     });
 
-    it("reports every problem, not just the first one", () => {
+    it("should reports every problem, not just the first one", () => {
         const document = [heading(7, text("Title")), paragraphOf()];
 
-        expect(documentFailures(document)).toEqual([
+        expect(strict.documentFailures(document)).toEqual([
             "0.content.level",
             "1.content.children",
         ]);
@@ -480,14 +485,14 @@ describe("lessonContentSchema URL validation", () => {
     ];
 
     it.each(unsafeUrls)("rejects unsafe link URL: %j", (url) => {
-        expect(failures(paragraphOf(link(url, text("Click me"))))).toEqual([
+        expect(strict.failures(paragraphOf(link(url, text("Click me"))))).toEqual([
             "0.content.children.0.href",
         ]);
     });
 
     it.each(unsafeUrls)("rejects unsafe image URL: %j", (url) => {
         expect(
-            failures({
+            strict.failures({
                 type: LessonBlockType.Image,
                 content: { src: url, alt: "Image" },
             }),
@@ -496,7 +501,7 @@ describe("lessonContentSchema URL validation", () => {
 
     it.each(unsafeUrls)("rejects unsafe iframe URL: %j", (url) => {
         expect(
-            failures({
+            strict.failures({
                 type: LessonBlockType.Iframe,
                 content: { src: url },
             }),
@@ -505,16 +510,16 @@ describe("lessonContentSchema URL validation", () => {
 
     it.each(unsafeUrls)("rejects unsafe video source URL: %j", (url) => {
         expect(
-            failures({
+            strict.failures({
                 type: LessonBlockType.Video,
                 content: { sources: [{ src: url, mimeType: null }] },
             }),
         ).toEqual(["0.content.sources.0.src"]);
     });
 
-    it("only flags the unsafe source, not the safe ones", () => {
+    it("should only flags the unsafe source, not the safe ones", () => {
         expect(
-            failures({
+            strict.failures({
                 type: LessonBlockType.Video,
                 content: {
                     sources: [
@@ -621,7 +626,7 @@ const answer = 42;
     ];
 
     it.each(cases)("accepts parser output for $name", ({ html }) => {
-        expectDocumentValid(parseHtml(html))
+        strict.expectDocumentValid(parseHtml(html));
     });
 
     // A stored lesson comes back from JSON: `undefined` keys vanish,
@@ -630,8 +635,8 @@ const answer = 42;
         "accepts parser output for $name after a JSON round trip",
         ({ html }) => {
             const roundTripped = JSON.parse(JSON.stringify(parseHtml(html)));
-            
-            expectDocumentValid(roundTripped)
+
+            strict.expectDocumentValid(roundTripped);
         },
     );
 });
@@ -641,7 +646,178 @@ const answer = 42;
 // -----------------------------------------------------------------------------
 
 describe("lessonContentSchema JSON Schema export", () => {
-    it("exports a JSON schema without throwing", () => {
+    it("should exports a JSON schema without throwing", () => {
         expect(() => z.toJSONSchema(lessonContentSchema)).not.toThrow();
+    });
+});
+
+describe("draft schema", () => {
+    // -------------------------------------------------------------------------
+    // Things the normalizer will fix: strict rejects them, draft must accept them
+    // -------------------------------------------------------------------------
+
+    const relaxedCases: { name: string; value: unknown }[] = [
+        { name: "empty paragraph children", value: paragraphOf() },
+        { name: "empty heading children", value: heading(2) },
+        { name: "empty formatting children", value: paragraphOf(bold()) },
+        {
+            name: "an empty link",
+            value: paragraphOf(link("https://example.com")),
+        },
+        { name: "an empty list", value: list(false) },
+        { name: "a list item without blocks", value: list(false, []) },
+        {
+            name: "a video without sources",
+            value: { type: LessonBlockType.Video, content: { sources: [] } },
+        },
+        {
+            name: "an empty code block",
+            value: codeBlock({ language: null, code: "" }),
+        },
+        { name: "a table without rows", value: table([]) },
+        { name: "a table row without cells", value: table([[]]) },
+        { name: "an empty caption array", value: table([[cell()]], []) },
+    ];
+    it.each(relaxedCases)("accepts $name (strict rejects it)", ({ value }) => {
+        expect(draft.expectValid(value));
+        expect(strict.failures(value)).not.toEqual([]); // proves draft and strict really differ
+    });
+
+    const unsafeUrls = ["javascript:alert(1)", "//evil.com/image.png", ""];
+    it.each(unsafeUrls)(
+        "accepts the unsafe URL %j on all four URL fields",
+        (url) => {
+            const blocks = [
+                paragraphOf(link(url, text("Click"))),
+                { type: LessonBlockType.Image, content: { src: url, alt: "" } },
+                { type: LessonBlockType.Iframe, content: { src: url } },
+                {
+                    type: LessonBlockType.Video,
+                    content: { sources: [{ src: url, mimeType: null }] },
+                },
+            ];
+
+            for (const block of blocks) {
+                expect(draft.expectValid(block));
+                expect(strict.failures(block)).not.toEqual([]);
+            }
+        },
+    );
+    // -------------------------------------------------------------------------
+    // Structure: draft is relaxed, not lawless. These must still be rejected,
+    // at the same path as the strict schema.
+    // -------------------------------------------------------------------------
+
+    const structuralCases: { name: string; value: unknown; path: string }[] = [
+        {
+            name: "an unknown block type",
+            value: { type: "UNKNOWN", content: {} },
+            path: "0.type",
+        },
+        {
+            name: "an unknown inline type",
+            value: paragraphOf({ type: "UNKNOWN" }),
+            path: "0.content.children.0.type",
+        },
+        {
+            name: "heading level 7",
+            value: heading(7, text("Title")),
+            path: "0.content.level",
+        },
+        {
+            name: "colSpan 0",
+            value: table([[cell([], { colSpan: 0 })]]),
+            path: "0.content.rows.0.cells.0.colSpan",
+        },
+        {
+            name: "rowSpan 101",
+            value: table([[cell([], { rowSpan: 101 })]]),
+            path: "0.content.rows.0.cells.0.rowSpan",
+        },
+        {
+            name: "a code block without the language key",
+            value: codeBlock({ code: "const answer = 42;" }),
+            path: "0.content.language",
+        },
+        {
+            name: "an image without alt",
+            value: {
+                type: LessonBlockType.Image,
+                content: { src: "https://example.com/image.png" },
+            },
+            path: "0.content.alt",
+        },
+        {
+            name: "an unexpected property on a block",
+            value: { ...paragraph("Hello"), unexpected: true },
+            path: "0",
+        },
+        {
+            name: "a non-string URL",
+            value: {
+                type: LessonBlockType.Iframe,
+                content: { src: 42 },
+            },
+            path: "0.content.src",
+        },
+    ];
+
+    it.each(structuralCases)("still rejects $name", ({ value, path }) => {
+        expect(draft.failures(value)).toEqual([path]);
+    });
+
+    it.each([{}, null, "text", 42])(
+        "rejects a root that is not an array: %j",
+        (root) => {
+            const result = lessonContentDraftSchema.safeParse(root);
+            expect(result.success).toBe(false);
+        },
+    );
+
+    // -------------------------------------------------------------------------
+    // Valid content must stay valid
+    // -------------------------------------------------------------------------
+
+    it("should accepts an empty document (the service rejects it later)", () => {
+        expect(lessonContentDraftSchema.safeParse([]).success).toBe(true);
+    });
+
+    it("should accepts empty cell blocks", () => {
+        expect(draft.failures(table([[cell([])]]))).toEqual([]);
+    });
+
+    it("should accepts a normal lesson", () => {
+        const lesson = [
+            heading(1, text("Title")),
+            paragraphOf(text("Hello "), bold(text("world"))),
+            list(false, [paragraph("One")], [paragraph("Two")]),
+        ];
+        expect(lessonContentDraftSchema.safeParse(lesson).success).toBe(true);
+    });
+
+    it("should accepts what parseHtml produces", () => {
+        const html = `
+            <h1>Introduction</h1>
+            <p>Welcome to <strong>this lesson</strong>.</p>
+            <ul><li>First</li><li>Second</li></ul>
+            <table><tr><th>Term</th></tr><tr><td></td></tr></table>
+        `;
+        expect(lessonContentDraftSchema.safeParse(parseHtml(html)).success).toBe(true);
+    });
+
+    // -------------------------------------------------------------------------
+    // Deep validation: the relaxed schema must still look inside nested content
+    // -------------------------------------------------------------------------
+
+    it("should still rejects a bad heading level buried in a list inside a table cell", () => {
+        const deep = table([[cell([list(false, [heading(9, text("Oops"))])])]]);
+
+        expect(draft.failures(deep)).toEqual([
+            "0.content.rows.0.cells.0.blocks.0.content.items.0.blocks.0.content.level",
+        ]);
+    });
+
+    it("should exports a JSON schema without throwing", () => {
+        expect(() => z.toJSONSchema(lessonContentDraftSchema)).not.toThrow();
     });
 });

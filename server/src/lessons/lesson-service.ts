@@ -1,25 +1,32 @@
 import type { Pool, PoolConnection } from "mysql2/promise";
 import type { Db } from "mongodb";
 import {
+    findLessonById,
     saveNewLesson,
-    softDeleteLessonInDb,
     updateLessonInDb,
 } from "./lesson-repository";
 import type { NewLesson, Lesson } from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
+
 import {
     saveNewLessonContent,
     deleteLessonContent,
+    replaceLessonContent,
 } from "./lesson-content-repository";
 import {
     FailToCreateLessonDocument,
     InvalidLessonContentError,
     LessonNotFoundError,
+    FailToUpdateLessonDocument,
 } from "./lesson-error";
 import type { RamErrorOptions } from "../errors/ram-error";
-import { lessonContentSchema } from "./lessons-content/lesson-content-schema";
+import {
+    lessonContentSchema,
+    lessonContentDraftSchema,
+} from "./lessons-content/lesson-content-schema";
 import { parseHtml } from "../html/html-parser";
-import { HtmlEmptyLessonError } from "../html/html-parser-error";
+import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
+import { normalizeLessonContent } from "./lessons-content/lesson-content-normalize";
 
 async function saveMongoLesson(
     db: Db,
@@ -31,6 +38,18 @@ async function saveMongoLesson(
     } catch (error) {
         const options: RamErrorOptions = { cause: error };
         throw new FailToCreateLessonDocument(options);
+    }
+}
+
+async function updateMongoLesson(
+    db: Db,
+    lessonId: number,
+    content: LessonContent,
+) {
+    try {
+        await replaceLessonContent(db, lessonId, content);
+    } catch (error) {
+        throw new FailToUpdateLessonDocument({ cause: error });
     }
 }
 
@@ -46,7 +65,7 @@ async function commitLessonCreation(conn: PoolConnection, db: Db, id: number) {
     }
 }
 
-function parseLessonContent(content: LessonContent): LessonContent {
+function parseLessonContent(content: unknown): LessonContent {
     const parsed = lessonContentSchema.safeParse(content);
     if (!parsed.success) {
         throw new InvalidLessonContentError({ cause: parsed.error });
@@ -61,7 +80,7 @@ export async function importLessonFromHtml(
     html: string,
 ) {
     const content = parseHtml(html); // throws HtmlParseError & co.
-    if (content.length === 0) throw new HtmlEmptyLessonError();
+    if (content.length === 0) throw new EmptyLessonContentError();
     return createLesson(pool, db, lesson, content);
 }
 
@@ -89,7 +108,7 @@ export async function createLesson(
     }
 }
 
-export async function updateLesson(
+export async function updateLessonMetadata(
     pool: Pool,
     lesson: Lesson,
 ): Promise<Lesson> {
@@ -100,6 +119,28 @@ export async function updateLesson(
     return editedLesson;
 }
 
-export async function softDeleteLesson(pool: Pool, id: number) {
-    const result = await softDeleteLessonInDb(pool, id);
+// Test updateLessonContent function
+function parseDraftContent(content: unknown): LessonContent {
+    const parsed = lessonContentDraftSchema.safeParse(content);
+    if (!parsed.success)
+        throw new InvalidLessonContentError({ cause: parsed.error });
+    return parsed.data;
+}
+
+export async function updateLessonContent(
+    pool: Pool,
+    db: Db,
+    lessonId: number,
+    content: unknown,
+) {
+    const lesson = await findLessonById(pool, lessonId);
+    if (!lesson) throw new LessonNotFoundError(lessonId);
+
+    const draft = parseDraftContent(content); // shape only
+    const normalized = normalizeLessonContent(draft); // drop / trim / collapse
+    if (normalized.length === 0) throw new EmptyLessonContentError();
+    const valid = parseLessonContent(normalized); // strict: safe URLs, min(1), spans
+
+    await updateMongoLesson(db, lessonId, valid);
+    return valid; // normalized, so the editor can resync
 }

@@ -16,11 +16,8 @@ import type {
     LessonTableRow,
 } from "../lessons/lessons-content/lesson-content-types";
 import { sanitizeUrl } from "../lessons/lessons-content/lesson-content-url";
-import {
-    invertTagMap,
-    trimInlineEdges,
-    getTagName,
-} from "./html-parser-helper";
+import { invertTagMap, getTagName } from "./html-parser-helper";
+import { trimInlineEdges } from "../lessons/lessons-content/lesson-content-normalize";
 import { parseInlineContent, parseInlineNodes } from "./html-parser-inline";
 
 const MAX_TABLE_SPAN = 100;

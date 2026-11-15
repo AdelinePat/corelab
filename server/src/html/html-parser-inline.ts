@@ -1,17 +1,16 @@
 import type { CheerioAPI } from "cheerio";
 import type { CheerioNode } from "./html-parser-helper";
 import type { CheerioSelection } from "./html-parser-helper";
-import { HtmlUnhandledTagTypeError } from "./html-parser-error";
+import { LessonContentUnhandledTagTypeError } from "../lessons/lessons-content/lesson-content-error";
 import type { LessonInlineNode } from "../lessons/lessons-content/lesson-content-types";
 import { INLINE_TAGS } from "./html-parser-types";
 import { LessonInlineType } from "../lessons/lessons-content/lesson-content-enum";
-
+import { invertTagMap } from "./html-parser-helper";
 import {
     appendText,
     appendInlineNodes,
-    invertTagMap,
     trimInlineEdges,
-} from "./html-parser-helper";
+} from "../lessons/lessons-content/lesson-content-normalize";
 import { sanitizeUrl } from "../lessons/lessons-content/lesson-content-url";
 
 const INLINE_TAG_MAP = invertTagMap(INLINE_TAGS);
@@ -89,5 +88,5 @@ export function parseInlineNodes(
 }
 
 function assertNever(value: never): never {
-    throw new HtmlUnhandledTagTypeError(value);
+    throw new LessonContentUnhandledTagTypeError(value);
 }

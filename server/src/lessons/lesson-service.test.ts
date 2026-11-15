@@ -1,15 +1,25 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import type { Pool, PoolConnection } from "mysql2/promise";
 import type { Db } from "mongodb";
-import { createLesson, updateLesson } from "./lesson-service";
-import { saveNewLesson, updateLessonInDb } from "./lesson-repository";
+import {
+    createLesson,
+    updateLessonMetadata,
+    updateLessonContent,
+} from "./lesson-service";
+import {
+    saveNewLesson,
+    updateLessonInDb,
+    findLessonById,
+} from "./lesson-repository";
 import {
     saveNewLessonContent,
     deleteLessonContent,
+    replaceLessonContent,
 } from "./lesson-content-repository";
 import {
     FailToCreateLessonDocument,
     LessonNotFoundError,
+    InvalidLessonContentError,
 } from "./lesson-error";
 import { CourseNotFoundError } from "../courses/course-error";
 import type { NewLesson, Lesson } from "./lesson-types";
@@ -18,15 +28,19 @@ import {
     LessonBlockType,
     LessonInlineType,
 } from "./lessons-content/lesson-content-enum";
+import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
+import { FailToUpdateLessonDocument } from "./lesson-error";
 
 vi.mock("./lesson-repository", () => ({
     saveNewLesson: vi.fn(),
     updateLessonInDb: vi.fn(),
+    findLessonById: vi.fn(),
 }));
 
 vi.mock("./lesson-content-repository", () => ({
     saveNewLessonContent: vi.fn(),
     deleteLessonContent: vi.fn(),
+    replaceLessonContent: vi.fn(),
 }));
 
 const db = {} as Db;
@@ -82,6 +96,12 @@ beforeEach(() => {
     vi.mocked(updateLessonInDb).mockResolvedValue({
         id: lessonId,
         ...lesson,
+    });
+    vi.mocked(findLessonById).mockResolvedValue({
+        id: 1,
+        courseId: 1,
+        title: "Lesson",
+        position: 1,
     });
 
     // the service logs when a rollback fails: keep the test output clean
@@ -268,7 +288,7 @@ describe("updateLesson", () => {
         vi.mocked(updateLessonInDb).mockResolvedValue(updatedLesson);
 
         // Act
-        const result = await updateLesson(pool, updatedLesson);
+        const result = await updateLessonMetadata(pool, updatedLesson);
 
         // Assert
         expect(updateLessonInDb).toHaveBeenCalledOnce();
@@ -281,9 +301,9 @@ describe("updateLesson", () => {
         vi.mocked(updateLessonInDb).mockResolvedValue(null);
 
         // Act & Assert
-        await expect(updateLesson(pool, updatedLesson)).rejects.toBeInstanceOf(
-            LessonNotFoundError,
-        );
+        await expect(
+            updateLessonMetadata(pool, updatedLesson),
+        ).rejects.toBeInstanceOf(LessonNotFoundError);
     });
 
     it("should propagate unexpected repository errors", async () => {
@@ -292,8 +312,103 @@ describe("updateLesson", () => {
         vi.mocked(updateLessonInDb).mockRejectedValue(repositoryError);
 
         // Act & Assert
-        await expect(updateLesson(pool, updatedLesson)).rejects.toBe(
+        await expect(updateLessonMetadata(pool, updatedLesson)).rejects.toBe(
             repositoryError,
         );
+    });
+});
+
+describe("updateLessonContent", () => {
+    function paragraphOf(...children: unknown[]) {
+        return {
+            type: "PARAGRAPH",
+            content: { children },
+        };
+    }
+    function text(value: string) {
+        return { type: "TEXT", text: value };
+    }
+
+    it("should throws LessonNotFoundError and saves nothing when the lesson does not exist", async () => {
+        vi.mocked(findLessonById).mockResolvedValue(null);
+
+        await expect(
+            updateLessonContent(pool, db, 1, [paragraphOf(text("Hi"))]),
+        ).rejects.toThrow(LessonNotFoundError);
+        expect(replaceLessonContent).not.toHaveBeenCalled();
+    });
+
+    it("should rejects a malformed payload before saving", async () => {
+        const badHeading = [
+            { type: "HEADING", content: { level: 9, children: [text("x")] } },
+        ];
+
+        await expect(
+            updateLessonContent(pool, db, 1, badHeading),
+        ).rejects.toThrow(InvalidLessonContentError);
+        expect(replaceLessonContent).not.toHaveBeenCalled();
+    });
+
+    it("should rejects an unsafe URL (caught by the strict pass after normalizing)", async () => {
+        const unsafe = [
+            paragraphOf({
+                type: "LINK",
+                href: "javascript:alert(1)",
+                children: [text("x")],
+            }),
+        ];
+
+        await expect(updateLessonContent(pool, db, 1, unsafe)).rejects.toThrow(
+            InvalidLessonContentError,
+        );
+        expect(replaceLessonContent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["an empty array", []],
+        ["only empty paragraphs", [paragraphOf(), paragraphOf(text("   "))]],
+    ])(
+        "should throws EmptyLessonContentError for %s",
+        async (_name, content) => {
+            await expect(
+                updateLessonContent(pool, db, 1, content),
+            ).rejects.toThrow(EmptyLessonContentError);
+            expect(replaceLessonContent).not.toHaveBeenCalled();
+        },
+    );
+
+    it("should saves and returns the normalized content", async () => {
+        const input = [
+            paragraphOf(), // dropped
+            paragraphOf(text("  Hello   world  ")), // trimmed and collapsed
+        ];
+        const expected = [paragraphOf(text("Hello world"))];
+
+        const result = await updateLessonContent(pool, db, 1, input);
+
+        expect(result).toEqual(expected);
+        expect(replaceLessonContent).toHaveBeenCalledWith(db, 1, expected);
+    });
+
+    it("should wraps a Mongo failure in FailToUpdateLessonDocument, keeping the cause", async () => {
+        const mongoError = new Error("mongo down");
+        vi.mocked(replaceLessonContent).mockRejectedValue(mongoError);
+
+        const promise = updateLessonContent(pool, db, 1, [
+            paragraphOf(text("Hi")),
+        ]);
+
+        await expect(promise).rejects.toThrow(FailToUpdateLessonDocument);
+        await expect(promise).rejects.toMatchObject({ cause: mongoError });
+    });
+
+    it.each([
+        ["a string wrapped by Fastify", ["hello"]],
+        ["null wrapped by Fastify", [null]],
+    ])("rejects %s", async (_name, content) => {
+        await expect(updateLessonContent(pool, db, 1, content)).rejects.toThrow(
+            InvalidLessonContentError,
+        );
+        expect(replaceLessonContent).not.toHaveBeenCalled();
     });
 });

@@ -53,7 +53,6 @@ export async function deleteLessonContent(
     await lessonContents(db).deleteOne({ lessonId });
 }
 
-// TODO : test this function
 export async function replaceLessonContent(
     db: Db,
     lessonId: number,
@@ -67,9 +66,7 @@ export async function replaceLessonContent(
             updatedAt: new Date(),
             blocks,
         },
+        // upsert on purpose: SQL is the source of truth, a missing document is repaired, never an error
+        { upsert: true },
     );
-
-    if (result.matchedCount === 0) {
-        // Handle missing lesson content
-    }
 }

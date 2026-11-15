@@ -3,19 +3,29 @@ import FormData from "form-data";
 import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
 import { buildApp, MAX_UPLOAD_BYTES } from "../app";
-import { importLessonFromHtml, updateLesson } from "./lesson-service";
+import {
+    importLessonFromHtml,
+    updateLessonMetadata,
+    updateLessonContent,
+} from "./lesson-service";
 import { CourseNotFoundError } from "../courses/course-error";
 import { HtmlParseError } from "../html/html-parser-error";
 import { ErrorCode } from "../errors/error-code";
 import { Role } from "../users/user-types";
 import type { Lesson } from "./lesson-types";
-import { InvalidLessonContentError, LessonNotFoundError } from "./lesson-error";
+import {
+    InvalidLessonContentError,
+    LessonNotFoundError,
+    FailToUpdateLessonDocument,
+} from "./lesson-error";
+import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
 
 vi.mock("./lesson-service", () => ({
     importLessonFromHtml: vi.fn(),
     createLesson: vi.fn(),
     softDeleteLesson: vi.fn(),
-    updateLesson: vi.fn(),
+    updateLessonMetadata: vi.fn(),
+    updateLessonContent: vi.fn(),
 }));
 
 let app: ReturnType<typeof buildApp>;
@@ -255,7 +265,7 @@ describe("POST /api/courses/:courseId/lessons/import", () => {
         expect(response.json().code).toBe(ErrorCode.HtmlInvalid);
     });
 
-    it("should answer 400 when the lesson content is invalid", async () => {
+    it("should answer 422 when the lesson content is invalid", async () => {
         // Arrange
         vi.mocked(importLessonFromHtml).mockRejectedValue(
             new InvalidLessonContentError(),
@@ -268,11 +278,22 @@ describe("POST /api/courses/:courseId/lessons/import", () => {
         expect(response.statusCode).toBe(422);
         expect(response.json().code).toBe(ErrorCode.ValidationFailed);
     });
+
+    it("should answer 422 when the html contains no content", async () => {
+        vi.mocked(importLessonFromHtml).mockRejectedValue(
+            new EmptyLessonContentError(),
+        );
+
+        const response = await importLessonRequest(token);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json().code).toBe(ErrorCode.ValidationFailed);
+    });
 });
 
 describe("PUT /api/lessons/:lessonId", () => {
     beforeEach(() => {
-        vi.mocked(updateLesson).mockResolvedValue(createdLesson);
+        vi.mocked(updateLessonMetadata).mockResolvedValue(createdLesson);
     });
 
     const lessonId = 10;
@@ -305,14 +326,14 @@ describe("PUT /api/lessons/:lessonId", () => {
             id: lessonId,
             ...updateRequest,
         };
-        vi.mocked(updateLesson).mockResolvedValue(updatedLesson);
+        vi.mocked(updateLessonMetadata).mockResolvedValue(updatedLesson);
 
         // Act
         const response = await updateLessonRequest(token);
 
         // Assert
-        expect(updateLesson).toHaveBeenCalledOnce();
-        expect(updateLesson).toHaveBeenCalledWith(
+        expect(updateLessonMetadata).toHaveBeenCalledOnce();
+        expect(updateLessonMetadata).toHaveBeenCalledWith(
             expect.anything(),
             updatedLesson,
         );
@@ -327,7 +348,7 @@ describe("PUT /api/lessons/:lessonId", () => {
         // Assert
         expect(response.statusCode).toBe(403);
         expect(response.json().code).toBe(ErrorCode.Forbidden);
-        expect(updateLesson).not.toHaveBeenCalled();
+        expect(updateLessonMetadata).not.toHaveBeenCalled();
     });
 
     it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
@@ -337,7 +358,7 @@ describe("PUT /api/lessons/:lessonId", () => {
         // Assert
         expect(response.statusCode).toBe(403);
         expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
-        expect(updateLesson).not.toHaveBeenCalled();
+        expect(updateLessonMetadata).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -349,7 +370,7 @@ describe("PUT /api/lessons/:lessonId", () => {
 
         // Assert
         expect(response.statusCode).toBe(400);
-        expect(updateLesson).not.toHaveBeenCalled();
+        expect(updateLessonMetadata).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -381,12 +402,12 @@ describe("PUT /api/lessons/:lessonId", () => {
         const response = await updateLessonRequest(token, body);
 
         expect(response.statusCode).toBe(400);
-        expect(updateLesson).not.toHaveBeenCalled();
+        expect(updateLessonMetadata).not.toHaveBeenCalled();
     });
 
     it("should answer 404 when the lesson does not exist", async () => {
         // Arrange
-        vi.mocked(updateLesson).mockRejectedValue(
+        vi.mocked(updateLessonMetadata).mockRejectedValue(
             new LessonNotFoundError(lessonId),
         );
 
@@ -396,5 +417,167 @@ describe("PUT /api/lessons/:lessonId", () => {
         // Assert
         expect(response.statusCode).toBe(404);
         expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("PUT /api/lessons/:lessonId/content", () => {
+    const lessonId = 10;
+
+    const content = [
+        {
+            type: "PARAGRAPH",
+            content: { children: [{ type: "TEXT", text: "Hello" }] },
+        },
+    ];
+
+    function updateContentRequest(
+        jwt: string,
+        body: unknown = content,
+        id: number | string = lessonId,
+    ) {
+        return app.inject({
+            method: "PUT",
+            url: `/api/lessons/${id}/content`,
+            headers: {
+                authorization: `Bearer ${jwt}`,
+                "content-type": "application/json",
+            },
+            payload: JSON.stringify(body),
+        });
+    }
+
+    it("should answer 200 with the saved content and give the body to the service", async () => {
+        // Arrange
+        vi.mocked(updateLessonContent).mockResolvedValue(content as never);
+
+        // Act
+        const response = await updateContentRequest(token);
+
+        // Assert
+        expect(updateLessonContent).toHaveBeenCalledOnce();
+        expect(updateLessonContent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            lessonId, // a number: the schema converts the URL text
+            content,
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(content);
+    });
+
+    it("should send back what the service returns, not what the client sent", async () => {
+        // Arrange: the service normalized the content, the client must receive that version
+        const normalized = [
+            {
+                type: "PARAGRAPH",
+                content: { children: [{ type: "TEXT", text: "Hello world" }] },
+            },
+        ];
+        vi.mocked(updateLessonContent).mockResolvedValue(normalized as never);
+
+        // Act
+        const response = await updateContentRequest(token, [
+            ...content,
+            { type: "PARAGRAPH", content: { children: [] } },
+        ]);
+
+        // Assert
+        expect(response.json()).toEqual(normalized);
+    });
+
+    it("should give the service the content as is, without validating its structure", async () => {
+        // Arrange: the route only checks "array"; zod runs in the service
+        vi.mocked(updateLessonContent).mockResolvedValue([]);
+        const garbage = [{ whatever: true }];
+
+        // Act
+        await updateContentRequest(token, garbage);
+
+        // Assert
+        expect(updateLessonContent).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            lessonId,
+            garbage,
+        );
+    });
+
+    it("should answer 403 when a student tries to edit a lesson content", async () => {
+        const response = await updateContentRequest(studentToken);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(updateLessonContent).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        const response = await updateContentRequest(studentTokenFlagged);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(updateLessonContent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the lesson ID is not a number", "abc"],
+        ["the lesson ID is 0", 0],
+    ])("should answer 400 when %s", async (_name, id) => {
+        const response = await updateContentRequest(token, content, id);
+
+        expect(response.statusCode).toBe(400);
+        expect(updateLessonContent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the body is an object", { blocks: [] }],
+        ["the body has more than 1000 blocks", new Array(1001).fill({})],
+    ])("should answer 400 when %s", async (_name, body) => {
+        const response = await updateContentRequest(token, body);
+
+        expect(response.statusCode).toBe(400);
+        expect(updateLessonContent).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the lesson does not exist", async () => {
+        vi.mocked(updateLessonContent).mockRejectedValue(
+            new LessonNotFoundError(lessonId),
+        );
+
+        const response = await updateContentRequest(token);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+
+    it("should answer 422 when the content is invalid", async () => {
+        vi.mocked(updateLessonContent).mockRejectedValue(
+            new InvalidLessonContentError(),
+        );
+
+        const response = await updateContentRequest(token);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json().code).toBe(ErrorCode.ValidationFailed);
+    });
+
+    it("should answer 422 when nothing is left after normalization", async () => {
+        vi.mocked(updateLessonContent).mockRejectedValue(
+            new EmptyLessonContentError(),
+        );
+
+        const response = await updateContentRequest(token);
+
+        expect(response.statusCode).toBe(422);
+        expect(response.json().code).toBe(ErrorCode.ValidationFailed);
+    });
+
+    it("should answer a server error when saving the content fails", async () => {
+        vi.mocked(updateLessonContent).mockRejectedValue(
+            new FailToUpdateLessonDocument(),
+        );
+
+        const response = await updateContentRequest(token);
+
+        expect(response.statusCode).toBeGreaterThanOrEqual(500);
     });
 });

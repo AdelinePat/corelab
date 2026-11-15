@@ -9,7 +9,7 @@ import {
 import { Role } from "../users/user-types";
 import { courseIdSchema } from "../courses/course-routes";
 import type { NewLesson, Lesson, UpdateLesson } from "./lesson-types";
-import { importLessonFromHtml, updateLesson } from "./lesson-service";
+import { importLessonFromHtml, updateLessonMetadata, updateLessonContent } from "./lesson-service";
 
 const importLessonSchema = {
     params: courseIdSchema.params,
@@ -107,9 +107,37 @@ function updateLessonRoute(app: FastifyInstance, pool: Pool) {
                 title: request.body.title,
                 position: request.body.position,
             };
-            const updated = await updateLesson(pool, lesson);
+            const updated = await updateLessonMetadata(pool, lesson);
 
             return reply.code(200).send(updated);
+        },
+    );
+}
+
+const updateLessonContentSchema = {
+    ...lessonIdSchema,
+    body: { type: "array", maxItems: 1000 }, // shape and size only, zod does the rest
+};
+
+function updateLessonContentRoute(app: FastifyInstance, pool: Pool, db: Db) {
+    app.put<{ Params: { lessonId: number }; Body: unknown }>(
+        "/api/lessons/:lessonId/content",
+        {
+            schema: updateLessonContentSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const content = await updateLessonContent(
+                pool,
+                db,
+                request.params.lessonId,
+                request.body,
+            );
+            return reply.code(200).send(content);
         },
     );
 }
@@ -117,4 +145,5 @@ function updateLessonRoute(app: FastifyInstance, pool: Pool) {
 export function registerLessonRoutes(app: FastifyInstance, pool: Pool, db: Db) {
     importLessonRoute(app, pool, db);
     updateLessonRoute(app, pool);
+    updateLessonContentRoute(app, pool, db)
 }

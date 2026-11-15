@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
 import type { Db, MongoClient } from "mongodb";
-import { createMongoClient } from "../databases/mongo-connection"; // adjust to your file name
+import { createMongoClient } from "../databases/mongo-connection";
 import { readMongoConfig } from "../databases/mongo-config";
 import {
     saveNewLessonContent,
     findLessonContentByLessonId,
     deleteLessonContent,
     lessonContents,
+    replaceLessonContent,
 } from "./lesson-content-repository";
 import { LessonContentAlreadyExistsError } from "./lesson-error";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
@@ -14,7 +15,7 @@ import {
     LessonBlockType,
     LessonInlineType,
 } from "./lessons-content/lesson-content-enum";
-// Real lesson ids stay far below this value: never use these ids outside tests.
+
 const TEST_ID_START = 1_000_000;
 
 let client: MongoClient;
@@ -38,7 +39,6 @@ const BLOCKS: LessonContent = [
     },
 ];
 
-// Hands out a unique id AND registers it for cleanup, before any save happens.
 function newTestLessonId(): number {
     const id = nextTestId++;
     testLessonIds.push(id);
@@ -212,5 +212,124 @@ describe("deleteLessonContent", () => {
         expect(
             await lessonContents(db).countDocuments({ lessonId: keptId }),
         ).toBe(1);
+    });
+});
+
+describe("replaceLessonContent", () => {
+    const UPDATED_BLOCKS: LessonContent = [
+        {
+            type: LessonBlockType.Heading,
+            content: {
+                level: 1,
+                children: [
+                    { type: LessonInlineType.Text, text: "Updated intro" },
+                ],
+            },
+        },
+        {
+            type: LessonBlockType.Paragraph,
+            content: {
+                children: [
+                    { type: LessonInlineType.Text, text: "Updated hello" },
+                ],
+            },
+        },
+    ];
+
+    it("should replace the content when it already exists", async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+        const oldDate = new Date("2020-01-01T00:00:00.000Z");
+
+        await lessonContents(db).insertOne({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt: oldDate,
+            blocks: BLOCKS,
+        });
+
+        // Act
+        await replaceLessonContent(db, lessonId, UPDATED_BLOCKS);
+
+        // Assert
+        const stored = await lessonContents(db).findOne(
+            { lessonId },
+            { projection: { _id: 0 } },
+        );
+
+        expect(stored).toEqual({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt: expect.any(Date),
+            blocks: UPDATED_BLOCKS,
+        });
+        expect(stored!.updatedAt.getTime()).toBeGreaterThan(oldDate.getTime());
+    });
+
+    it("should insert the content when no document exists yet", async () => {
+        // Arrange
+        const lessonId = newTestLessonId();
+
+        // Act
+        await replaceLessonContent(db, lessonId, BLOCKS);
+
+        // Assert
+        const stored = await lessonContents(db).findOne(
+            { lessonId },
+            { projection: { _id: 0 } },
+        );
+
+        expect(stored).toEqual({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt: expect.any(Date),
+            blocks: BLOCKS,
+        });
+    });
+
+    it("should only replace the content of the requested lesson", async () => {
+        // Arrange
+        const updatedId = newTestLessonId();
+        const keptId = newTestLessonId();
+
+        await lessonContents(db).insertMany([
+            {
+                lessonId: updatedId,
+                schemaVersion: 1,
+                updatedAt: new Date(),
+                blocks: BLOCKS,
+            },
+            {
+                lessonId: keptId,
+                schemaVersion: 1,
+                updatedAt: new Date(),
+                blocks: BLOCKS,
+            },
+        ]);
+
+        // Act
+        await replaceLessonContent(db, updatedId, UPDATED_BLOCKS);
+
+        // Assert
+        const updated = await lessonContents(db).findOne(
+            { lessonId: updatedId },
+            { projection: { _id: 0 } },
+        );
+        const kept = await lessonContents(db).findOne(
+            { lessonId: keptId },
+            { projection: { _id: 0 } },
+        );
+
+        expect(updated?.blocks).toEqual(UPDATED_BLOCKS);
+        expect(kept?.blocks).toEqual(BLOCKS);
+    });
+
+    it("creates the document when none exists for the lesson (SQL is the source of truth)", async () => {
+        await replaceLessonContent(db, 99, BLOCKS);
+
+        expect(await findLessonContentByLessonId(db, 99)).toMatchObject({
+            lessonId: 99,
+            blocks: BLOCKS,
+        });
     });
 });
