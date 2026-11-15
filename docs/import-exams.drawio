@@ -1,0 +1,370 @@
+<mxfile host="65bd71144e">
+    <diagram id="p0" name="1. Vue d&#39;ensemble">
+        <mxGraphModel dx="3200" dy="1064" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="c2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;strokeColor=none;fillColor=none;fontSize=18;fontStyle=1;align=left;" value="Import d&#39;un QCM (RAM-13) : le chemin d&#39;une requête" vertex="1">
+                    <mxGeometry height="30" width="600" x="250" y="10" as="geometry"/>
+                </mxCell>
+                <mxCell id="c3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;ADMIN&lt;/b&gt;&lt;br&gt;envoie un fichier CSV&lt;br&gt;(depuis Bruno ou le site)" vertex="1">
+                    <mxGeometry height="70" width="380" x="250" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="c4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;ROUTE&lt;/b&gt; — exam-routes.ts&lt;br&gt;POST /api/exams/import&lt;br&gt;&lt;i&gt;La porte d&#39;entrée : qui es-tu et que m&#39;envoies-tu ?&lt;/i&gt;" vertex="1">
+                    <mxGeometry height="90" width="380" x="250" y="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="c5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;SERVICE&lt;/b&gt; — exam-service.ts&lt;br&gt;importExamFromCsv()&lt;br&gt;&lt;i&gt;Les règles métier : le fichier est-il bon ? la leçon existe ?&lt;/i&gt;" vertex="1">
+                    <mxGeometry height="90" width="380" x="250" y="340" as="geometry"/>
+                </mxCell>
+                <mxCell id="c6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;REPOSITORY&lt;/b&gt; — exam-repository.ts&lt;br&gt;createExam()&lt;br&gt;&lt;i&gt;Le seul qui parle à la base (requêtes SQL)&lt;/i&gt;" vertex="1">
+                    <mxGeometry height="90" width="380" x="250" y="490" as="geometry"/>
+                </mxCell>
+                <mxCell id="c7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#e1d5e7;strokeColor=#9673a6;shape=cylinder3;boundedLbl=1;size=12;" value="&lt;b&gt;MySQL&lt;/b&gt;&lt;br&gt;tables exams → questions → choices" vertex="1">
+                    <mxGeometry height="70" width="380" x="250" y="640" as="geometry"/>
+                </mxCell>
+                <mxCell id="c8" edge="1" parent="1" source="c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c4" value="requête HTTP&lt;br&gt;CSV dans le corps, réglages dans l&#39;URL">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c9" edge="1" parent="1" source="c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c5" value="réglages (lessonId, title, passThreshold)&lt;br&gt;+ texte du CSV">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c10" edge="1" parent="1" source="c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c6" value="exam complet&lt;br&gt;(réglages + questions + choix)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c11" edge="1" parent="1" source="c6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c7" value="INSERT dans une transaction&lt;br&gt;(tout ou rien)">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;IMPORTER&lt;/b&gt; — importer/exam-importer.ts&lt;br&gt;parseExamQuestions()&lt;br&gt;&lt;i&gt;Transforme les lignes en questions et vérifie : au moins 2 choix, 1 seule bonne réponse&lt;/i&gt;" vertex="1">
+                    <mxGeometry height="110" width="330" x="720" y="330" as="geometry"/>
+                </mxCell>
+                <mxCell id="c13" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;PARSEUR CSV&lt;/b&gt; — csv/csv-parser.ts&lt;br&gt;parseCsv() — fait par Adeline (RAM-3)&lt;br&gt;&lt;i&gt;Découpe le texte en lignes et cellules&lt;/i&gt;" vertex="1">
+                    <mxGeometry height="80" width="330" x="720" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="c14" edge="1" parent="1" source="c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;" target="c12" value="utilise">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c15" edge="1" parent="1" source="c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;dashed=1;" target="c13" value="utilise">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c16" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Si ça bloque ici :&lt;/b&gt;&lt;br&gt;401 pas connecté&lt;br&gt;403 pas admin&lt;br&gt;400 URL incorrecte&lt;br&gt;415 corps pas en CSV" vertex="1">
+                    <mxGeometry height="110" width="190" x="20" y="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="c17" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Si ça bloque ici :&lt;/b&gt;&lt;br&gt;422 CSV invalide&lt;br&gt;(liste des lignes fausses)&lt;br&gt;404 leçon introuvable" vertex="1">
+                    <mxGeometry height="100" width="190" x="20" y="335" as="geometry"/>
+                </mxCell>
+                <mxCell id="c18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Tickets :&lt;/b&gt;&lt;br&gt;RAM-58 exam&lt;br&gt;RAM-59 questions&lt;br&gt;RAM-60 choix" vertex="1">
+                    <mxGeometry height="90" width="190" x="20" y="490" as="geometry"/>
+                </mxCell>
+                <mxCell id="c19" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Tickets :&lt;/b&gt; RAM-61 (route + service), RAM-57 (importer), RAM-62 (tests de chaque couche)" vertex="1">
+                    <mxGeometry height="60" width="330" x="720" y="490" as="geometry"/>
+                </mxCell>
+                <mxCell id="c20" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Retour :&lt;/b&gt; la réponse remonte dans l&#39;autre sens (base → repository → service → route) et l&#39;admin reçoit &lt;b&gt;201&lt;/b&gt; avec examId, lessonId, version, passThreshold" vertex="1">
+                    <mxGeometry height="90" width="330" x="720" y="600" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p1" name="2. Validation du CSV">
+        <mxGraphModel dx="3300" dy="1097" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="c2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;strokeColor=none;fillColor=none;fontSize=18;fontStyle=1;align=left;" value="RAM-57 : ce que vérifie parseExamQuestions()" vertex="1">
+                    <mxGeometry height="30" width="700" x="60" y="10" as="geometry"/>
+                </mxCell>
+                <mxCell id="c3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;" value="Lignes du CSV déjà découpées&lt;br&gt;(tableau de tableaux)" vertex="1">
+                    <mxGeometry height="50" width="220" x="180" y="55" as="geometry"/>
+                </mxCell>
+                <mxCell id="c4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Aucune ligne ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="135" as="geometry"/>
+                </mxCell>
+                <mxCell id="c5" edge="1" parent="1" source="c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c4" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" value="« file is empty »&lt;br&gt;&lt;b&gt;→ on s&#39;arrête tout de suite&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="145" as="geometry"/>
+                </mxCell>
+                <mxCell id="c7" edge="1" parent="1" source="c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c6" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Seulement l&#39;en-tête ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="245" as="geometry"/>
+                </mxCell>
+                <mxCell id="c9" edge="1" parent="1" source="c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c8" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" value="« no questions in file »&lt;br&gt;&lt;b&gt;→ on s&#39;arrête tout de suite&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="255" as="geometry"/>
+                </mxCell>
+                <mxCell id="c11" edge="1" parent="1" source="c8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c10" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c12" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Une colonne manque ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="355" as="geometry"/>
+                </mxCell>
+                <mxCell id="c13" edge="1" parent="1" source="c8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c12" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c14" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" value="« missing column: ... »&lt;br&gt;&lt;b&gt;→ on s&#39;arrête tout de suite&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="365" as="geometry"/>
+                </mxCell>
+                <mxCell id="c15" edge="1" parent="1" source="c12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c14" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c16" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Pour chaque ligne :&lt;/b&gt;&lt;br&gt;numéro = entier positif ?&lt;br&gt;question et choix non vides ?&lt;br&gt;is_correct = true ou false ?" vertex="1">
+                    <mxGeometry height="90" width="260" x="160" y="465" as="geometry"/>
+                </mxCell>
+                <mxCell id="c17" edge="1" parent="1" source="c12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c16" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c18" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#ffe6cc;strokeColor=#d79b00;" value="Ligne incorrecte : message avec le n° de ligne&lt;br&gt;&lt;b&gt;→ erreur notée, on continue&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="480" as="geometry"/>
+                </mxCell>
+                <mxCell id="c19" edge="1" parent="1" source="c16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c18" value="ligne fausse">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c20" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Regrouper&lt;/b&gt; les lignes qui ont le même numéro de question" vertex="1">
+                    <mxGeometry height="60" width="260" x="160" y="585" as="geometry"/>
+                </mxCell>
+                <mxCell id="c21" edge="1" parent="1" source="c16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c20" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c22" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Une question a&lt;br&gt;moins de 2 choix ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="675" as="geometry"/>
+                </mxCell>
+                <mxCell id="c23" edge="1" parent="1" source="c20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c22" value="">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c24" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#ffe6cc;strokeColor=#d79b00;" value="« question N needs at least 2 choices »&lt;br&gt;&lt;b&gt;→ erreur notée, on continue&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="685" as="geometry"/>
+                </mxCell>
+                <mxCell id="c25" edge="1" parent="1" source="c22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c24" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c26" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Une question n&#39;a pas&lt;br&gt;exactement 1 bonne réponse ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="785" as="geometry"/>
+                </mxCell>
+                <mxCell id="c27" edge="1" parent="1" source="c22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c26" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c28" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#ffe6cc;strokeColor=#d79b00;" value="« question N must have exactly one correct choice »&lt;br&gt;&lt;b&gt;→ erreur notée, on continue&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="795" as="geometry"/>
+                </mxCell>
+                <mxCell id="c29" edge="1" parent="1" source="c26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c28" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c30" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;shape=rhombus;rounded=0;fillColor=#fff2cc;strokeColor=#d6b656;" value="Au moins une&lt;br&gt;erreur notée ?" vertex="1">
+                    <mxGeometry height="80" width="260" x="160" y="895" as="geometry"/>
+                </mxCell>
+                <mxCell id="c31" edge="1" parent="1" source="c26" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c30" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c32" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f8cecc;strokeColor=#b85450;" value="&lt;b&gt;{ ok: false, errors: [...] }&lt;/b&gt;&lt;br&gt;toutes les erreurs d&#39;un coup → réponse 422" vertex="1">
+                    <mxGeometry height="60" width="330" x="560" y="905" as="geometry"/>
+                </mxCell>
+                <mxCell id="c33" edge="1" parent="1" source="c30" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c32" value="oui">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c34" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;{ ok: true, items: [...] }&lt;/b&gt;&lt;br&gt;la liste des questions avec leurs choix" vertex="1">
+                    <mxGeometry height="60" width="260" x="160" y="1005" as="geometry"/>
+                </mxCell>
+                <mxCell id="c35" edge="1" parent="1" source="c30" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c34" value="non">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p2" name="3. Diagramme de séquence">
+        <mxGraphModel dx="2640" dy="878" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="c2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;strokeColor=none;fillColor=none;fontSize=18;fontStyle=1;align=left;" value="Import d&#39;un QCM : qui appelle qui, dans l&#39;ordre" vertex="1">
+                    <mxGeometry height="30" width="700" x="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;" value="&lt;b&gt;Admin&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="40" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;" value="&lt;b&gt;Route&lt;br&gt;exam-routes&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="225" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Service&lt;br&gt;exam-service&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="410" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#d5e8d4;strokeColor=#82b366;" value="&lt;b&gt;Importer&lt;br&gt;exam-importer&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="595" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#fff2cc;strokeColor=#d6b656;" value="&lt;b&gt;Repository&lt;br&gt;exam-repository&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="780" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c8" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#e1d5e7;strokeColor=#9673a6;" value="&lt;b&gt;MySQL&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="50" width="150" x="965" y="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="c9" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="1. POST /api/exams/import + fichier CSV">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="115" y="135" as="sourcePoint"/>
+                        <mxPoint x="300" y="135" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c10" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;fillColor=#ffffff;strokeColor=#999999;" value="2. connecté ? admin ? URL correcte ?" vertex="1">
+                    <mxGeometry height="30" width="200" x="200" y="161" as="geometry"/>
+                </mxCell>
+                <mxCell id="c11" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="3. importExamFromCsv(réglages, texte)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="300" y="231" as="sourcePoint"/>
+                        <mxPoint x="485" y="231" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c12" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="4. parseCsv puis parseExamQuestions">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="485" y="279" as="sourcePoint"/>
+                        <mxPoint x="670" y="279" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c13" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;dashed=1;" value="5. questions (ou liste d&#39;erreurs → 422)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="670" y="327" as="sourcePoint"/>
+                        <mxPoint x="485" y="327" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c14" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="6. findLessonById : la leçon existe ? (sinon 404)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="485" y="375" as="sourcePoint"/>
+                        <mxPoint x="855" y="375" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c15" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="7. createExam(exam complet)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="485" y="423" as="sourcePoint"/>
+                        <mxPoint x="855" y="423" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c16" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="8. début de transaction">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="471" as="sourcePoint"/>
+                        <mxPoint x="1040" y="471" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c17" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="9. INSERT exams (version = dernière + 1)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="519" as="sourcePoint"/>
+                        <mxPoint x="1040" y="519" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c18" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="10. INSERT questions puis choices">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="567" as="sourcePoint"/>
+                        <mxPoint x="1040" y="567" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c19" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;" value="11. COMMIT (ROLLBACK si erreur)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="615" as="sourcePoint"/>
+                        <mxPoint x="1040" y="615" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c20" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;dashed=1;" value="12. examId, version">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="663" as="sourcePoint"/>
+                        <mxPoint x="485" y="663" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c21" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;dashed=1;" value="13. exam créé">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="485" y="711" as="sourcePoint"/>
+                        <mxPoint x="300" y="711" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c22" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;endArrow=block;endFill=1;dashed=1;" value="14. 201 Created + JSON">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="300" y="759" as="sourcePoint"/>
+                        <mxPoint x="115" y="759" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c23" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="115" y="90" as="sourcePoint"/>
+                        <mxPoint x="115" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c24" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="300" y="90" as="sourcePoint"/>
+                        <mxPoint x="300" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c25" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="485" y="90" as="sourcePoint"/>
+                        <mxPoint x="485" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c26" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="670" y="90" as="sourcePoint"/>
+                        <mxPoint x="670" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c27" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="855" y="90" as="sourcePoint"/>
+                        <mxPoint x="855" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c28" edge="1" parent="1" style="html=1;fontSize=11;labelBackgroundColor=#ffffff;verticalAlign=bottom;dashed=1;endArrow=none;strokeColor=#999999;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="1040" y="90" as="sourcePoint"/>
+                        <mxPoint x="1040" y="807" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="c29" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;strokeColor=none;fillColor=none;align=left;fontStyle=2;" value="Trait plein = appel. Trait pointillé = réponse." vertex="1">
+                    <mxGeometry height="30" width="400" x="40" y="817" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="p3" name="4. Du CSV aux tables">
+        <mxGraphModel dx="1703" dy="865" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="c2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;strokeColor=none;fillColor=none;fontSize=18;fontStyle=1;align=left;" value="RAM-58, 59, 60 : où va chaque morceau du fichier" vertex="1">
+                    <mxGeometry height="30" width="700" x="40" y="10" as="geometry"/>
+                </mxCell>
+                <mxCell id="c3" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;align=left;spacingLeft=10;fontFamily=Courier New;fontSize=11;" value="&lt;b&gt;Fichier CSV&lt;/b&gt; (corps de la requête)&lt;br&gt;&lt;br&gt;question_number;question;choice;is_correct&lt;br&gt;1;What is PHP?;A programming language;true&lt;br&gt;1;What is PHP?;A database;false&lt;br&gt;2;What is SQL?;A query language;true&lt;br&gt;2;What is SQL?;An operating system;false" vertex="1">
+                    <mxGeometry height="160" width="360" x="40" y="200" as="geometry"/>
+                </mxCell>
+                <mxCell id="c4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#f5f5f5;strokeColor=#666666;align=left;spacingLeft=10;" value="&lt;b&gt;URL&lt;/b&gt; (réglages de l&#39;admin)&lt;br&gt;&lt;br&gt;lessonId=12&lt;br&gt;title=PHP basics&lt;br&gt;passThreshold=70" vertex="1">
+                    <mxGeometry height="100" width="360" x="40" y="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="c5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#e1d5e7;strokeColor=#9673a6;align=left;spacingLeft=10;" value="&lt;b&gt;Table exams&lt;/b&gt; — 1 ligne (RAM-58)&lt;br&gt;&lt;br&gt;lesson_id = 12&lt;br&gt;version = 1 (ou dernière + 1)&lt;br&gt;title = PHP basics&lt;br&gt;pass_threshold = 70" vertex="1">
+                    <mxGeometry height="120" width="360" x="560" y="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="c6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#e1d5e7;strokeColor=#9673a6;align=left;spacingLeft=10;" value="&lt;b&gt;Table questions&lt;/b&gt; — 1 ligne par question (RAM-59)&lt;br&gt;&lt;br&gt;exam_id → l&#39;exam ci-dessus&lt;br&gt;prompt = What is PHP?&lt;br&gt;prompt = What is SQL?" vertex="1">
+                    <mxGeometry height="110" width="360" x="560" y="230" as="geometry"/>
+                </mxCell>
+                <mxCell id="c7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;fillColor=#e1d5e7;strokeColor=#9673a6;align=left;spacingLeft=10;" value="&lt;b&gt;Table choices&lt;/b&gt; — 1 ligne par choix (RAM-60)&lt;br&gt;&lt;br&gt;question_id → sa question&lt;br&gt;label = A programming language, is_correct = 1&lt;br&gt;label = A database, is_correct = 0&lt;br&gt;..." vertex="1">
+                    <mxGeometry height="120" width="360" x="560" y="390" as="geometry"/>
+                </mxCell>
+                <mxCell id="c8" edge="1" parent="1" source="c4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c5" value="réglages">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c9" edge="1" parent="1" source="c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c6" value="colonne question">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c10" edge="1" parent="1" source="c3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c7" value="colonnes choice&lt;br&gt;et is_correct">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c11" edge="1" parent="1" source="c5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c6" value="1 exam a plusieurs questions">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c12" edge="1" parent="1" source="c6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;fontSize=11;labelBackgroundColor=#ffffff;" target="c7" value="1 question a plusieurs choix">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="c13" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fontSize=12;rounded=0;dashed=1;align=left;spacingLeft=8;fillColor=#ffffff;strokeColor=#999999;" value="&lt;b&gt;Transaction :&lt;/b&gt; les trois tables sont remplies ensemble. Si une seule insertion échoue, rien n&#39;est gardé.&lt;br&gt;&lt;br&gt;&lt;b&gt;Versions :&lt;/b&gt; réimporter un exam pour la même leçon ne remplace rien, ça crée la version suivante. La plus haute version est l&#39;exam courant." vertex="1">
+                    <mxGeometry height="130" width="360" x="40" y="400" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>
