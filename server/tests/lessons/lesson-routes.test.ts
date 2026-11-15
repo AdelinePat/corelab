@@ -8,6 +8,7 @@ import {
     updateLessonMetadata,
     updateLessonContent,
     getLesson,
+    studentGetLesson,
 } from "../../src/lessons/lesson-service";
 import { CourseNotFoundError } from "../../src/courses/course-error";
 import { HtmlParseError } from "../../src/html/html-parser-error";
@@ -41,6 +42,7 @@ vi.mock("../../src/lessons/lesson-service", () => ({
     updateLessonMetadata: vi.fn(),
     updateLessonContent: vi.fn(),
     getLesson: vi.fn(),
+    studentGetLesson: vi.fn(),
 }));
 
 let app: ReturnType<typeof buildApp>;
@@ -803,6 +805,131 @@ describe("GET /api/lessons/:lessonId", () => {
         );
 
         const response = await getLessonRequest(token);
+
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+});
+
+describe("GET /api/me/courses/:courseId/lessons/:lessonId", () => {
+    const courseId = 3;
+    const lessonId = 10;
+    const tokenUserId = 1; // the "sub" of the tokens created in the top-level beforeEach
+
+    const lesson: LessonAndContent = {
+        metadata: {
+            id: lessonId,
+            courseId,
+            title: "Intro",
+            position: 1,
+            availableFrom: new Date("2026-05-01T12:00:00.000Z"),
+        },
+        content: {
+            schemaVersion: 1,
+            updatedAt: new Date("2026-01-01T10:00:00.000Z"),
+            blocks: [
+                {
+                    type: LessonBlockType.Paragraph,
+                    content: {
+                        children: [{ type: LessonInlineType.Text, text: "Hi" }],
+                    },
+                },
+            ],
+        },
+    };
+
+    function studentLessonRequest(
+        jwt: string | null,
+        ids: { courseId?: number | string; lessonId?: number | string } = {},
+    ) {
+        const { courseId: c = courseId, lessonId: l = lessonId } = ids;
+        return app.inject({
+            method: "GET",
+            url: `/api/me/courses/${c}/lessons/${l}`,
+            headers: jwt ? { authorization: `Bearer ${jwt}` } : {},
+        });
+    }
+
+    it("should answer 200 with the whole lesson and give the service the user from the token and the numeric ids", async () => {
+        vi.mocked(studentGetLesson).mockResolvedValue(lesson);
+
+        const response = await studentLessonRequest(studentToken);
+
+        expect(studentGetLesson).toHaveBeenCalledOnce();
+        expect(studentGetLesson).toHaveBeenCalledWith(
+            expect.anything(),
+            expect.anything(),
+            tokenUserId, // a number, taken from the token
+            courseId,
+            lessonId,
+        );
+        expect(response.statusCode).toBe(200);
+        // the Dates become ISO strings on the wire
+        expect(response.json()).toEqual({
+            metadata: {
+                ...lesson.metadata,
+                availableFrom: "2026-05-01T12:00:00.000Z",
+            },
+            content: {
+                ...lesson.content,
+                updatedAt: "2026-01-01T10:00:00.000Z",
+            },
+        });
+    });
+
+    it("should answer 200 with a null availableFrom when the lesson has no release date", async () => {
+        vi.mocked(studentGetLesson).mockResolvedValue({
+            ...lesson,
+            metadata: { ...lesson.metadata, availableFrom: null },
+        });
+
+        const response = await studentLessonRequest(studentToken);
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json().metadata.availableFrom).toBeNull();
+    });
+
+    it("should answer 401 when no token is given", async () => {
+        const response = await studentLessonRequest(null);
+
+        expect(response.statusCode).toBe(401);
+        expect(studentGetLesson).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 when an admin calls the student route", async () => {
+        const response = await studentLessonRequest(token);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(studentGetLesson).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        const response = await studentLessonRequest(studentTokenFlagged);
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(studentGetLesson).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ["the course ID is not a number", { courseId: "abc" }],
+        ["the course ID is 0", { courseId: 0 }],
+        ["the lesson ID is not a number", { lessonId: "abc" }],
+        ["the lesson ID is 0", { lessonId: 0 }],
+    ])("should answer 400 when %s", async (_name, ids) => {
+        const response = await studentLessonRequest(studentToken, ids);
+
+        expect(response.statusCode).toBe(400);
+        expect(studentGetLesson).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the student has no access to the lesson", async () => {
+        vi.mocked(studentGetLesson).mockRejectedValue(
+            new LessonNotFoundError(lessonId),
+        );
+
+        const response = await studentLessonRequest(studentToken);
 
         expect(response.statusCode).toBe(404);
         expect(response.json().code).toBe(ErrorCode.NotFound);

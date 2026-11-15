@@ -1,4 +1,9 @@
-import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
+import type {
+    Pool,
+    PoolConnection,
+    RowDataPacket,
+    ResultSetHeader,
+} from "mysql2/promise";
 import type { NewLesson, Lesson } from "../../src/lessons/lesson-types";
 import {
     describe,
@@ -9,6 +14,7 @@ import {
     beforeEach,
     afterEach,
 } from "vitest";
+import { Role } from "../../src/users/user-types";
 import { createMysqlPool } from "../../src/databases/mysql-connection";
 import { readMysqlConfig } from "../../src/databases/mysql-config";
 import {
@@ -16,6 +22,7 @@ import {
     findLessonById,
     hardDeleteLesson,
     updateLessonInDb,
+    findLessonAvailableToStudent,
 } from "../../src/lessons/lesson-repository";
 import { saveNewCourse } from "../../src/courses/course-repository";
 import { CourseNotFoundError } from "../../src/courses/course-error";
@@ -332,5 +339,390 @@ describe("updateLessonInDb", () => {
 
         // Assert
         expect(result).toEqual(lesson);
+    });
+});
+
+describe("findLessonAvailableToStudent", () => {
+    const NOW = new Date("2026-06-01T12:00:00.000Z");
+    const PAST = new Date("2026-05-01T12:00:00.000Z");
+    const FUTURE = new Date("2026-07-01T12:00:00.000Z");
+
+    // ids created by a test, deleted afterwards in an order the foreign keys accept
+    const created = {
+        lessons: [] as number[],
+        courses: [] as number[],
+        classes: [] as number[],
+        users: [] as number[],
+    };
+
+    afterEach(async () => {
+        // lesson_release, class_members and class_courses go away with their parents (ON DELETE CASCADE)
+        await deleteAll("lessons", created.lessons);
+        await deleteAll("courses", created.courses);
+        await deleteAll("classes", created.classes);
+        await deleteAll("users", created.users);
+        created.lessons = [];
+        created.courses = [];
+        created.classes = [];
+        created.users = [];
+    });
+
+    async function deleteAll(table: string, ids: number[]) {
+        if (ids.length === 0) return;
+        const placeholders = ids.map(() => "?").join(", ");
+        await pool.execute(
+            `DELETE FROM ${table} WHERE id IN (${placeholders})`,
+            ids,
+        );
+    }
+
+    async function insert(sql: string, params: unknown[]): Promise<number> {
+        const [result] = await pool.execute<ResultSetHeader>(
+            sql,
+            params as never[],
+        );
+        return result.insertId;
+    }
+
+    // unique names: these tables have unique constraints on email and name
+    const unique = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    async function createStudent(): Promise<number> {
+        const id = await insert(
+            "INSERT INTO users (lastname, firstname, email, password_hash, `role`) VALUES (?, ?, ?, ?, ?)",
+            [
+                "Doe",
+                "Jane",
+                `student-${unique()}@test.local`,
+                "hash",
+                Role.Student,
+            ],
+        );
+        created.users.push(id);
+        return id;
+    }
+
+    async function createClass(): Promise<number> {
+        const id = await insert("INSERT INTO classes (name) VALUES (?)", [
+            `class-${unique()}`,
+        ]);
+        created.classes.push(id);
+        return id;
+    }
+
+    async function createCourse(
+        deletedAt: Date | null = null,
+    ): Promise<number> {
+        const id = await insert(
+            "INSERT INTO courses (title, deleted_at) VALUES (?, ?)",
+            ["Course", deletedAt],
+        );
+        created.courses.push(id);
+        return id;
+    }
+
+    async function createLesson(
+        courseId: number,
+        deletedAt: Date | null = null,
+    ): Promise<number> {
+        const id = await insert(
+            "INSERT INTO lessons (course_id, title, `position`, deleted_at) VALUES (?, ?, ?, ?)",
+            [courseId, "Lesson", 1, deletedAt],
+        );
+        created.lessons.push(id);
+        return id;
+    }
+
+    const addToClass = (classId: number, userId: number) =>
+        insert("INSERT INTO class_members (class_id, user_id) VALUES (?, ?)", [
+            classId,
+            userId,
+        ]);
+
+    const assignCourse = (classId: number, courseId: number) =>
+        insert(
+            "INSERT INTO class_courses (class_id, course_id) VALUES (?, ?)",
+            [classId, courseId],
+        );
+
+    const release = (lessonId: number, classId: number, availableFrom: Date) =>
+        insert(
+            "INSERT INTO lesson_release (lesson_id, class_id, available_from) VALUES (?, ?, ?)",
+            [lessonId, classId, availableFrom],
+        );
+
+    // the common setup: a student in a class that has the course, with one lesson in it
+    async function createAccessibleLesson() {
+        const userId = await createStudent();
+        const classId = await createClass();
+        const courseId = await createCourse();
+        const lessonId = await createLesson(courseId);
+        await addToClass(classId, userId);
+        await assignCourse(classId, courseId);
+        return { userId, classId, courseId, lessonId };
+    }
+
+    it("should return the lesson with a null availableFrom when it has no release date", async () => {
+        const { userId, courseId, lessonId } = await createAccessibleLesson();
+
+        const result = await findLessonAvailableToStudent(
+            pool,
+            userId,
+            courseId,
+            lessonId,
+            NOW,
+        );
+
+        expect(result).toEqual({
+            id: lessonId,
+            courseId,
+            title: "Lesson",
+            position: 1,
+            availableFrom: null,
+        });
+    });
+
+    it("should return the lesson with its release date when the date is already passed", async () => {
+        const { userId, classId, courseId, lessonId } =
+            await createAccessibleLesson();
+        await release(lessonId, classId, PAST);
+
+        const result = await findLessonAvailableToStudent(
+            pool,
+            userId,
+            courseId,
+            lessonId,
+            NOW,
+        );
+
+        expect(result?.id).toBe(lessonId);
+        expect(result?.availableFrom).toEqual(PAST);
+    });
+
+    it("should return the lesson when the release date is exactly now", async () => {
+        const { userId, classId, courseId, lessonId } =
+            await createAccessibleLesson();
+        await release(lessonId, classId, NOW);
+
+        const result = await findLessonAvailableToStudent(
+            pool,
+            userId,
+            courseId,
+            lessonId,
+            NOW,
+        );
+
+        expect(result?.id).toBe(lessonId);
+    });
+
+    it("should return null when the release date is not reached yet", async () => {
+        const { userId, classId, courseId, lessonId } =
+            await createAccessibleLesson();
+        await release(lessonId, classId, FUTURE);
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should use the release date of the student's own class, not another class's", async () => {
+        const { userId, classId, courseId, lessonId } =
+            await createAccessibleLesson();
+        const otherClassId = await createClass();
+        await assignCourse(otherClassId, courseId);
+        await release(lessonId, classId, PAST); // mine: released
+        await release(lessonId, otherClassId, FUTURE); // theirs: locked
+
+        const result = await findLessonAvailableToStudent(
+            pool,
+            userId,
+            courseId,
+            lessonId,
+            NOW,
+        );
+
+        expect(result?.availableFrom).toEqual(PAST);
+    });
+
+    it("should return null when the other class's date is the open one and mine is locked", async () => {
+        const { userId, classId, courseId, lessonId } =
+            await createAccessibleLesson();
+        const otherClassId = await createClass();
+        await assignCourse(otherClassId, courseId);
+        await release(lessonId, classId, FUTURE); // mine: locked
+        await release(lessonId, otherClassId, PAST); // theirs: released
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the student is not in any class", async () => {
+        const userId = await createStudent();
+        const classId = await createClass();
+        const courseId = await createCourse();
+        const lessonId = await createLesson(courseId);
+        await assignCourse(classId, courseId); // the course is assigned, but not to this student
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the student's class does not have the course", async () => {
+        const userId = await createStudent();
+        const classId = await createClass();
+        const courseId = await createCourse();
+        const lessonId = await createLesson(courseId);
+        await addToClass(classId, userId); // in a class, but no course assigned
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the course is assigned to another class only", async () => {
+        const userId = await createStudent();
+        const myClassId = await createClass();
+        const otherClassId = await createClass();
+        const courseId = await createCourse();
+        const lessonId = await createLesson(courseId);
+        await addToClass(myClassId, userId);
+        await assignCourse(otherClassId, courseId);
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the lesson does not belong to the course in the URL", async () => {
+        const { userId, classId, lessonId } = await createAccessibleLesson();
+        const otherCourseId = await createCourse();
+        await assignCourse(classId, otherCourseId); // the student has access to both courses
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                otherCourseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the lesson is archived", async () => {
+        const userId = await createStudent();
+        const classId = await createClass();
+        const courseId = await createCourse();
+        const lessonId = await createLesson(courseId, PAST);
+        await addToClass(classId, userId);
+        await assignCourse(classId, courseId);
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the course is archived", async () => {
+        const userId = await createStudent();
+        const classId = await createClass();
+        const courseId = await createCourse(PAST);
+        const lessonId = await createLesson(courseId);
+        await addToClass(classId, userId);
+        await assignCourse(classId, courseId);
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the lesson does not exist", async () => {
+        const { userId, courseId } = await createAccessibleLesson();
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                999_999_999,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should not give a lesson to a student of another class when asked with their own id", async () => {
+        const { courseId, lessonId } = await createAccessibleLesson();
+        const strangerId = await createStudent(); // never added to any class
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                strangerId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
+    });
+
+    it("should return null when the student is archived", async () => {
+        const { userId, courseId, lessonId } = await createAccessibleLesson();
+        await pool.execute("UPDATE users SET deleted_at = ? WHERE id = ?", [
+            PAST,
+            userId,
+        ]);
+
+        expect(
+            await findLessonAvailableToStudent(
+                pool,
+                userId,
+                courseId,
+                lessonId,
+                NOW,
+            ),
+        ).toBeNull();
     });
 });

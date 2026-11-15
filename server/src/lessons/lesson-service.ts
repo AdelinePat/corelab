@@ -4,6 +4,7 @@ import {
     findLessonById,
     saveNewLesson,
     updateLessonInDb,
+    findLessonAvailableToStudent
 } from "./lesson-repository";
 import type {
     NewLesson,
@@ -205,4 +206,27 @@ async function withContent(
           };
 
     return { metadata, content };
+}
+
+export async function studentGetLesson(
+    pool: Pool,
+    db: Db,
+    userId: number,
+    courseId: number,
+    lessonId: number,
+): Promise<LessonAndContent> {
+    // one query answers the whole access question: class, course assignment,
+    // archived flags, lesson in that course, release date reached
+    const metadata = await findLessonAvailableToStudent(
+        pool,
+        userId,
+        courseId,
+        lessonId,
+        new Date(),
+    );
+
+    // null means no access, whatever the reason: always the same 404
+    if (!metadata) throw new LessonNotFoundError(lessonId);
+
+    return withContent(db, metadata);
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import type { Pool, PoolConnection } from "mysql2/promise";
 import type { Db } from "mongodb";
 import {
@@ -6,11 +6,13 @@ import {
     updateLessonMetadata,
     updateLessonContent,
     getLesson,
+    studentGetLesson,
 } from "../../src/lessons/lesson-service";
 import {
     saveNewLesson,
     updateLessonInDb,
     findLessonById,
+    findLessonAvailableToStudent,
 } from "../../src/lessons/lesson-repository";
 import {
     saveNewLessonContent,
@@ -42,6 +44,7 @@ vi.mock("../../src/lessons/lesson-repository", () => ({
     saveNewLesson: vi.fn(),
     updateLessonInDb: vi.fn(),
     findLessonById: vi.fn(),
+    findLessonAvailableToStudent: vi.fn(),
 }));
 
 // ../../src/lessons/lesson-content-repository
@@ -556,5 +559,100 @@ describe("getLesson", () => {
             metadata: { ...lessonRow, availableFrom: null },
             content: { schemaVersion: 1, updatedAt: null, blocks: [] },
         });
+    });
+});
+
+describe("studentGetLesson", () => {
+    const userId = 7;
+    const courseId = 3;
+    const lessonId = 1;
+    const NOW = new Date("2026-06-01T12:00:00.000Z");
+    const releasedAt = new Date("2026-05-01T12:00:00.000Z");
+
+    const metadata = {
+        id: lessonId,
+        courseId,
+        title: "Intro",
+        position: 1,
+        availableFrom: releasedAt,
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(NOW);
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("should throw LessonNotFoundError and not read Mongo when the student has no access", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).rejects.toThrow(LessonNotFoundError);
+        expect(findLessonContentByLessonId).not.toHaveBeenCalled();
+    });
+
+    it("should ask the repository with the user, the course, the lesson and the current time", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).rejects.toThrow();
+
+        expect(findLessonAvailableToStudent).toHaveBeenCalledWith(
+            pool,
+            userId,
+            courseId,
+            lessonId,
+            NOW,
+        );
+    });
+
+    it("should return the metadata with its real release date and the stored content", async () => {
+        const blocks = [paragraphOf(text("Hello"))];
+        const updatedAt = new Date("2026-01-01T10:00:00.000Z");
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(metadata);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue({
+            lessonId,
+            schemaVersion: 1,
+            updatedAt,
+            blocks,
+        } as never);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).resolves.toEqual({
+            metadata,
+            content: { schemaVersion: 1, updatedAt, blocks },
+        });
+    });
+
+    it("should return an empty content with a null updatedAt when the lesson has no document yet", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(metadata);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue(null);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).resolves.toEqual({
+            metadata,
+            content: {
+                schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+                updatedAt: null,
+                blocks: [],
+            },
+        });
+    });
+
+    it("should never look the lesson up through the admin query", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(metadata);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue(null);
+
+        await studentGetLesson(pool, db, userId, courseId, lessonId);
+
+        // findLessonById has no access check: using it here would let any student read any lesson
+        expect(findLessonById).not.toHaveBeenCalled();
     });
 });

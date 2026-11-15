@@ -8,12 +8,18 @@ import {
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
 import { courseIdSchema } from "../courses/course-routes";
-import type { NewLesson, Lesson, UpdateLesson, UpdateLessonContent } from "./lesson-types";
+import type {
+    NewLesson,
+    Lesson,
+    UpdateLesson,
+    UpdateLessonContent,
+} from "./lesson-types";
 import {
     importLessonFromHtml,
     updateLessonMetadata,
     updateLessonContent,
-    getLesson
+    getLesson,
+    studentGetLesson,
 } from "./lesson-service";
 
 const importLessonSchema = {
@@ -133,8 +139,6 @@ function updateLessonRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-
-
 function updateLessonContentRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.put<{ Params: { lessonId: number }; Body: UpdateLessonContent }>(
         "/api/lessons/:lessonId/content",
@@ -176,9 +180,47 @@ function getLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     );
 }
 
+const studentLessonSchema = {
+    params: {
+        type: "object",
+        required: ["courseId", "lessonId"],
+        properties: {
+            courseId: { type: "integer", minimum: 1 },
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+};
+
+function studentGetLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
+    app.get<{ Params: { courseId: number; lessonId: number } }>(
+        "/api/me/courses/:courseId/lessons/:lessonId",
+        {
+            schema: studentLessonSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub); // always from the token, never from the URL
+            const { courseId, lessonId } = request.params;
+            const lesson = await studentGetLesson(
+                pool,
+                db,
+                userId,
+                courseId,
+                lessonId,
+            );
+            return reply.code(200).send(lesson);
+        },
+    );
+}
+
 export function registerLessonRoutes(app: FastifyInstance, pool: Pool, db: Db) {
     importLessonRoute(app, pool, db);
     updateLessonRoute(app, pool);
     updateLessonContentRoute(app, pool, db);
     getLessonRoute(app, pool, db);
+    studentGetLessonRoute(app, pool, db);
 }
