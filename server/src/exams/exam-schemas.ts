@@ -1,18 +1,26 @@
-export const MAX_PASS_THRESHOLD = 100;
+export const MAX_PASS_THRESHOLD = 1000; // if TOEIC like exam, treshold can be 750,650,900
 
-// shape the query string must have: /api/exams/import?lessonId=12&title=...&passThreshold=70
+// POST /api/lessons/:lessonId/exam/import  (multipart/form-data: title, passThreshold, file)
 export const importExamSchema = {
-    querystring: {
-        type: 'object',
-        required: ['lessonId', 'title', 'passThreshold'],
+    params: {
+        type: "object",
+        required: ["lessonId"],
         properties: {
-            lessonId: { type: 'integer', minimum: 1 },
-            title: { type: 'string', minLength: 1, maxLength: 255 },
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+    body: {
+        type: "object",
+        required: ["title", "passThreshold", "file"],
+        properties: {
+            title: { type: "string", minLength: 1, maxLength: 255 },
+            // form fields arrive as text, the schema converts "70" to 70
             passThreshold: {
-                type: 'integer',
+                type: "integer",
                 minimum: 0,
                 maximum: MAX_PASS_THRESHOLD,
             },
+            file: {}, // no JSON schema type exists for a Buffer; presence is enough
         },
     },
 };

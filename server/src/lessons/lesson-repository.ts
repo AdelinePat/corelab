@@ -1,13 +1,9 @@
-import type {
-    RowDataPacket,
-    ResultSetHeader,
-    QueryError,
-} from "mysql2/promise";
+import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
-import type { NewLesson, Lesson } from "./lesson-types";
+import type { NewLesson, Lesson, LessonMetadata } from "./lesson-types";
 import { CourseNotFoundError } from "../courses/course-error";
 import { hasNoReference } from "../databases/mysql-error-helper";
-import { toLesson } from "./lesson-mapper";
+import { toLesson, toLessonMetadata } from "./lesson-mapper";
 
 export async function findLessonById(
     db: Queryable,
@@ -66,8 +62,7 @@ export async function listLessonSummariesByCourse(
     db: Queryable,
     courseId: number,
 ): Promise<Lesson[]> {
-    const sql =
-        `SELECT id, course_id, title, \`position\`
+    const sql = `SELECT id, course_id, title, \`position\`
         FROM lessons 
         WHERE course_id = ? AND deleted_at IS NULL 
         ORDER BY \`position\` ASC`;
@@ -96,7 +91,51 @@ export async function updateLessonInDb(db: Queryable, lesson: Lesson) {
         if (hasNoReference(error)) {
             throw new CourseNotFoundError(lesson.courseId, { cause: error });
         }
-        throw error
+        throw error;
     }
-    return await findLessonById(db, lesson.id)
+    return await findLessonById(db, lesson.id);
+}
+
+// Returns the lesson only if the student is allowed to read it right now:
+// their class is assigned the course, the lesson belongs to that course, neither is archived,
+// and the release date of the student's class is absent or already reached.
+// null = no access, whatever the reason (the caller answers 404 for all of them).
+export async function findLessonAvailableToStudent(
+    db: Queryable,
+    userId: number,
+    courseId: number,
+    lessonId: number,
+    now: Date,
+): Promise<LessonMetadata | null> {
+    const sql = `SELECT
+                l.id,
+                l.course_id,
+                l.title,
+                l.\`position\`,
+                lr.available_from
+             FROM lessons l
+                INNER JOIN courses c
+                    ON c.id = l.course_id
+                INNER JOIN class_members cm
+                    ON cm.user_id = ?
+                INNER JOIN users u
+                    ON u.id = cm.user_id AND u.deleted_at IS NULL
+                INNER JOIN class_courses cc
+                    ON cc.course_id = l.course_id AND cc.class_id = cm.class_id
+                LEFT JOIN lesson_release lr
+                    ON lr.lesson_id = l.id AND lr.class_id = cm.class_id
+             WHERE l.id = ?
+                AND l.course_id = ?
+                AND l.deleted_at IS NULL
+                AND c.deleted_at IS NULL
+                AND (lr.available_from IS NULL OR lr.available_from <= ?)`;
+
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [
+        userId,
+        lessonId,
+        courseId,
+        now,
+    ]);
+
+    return rows.length > 0 ? toLessonMetadata(rows[0]) : null;
 }

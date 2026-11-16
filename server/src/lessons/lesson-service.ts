@@ -4,14 +4,24 @@ import {
     findLessonById,
     saveNewLesson,
     updateLessonInDb,
+    findLessonAvailableToStudent
 } from "./lesson-repository";
-import type { NewLesson, Lesson } from "./lesson-types";
+import type {
+    NewLesson,
+    Lesson,
+    UpdateLessonContent,
+    LessonContentDocument,
+    LessonAndContent,
+    LessonMetadata,
+} from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
 
 import {
     saveNewLessonContent,
     deleteLessonContent,
     replaceLessonContent,
+    findLessonContentByLessonId,
+    LESSON_CONTENT_SCHEMA_VERSION,
 } from "./lesson-content-repository";
 import {
     FailToCreateLessonDocument,
@@ -19,13 +29,16 @@ import {
     LessonNotFoundError,
     FailToUpdateLessonDocument,
 } from "./lesson-error";
-import type { RamErrorOptions } from "../errors/ram-error";
 import {
     lessonContentSchema,
     lessonContentDraftSchema,
 } from "./lessons-content/lesson-content-schema";
 import { parseHtml } from "../html/html-parser";
-import { EmptyLessonContentError } from "./lessons-content/lesson-content-error";
+import {
+    EmptyLessonContentError,
+    LessonContentConflictError,
+    UnsupportedLessonSchemaVersionError,
+} from "./lessons-content/lesson-content-error";
 import { normalizeLessonContent } from "./lessons-content/lesson-content-normalize";
 
 async function saveMongoLesson(
@@ -36,8 +49,7 @@ async function saveMongoLesson(
     try {
         await saveNewLessonContent(db, lessonId, content);
     } catch (error) {
-        const options: RamErrorOptions = { cause: error };
-        throw new FailToCreateLessonDocument(options);
+        throw new FailToCreateLessonDocument({ cause: error });
     }
 }
 
@@ -45,10 +57,17 @@ async function updateMongoLesson(
     db: Db,
     lessonId: number,
     content: LessonContent,
-) {
+    expectedUpdatedAt: Date | null,
+): Promise<LessonContentDocument> {
     try {
-        await replaceLessonContent(db, lessonId, content);
+        return await replaceLessonContent(
+            db,
+            lessonId,
+            content,
+            expectedUpdatedAt,
+        );
     } catch (error) {
+        if (error instanceof LessonContentConflictError) throw error;
         throw new FailToUpdateLessonDocument({ cause: error });
     }
 }
@@ -131,16 +150,83 @@ export async function updateLessonContent(
     pool: Pool,
     db: Db,
     lessonId: number,
-    content: unknown,
-) {
+    body: UpdateLessonContent,
+): Promise<LessonContentDocument> {
     const lesson = await findLessonById(pool, lessonId);
     if (!lesson) throw new LessonNotFoundError(lessonId);
 
-    const draft = parseDraftContent(content); // shape only
+    checkContentSchema(body);
+
+    const draft = parseDraftContent(body.blocks); // shape only
     const normalized = normalizeLessonContent(draft); // drop / trim / collapse
     if (normalized.length === 0) throw new EmptyLessonContentError();
     const valid = parseLessonContent(normalized); // strict: safe URLs, min(1), spans
+    
+    const expectedUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : null;
+    return await updateMongoLesson(db, lessonId, valid, expectedUpdatedAt); // normalized, so the editor can resync
+}
 
-    await updateMongoLesson(db, lessonId, valid);
-    return valid; // normalized, so the editor can resync
+export function checkContentSchema(body: UpdateLessonContent): void {
+    if (body.schemaVersion !== LESSON_CONTENT_SCHEMA_VERSION) {
+        throw new UnsupportedLessonSchemaVersionError(
+            body.schemaVersion,
+            LESSON_CONTENT_SCHEMA_VERSION,
+        );
+    }
+}
+
+export async function getLesson(
+    pool: Pool,
+    db: Db,
+    lessonId: number,
+): Promise<LessonAndContent> {
+    const lesson = await findLessonById(pool, lessonId);
+    if (!lesson) throw new LessonNotFoundError(lessonId);
+
+    // no class context for an admin: no release date to read
+    return withContent(db, { ...lesson, availableFrom: null });
+}
+
+// shared with the future student version: it will check access, then build its own metadata
+async function withContent(
+    db: Db,
+    metadata: LessonMetadata,
+): Promise<LessonAndContent> {
+    const stored = await findLessonContentByLessonId(db, metadata.id);
+    const content = stored
+        ? {
+              schemaVersion: stored.schemaVersion,
+              updatedAt: stored.updatedAt,
+              blocks: stored.blocks,
+          }
+        : {
+              schemaVersion: LESSON_CONTENT_SCHEMA_VERSION,
+              updatedAt: null,
+              blocks: [],
+          };
+
+    return { metadata, content };
+}
+
+export async function studentGetLesson(
+    pool: Pool,
+    db: Db,
+    userId: number,
+    courseId: number,
+    lessonId: number,
+): Promise<LessonAndContent> {
+    // one query answers the whole access question: class, course assignment,
+    // archived flags, lesson in that course, release date reached
+    const metadata = await findLessonAvailableToStudent(
+        pool,
+        userId,
+        courseId,
+        lessonId,
+        new Date(),
+    );
+
+    // null means no access, whatever the reason: always the same 404
+    if (!metadata) throw new LessonNotFoundError(lessonId);
+
+    return withContent(db, metadata);
 }

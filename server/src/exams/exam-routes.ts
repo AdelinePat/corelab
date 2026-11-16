@@ -2,7 +2,6 @@ import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
 import { importExamFromCsv } from './exam-service';
 import { importExamSchema } from './exam-schemas';
-import type { ExamSettings } from './exam-types';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import {
@@ -12,20 +11,15 @@ import {
 } from '../auth/auth-middleware';
 import { Role } from '../users/user-types';
 
-// the user routes already teach Fastify to read text/csv: only add it if it is missing
-function addCsvParser(app: FastifyInstance) {
-    if (app.hasContentTypeParser('text/csv')) return;
-
-    app.addContentTypeParser(
-        'text/csv',
-        { parseAs: 'string', bodyLimit: 1_000_000 }, // size limit, ~1 MB
-        (req, body, done) => done(null, body), // body is already a UTF-8 string
-    );
-}
+type ImportExamRequest = {
+    title: string;
+    passThreshold: number;
+    file: Buffer;
+};
 
 function importExamRoute(app: FastifyInstance, pool: Pool) {
-    app.post<{ Querystring: ExamSettings }>(
-        '/api/exams/import',
+    app.post<{ Params: { lessonId: number }; Body: ImportExamRequest }>(
+        '/api/lessons/:lessonId/exam/import',
         {
             schema: importExamSchema,
             onRequest: [
@@ -35,18 +29,21 @@ function importExamRoute(app: FastifyInstance, pool: Pool) {
             ],
         },
         async (request, reply) => {
-            if (typeof request.body !== 'string') {
+            const { title, passThreshold, file } = request.body;
+
+            // A plain text field named "file" would arrive as a string, not a Buffer
+            if (!Buffer.isBuffer(file)) {
                 throw new RamError(
                     ErrorCode.UnsupportedMediaType,
-                    'The request body must be a CSV file (Content-Type: text/csv)',
+                    'The "file" field must be an uploaded CSV file',
                 );
             }
 
-            const { lessonId, title, passThreshold } = request.query;
+            const csv = new TextDecoder().decode(file); // bytes to text
             const created = await importExamFromCsv(
                 pool,
-                { lessonId, title, passThreshold },
-                request.body,
+                { lessonId: request.params.lessonId, title, passThreshold },
+                csv,
             );
             return reply.code(201).send(created);
         },
@@ -54,6 +51,5 @@ function importExamRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
-    addCsvParser(app);
     importExamRoute(app, pool);
 }

@@ -8,8 +8,21 @@ import {
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
 import { courseIdSchema } from "../courses/course-routes";
-import type { NewLesson, Lesson, UpdateLesson } from "./lesson-types";
-import { importLessonFromHtml, updateLessonMetadata, updateLessonContent } from "./lesson-service";
+import type {
+    NewLesson,
+    Lesson,
+    UpdateLesson,
+    UpdateLessonContent,
+} from "./lesson-types";
+import {
+    importLessonFromHtml,
+    updateLessonMetadata,
+    updateLessonContent,
+    getLesson,
+    studentGetLesson,
+} from "./lesson-service";
+import RamError from "../errors/ram-error";
+import { ErrorCode } from "../errors/error-code";
 
 const importLessonSchema = {
     params: courseIdSchema.params,
@@ -61,6 +74,20 @@ const updateLessonSchema = {
     },
 };
 
+const updateLessonContentSchema = {
+    ...lessonIdSchema,
+    body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["schemaVersion", "updatedAt", "blocks"],
+        properties: {
+            schemaVersion: { type: "integer", minimum: 1 },
+            updatedAt: { type: ["string", "null"], format: "date-time" },
+            blocks: { type: "array", maxItems: 1000 }, // size only, zod does the rest
+        },
+    },
+};
+
 function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.post<{ Params: { courseId: number }; Body: ImportLessonRequest }>(
         "/api/courses/:courseId/lessons/import",
@@ -74,6 +101,14 @@ function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
         },
         async (request, reply) => {
             const { title, position, file } = request.body;
+            
+            if (!Buffer.isBuffer(file)) {
+                throw new RamError(
+                    ErrorCode.UnsupportedMediaType,
+                    'The "file" field must be an uploaded HTML file',
+                );
+            }
+
             const html = new TextDecoder().decode(file); // bytes to text
             const lesson: NewLesson = {
                 courseId: request.params.courseId,
@@ -114,13 +149,8 @@ function updateLessonRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-const updateLessonContentSchema = {
-    ...lessonIdSchema,
-    body: { type: "array", maxItems: 1000 }, // shape and size only, zod does the rest
-};
-
 function updateLessonContentRoute(app: FastifyInstance, pool: Pool, db: Db) {
-    app.put<{ Params: { lessonId: number }; Body: unknown }>(
+    app.put<{ Params: { lessonId: number }; Body: UpdateLessonContent }>(
         "/api/lessons/:lessonId/content",
         {
             schema: updateLessonContentSchema,
@@ -142,8 +172,65 @@ function updateLessonContentRoute(app: FastifyInstance, pool: Pool, db: Db) {
     );
 }
 
+function getLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
+    app.get<{ Params: { lessonId: number } }>(
+        "/api/lessons/:lessonId",
+        {
+            schema: lessonIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const lesson = await getLesson(pool, db, request.params.lessonId);
+            return reply.code(200).send(lesson);
+        },
+    );
+}
+
+const studentLessonSchema = {
+    params: {
+        type: "object",
+        required: ["courseId", "lessonId"],
+        properties: {
+            courseId: { type: "integer", minimum: 1 },
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+};
+
+function studentGetLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
+    app.get<{ Params: { courseId: number; lessonId: number } }>(
+        "/api/me/courses/:courseId/lessons/:lessonId",
+        {
+            schema: studentLessonSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub); // always from the token, never from the URL
+            const { courseId, lessonId } = request.params;
+            const lesson = await studentGetLesson(
+                pool,
+                db,
+                userId,
+                courseId,
+                lessonId,
+            );
+            return reply.code(200).send(lesson);
+        },
+    );
+}
+
 export function registerLessonRoutes(app: FastifyInstance, pool: Pool, db: Db) {
     importLessonRoute(app, pool, db);
     updateLessonRoute(app, pool);
-    updateLessonContentRoute(app, pool, db)
+    updateLessonContentRoute(app, pool, db);
+    getLessonRoute(app, pool, db);
+    studentGetLessonRoute(app, pool, db);
 }
