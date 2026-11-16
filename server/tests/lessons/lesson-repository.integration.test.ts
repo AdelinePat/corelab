@@ -23,6 +23,7 @@ import {
     hardDeleteLesson,
     updateLessonInDb,
     findLessonAvailableToStudent,
+    softDeleteLessonInDb
 } from "../../src/lessons/lesson-repository";
 import { saveNewCourse } from "../../src/courses/course-repository";
 import { CourseNotFoundError } from "../../src/courses/course-error";
@@ -724,5 +725,102 @@ describe("findLessonAvailableToStudent", () => {
                 NOW,
             ),
         ).toBeNull();
+    });
+});
+
+describe("softDeleteLessonInDb", () => {
+    // raw read: does not depend on findLessonById, which hides archived lessons
+    async function readDeletedAt(lessonId: number) {
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT deleted_at FROM lessons WHERE id = ?",
+            [lessonId],
+        );
+        return rows[0]; // undefined when the row does not exist
+    }
+
+    it("should archive the lesson and return true when it exists", async () => {
+        // Arrange
+        const courseId = await saveNewCourse(connection, newCourse);
+        const id = await saveNewLesson(connection, buildNewLesson(courseId));
+
+        // Act
+        const wasDeleted = await softDeleteLessonInDb(connection, id);
+
+        // Assert
+        const row = await readDeletedAt(id);
+        expect(wasDeleted).toBe(true);
+        expect(row).toBeDefined(); // the row is still there: archived, not removed
+        expect(row.deleted_at).not.toBeNull();
+    });
+
+    it("should hide the lesson from findLessonById once archived", async () => {
+        // Arrange
+        const courseId = await saveNewCourse(connection, newCourse);
+        const id = await saveNewLesson(connection, buildNewLesson(courseId));
+
+        // Act
+        await softDeleteLessonInDb(connection, id);
+
+        // Assert
+        expect(await findLessonById(connection, id)).toBeNull();
+    });
+
+    it("should return false when the lesson id is unknown", async () => {
+        // Act
+        const wasDeleted = await softDeleteLessonInDb(connection, 0);
+
+        // Assert
+        expect(wasDeleted).toBe(false);
+    });
+
+    it("should return false and keep the original date when the lesson is already archived", async () => {
+        // Arrange
+        const courseId = await saveNewCourse(connection, newCourse);
+        const id = await saveNewLesson(connection, buildNewLesson(courseId));
+        await connection.execute(
+            "UPDATE lessons SET deleted_at = '2020-01-01 00:00:00' WHERE id = ?",
+            [id],
+        );
+
+        // Act
+        const wasDeleted = await softDeleteLessonInDb(connection, id);
+
+        // Assert: formatted by MySQL, so the check does not depend on timezone conversion
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT DATE_FORMAT(deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at FROM lessons WHERE id = ?",
+            [id],
+        );
+        expect(wasDeleted).toBe(false);
+        expect(rows[0].deleted_at).toBe("2020-01-01 00:00:00");
+    });
+
+    it("should only archive the requested lesson", async () => {
+        // Arrange
+        const courseId = await saveNewCourse(connection, newCourse);
+        const archivedId = await saveNewLesson(connection, buildNewLesson(courseId));
+        const keptId = await saveNewLesson(connection, buildNewLesson(courseId));
+
+        // Act
+        await softDeleteLessonInDb(connection, archivedId);
+
+        // Assert
+        expect((await readDeletedAt(archivedId)).deleted_at).not.toBeNull();
+        expect((await readDeletedAt(keptId)).deleted_at).toBeNull();
+    });
+
+    it("should not archive the course the lesson belongs to", async () => {
+        // Arrange
+        const courseId = await saveNewCourse(connection, newCourse);
+        const id = await saveNewLesson(connection, buildNewLesson(courseId));
+
+        // Act
+        await softDeleteLessonInDb(connection, id);
+
+        // Assert
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT deleted_at FROM courses WHERE id = ?",
+            [courseId],
+        );
+        expect(rows[0].deleted_at).toBeNull();
     });
 });
