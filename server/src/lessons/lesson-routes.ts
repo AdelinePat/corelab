@@ -21,6 +21,8 @@ import {
     getLesson,
     studentGetLesson,
 } from "./lesson-service";
+import RamError from "../errors/ram-error";
+import { ErrorCode } from "../errors/error-code";
 
 const importLessonSchema = {
     params: courseIdSchema.params,
@@ -99,6 +101,14 @@ function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
         },
         async (request, reply) => {
             const { title, position, file } = request.body;
+            
+            if (!Buffer.isBuffer(file)) {
+                throw new RamError(
+                    ErrorCode.UnsupportedMediaType,
+                    'The "file" field must be an uploaded HTML file',
+                );
+            }
+
             const html = new TextDecoder().decode(file); // bytes to text
             const lesson: NewLesson = {
                 courseId: request.params.courseId,
