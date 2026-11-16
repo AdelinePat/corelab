@@ -19,23 +19,27 @@ import {
     findAllCoursesByIds,
 } from "../../src/courses/course-repository";
 
-// test-helpers/seed.ts
-export async function loadSeedIds(
-    pool: Pool,
-    table: string,
-): Promise<Set<number>> {
-    const [rows] = await pool.execute<RowDataPacket[]>(
-        `SELECT id FROM ${table}`,
-    );
-    return new Set(rows.map((r) => r.id));
-}
+import { loadSeedIds, withoutSeed } from "../helpers/seed";
 
-export function withoutSeed<T extends { id: number }>(
-    rows: T[],
-    seed: Set<number>,
-): T[] {
-    return rows.filter((r) => !seed.has(r.id));
-}
+let seedIds: Set<number>;
+
+// test-helpers/seed.ts
+// export async function loadSeedIds(
+//     pool: Pool,
+//     table: string,
+// ): Promise<Set<number>> {
+//     const [rows] = await pool.execute<RowDataPacket[]>(
+//         `SELECT id FROM ${table}`,
+//     );
+//     return new Set(rows.map((r) => r.id));
+// }
+
+// export function withoutSeed<T extends { id: number }>(
+//     rows: T[],
+//     seed: Set<number>,
+// ): T[] {
+//     return rows.filter((r) => !seed.has(r.id));
+// }
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -57,6 +61,7 @@ afterAll(async () => {
 beforeEach(async () => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
+    seedIds = await loadSeedIds(connection, "courses");
 });
 
 afterEach(async () => {
@@ -150,7 +155,10 @@ describe("findAllActiveCourses", () => {
         const id = await saveNewCourse(connection, newCourse);
         const id2 = await saveNewCourse(connection, newCourse2);
         // Act
-        const courses = await findAllActiveCourses(connection);
+        const courses = withoutSeed(
+            await findAllActiveCourses(connection),
+            seedIds,
+        );
 
         // Assert
         expect(courses).toEqual([
@@ -169,7 +177,7 @@ describe("findAllActiveCourses", () => {
 
     it("should return empty array when no active courses exist", async () => {
         // Act
-        const courses = await findAllActiveCourses(pool);
+        const courses = withoutSeed(await findAllActiveCourses(pool), seedIds);
 
         // Assert
         expect(courses).toEqual([]);
@@ -229,9 +237,9 @@ describe("findAllCoursesByIds", () => {
         );
 
         // Act
-        const courses = await findAllCoursesByIds(
-            connection,
-            new Set([id, id2]),
+        const courses = withoutSeed(
+            await findAllCoursesByIds(connection, new Set([id, id2])),
+            seedIds,
         );
 
         // Assert
@@ -253,7 +261,10 @@ describe("findAllCoursesByIds", () => {
 
     it("should return empty array when empty set is passed", async () => {
         // Act
-        const courses = await findAllCoursesByIds(pool, new Set());
+        const courses = withoutSeed(
+            await findAllCoursesByIds(pool, new Set()),
+            seedIds,
+        );
 
         // Assert
         expect(courses).toEqual([]);

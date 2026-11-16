@@ -17,6 +17,9 @@ import {
     findAllClasses,
 } from "../../src/classes/class-repository";
 import { ClassAlreadyExistsError } from "../../src/classes/class-error";
+import { loadSeedIds, withoutSeed } from "../helpers/seed";
+
+let seedIds: Set<number>;
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -39,6 +42,7 @@ afterAll(async () => {
 beforeEach(async () => {
     connection = await pool.getConnection();
     await connection.beginTransaction();
+    seedIds = await loadSeedIds(connection, "classes");
 });
 
 afterEach(async () => {
@@ -132,7 +136,10 @@ describe("findAllClasses", () => {
         const id2 = await saveNewClass(connection, newClass2);
 
         // Act
-        const classrooms = await findAllClasses(connection);
+        const classrooms = withoutSeed(
+            await findAllClasses(connection),
+            seedIds,
+        );
 
         // Assert
         expect(classrooms).not.toBeNull();
@@ -150,7 +157,10 @@ describe("findAllClasses", () => {
 
     it("should return empty array when no class saved in db", async () => {
         // Act
-        const classrooms = await findAllClasses(connection);
+        const classrooms = withoutSeed(
+            await findAllClasses(connection),
+            seedIds,
+        );
 
         // Assert
         expect(classrooms).toEqual([]);
