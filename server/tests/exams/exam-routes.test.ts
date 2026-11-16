@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import FormData from "form-data";
 import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
-import { buildApp } from "../../src/app";
+import { buildApp, MAX_UPLOAD_BYTES } from "../../src/app";
+import { MAX_PASS_THRESHOLD } from "../../src/exams/exam-schemas";
 import { importExamFromCsv } from "../../src/exams/exam-service";
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
@@ -12,7 +14,7 @@ vi.mock("../../src/exams/exam-service", () => ({
     importExamFromCsv: vi.fn(),
 }));
 
-describe("POST /api/exams/import", () => {
+describe("POST /api/lessons/:lessonId/exam/import", () => {
     let app: ReturnType<typeof buildApp>;
     let token: string;
 
@@ -34,15 +36,15 @@ describe("POST /api/exams/import", () => {
             password: "mongo-password",
         },
     };
-    const URL =
-        "/api/exams/import?lessonId=12&title=PHP%20basics&passThreshold=70";
+
+    const lessonId = 12;
     const CSV =
         "question_number;question;choice;is_correct\n" +
         "1;What is PHP?;A programming language;true\n" +
         "1;What is PHP?;A database;false";
     const CREATED_EXAM = {
         examId: 8,
-        lessonId: 12,
+        lessonId,
         version: 1,
         passThreshold: 70,
     };
@@ -62,46 +64,167 @@ describe("POST /api/exams/import", () => {
         await app.close();
     });
 
-    function adminHeaders(contentType: string) {
-        return {
-            authorization: `Bearer ${token}`,
-            "content-type": contentType,
-        };
+    type UploadOptions = {
+        fields?: Record<string, string>; // form fields are always text
+        file?: Buffer | null; // null: send no file at all
+        textFile?: string; // send "file" as a plain text field instead of a file part
+        lessonId?: number | string;
+    };
+
+    function importExamRequest(jwt: string | null, options: UploadOptions = {}) {
+        const {
+            fields = { title: "PHP basics", passThreshold: "70" },
+            file = Buffer.from(CSV),
+            textFile,
+            lessonId: id = lessonId,
+        } = options;
+
+        const form = new FormData();
+        for (const [name, value] of Object.entries(fields)) {
+            form.append(name, value);
+        }
+        if (textFile !== undefined) {
+            form.append("file", textFile); // no filename: arrives as a string
+        } else if (file !== null) {
+            form.append("file", file, { filename: "exam.csv" });
+        }
+
+        return app.inject({
+            method: "POST",
+            url: `/api/lessons/${id}/exam/import`,
+            // getHeaders() carries the multipart boundary
+            headers: {
+                ...form.getHeaders(),
+                ...(jwt ? { authorization: `Bearer ${jwt}` } : {}),
+            },
+            payload: form.getBuffer(),
+        });
+    }
+
+    // The 3rd argument of the service is the csv text
+    function csvGivenToService(): string {
+        return vi.mocked(importExamFromCsv).mock.calls[0][2];
     }
 
     // ---------- the case where everything goes well ----------
 
-    it("should answer 201 with the created exam when the request is valid", async () => {
+    it("should answer 201 with the created exam and give the settings and the csv text to the service", async () => {
         // Arrange
         vi.mocked(importExamFromCsv).mockResolvedValue(CREATED_EXAM);
 
         // Act
-        const response = await app.inject({
-            method: "POST",
-            url: URL,
-            headers: adminHeaders("text/csv"),
-            payload: CSV,
+        const response = await importExamRequest(token);
+
+        // Assert
+        // lessonId and passThreshold reach the service as numbers: the schema converts the text values
+        expect(importExamFromCsv).toHaveBeenCalledOnce();
+        expect(importExamFromCsv).toHaveBeenCalledWith(
+            expect.anything(),
+            { lessonId, title: "PHP basics", passThreshold: 70 },
+            CSV,
+        );
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(CREATED_EXAM);
+    });
+
+    it("should decode accented characters as UTF-8", async () => {
+        // Arrange
+        vi.mocked(importExamFromCsv).mockResolvedValue(CREATED_EXAM);
+        const csv =
+            "question_number;question;choice;is_correct\n1;Qu'est-ce que PHP ?;Un langage de programmation;true";
+
+        // Act
+        await importExamRequest(token, { file: Buffer.from(csv) });
+
+        // Assert
+        expect(csvGivenToService()).toBe(csv);
+    });
+
+    it("should drop the byte-order mark Excel puts at the start of a UTF-8 file", async () => {
+        // Arrange
+        vi.mocked(importExamFromCsv).mockResolvedValue(CREATED_EXAM);
+        // EF BB BF: 3 invisible bytes meaning "this file is UTF-8"
+        const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
+        const file = Buffer.concat([byteOrderMark, Buffer.from(CSV)]);
+
+        // Act
+        await importExamRequest(token, { file });
+
+        // Assert
+        // a leftover mark would glue an invisible character to the "question_number" header
+        expect(csvGivenToService()).toBe(CSV);
+    });
+
+    it("should accept the pass threshold bounds (0 and the maximum)", async () => {
+        // Arrange
+        vi.mocked(importExamFromCsv).mockResolvedValue(CREATED_EXAM);
+
+        // Act
+        const lowest = await importExamRequest(token, {
+            fields: { title: "PHP basics", passThreshold: "0" },
+        });
+        const highest = await importExamRequest(token, {
+            fields: {
+                title: "PHP basics",
+                passThreshold: String(MAX_PASS_THRESHOLD),
+            },
         });
 
         // Assert
-        expect(response.statusCode).toBe(201);
-        expect(response.json()).toEqual(CREATED_EXAM);
-        expect(importExamFromCsv).toHaveBeenCalledWith(
-            expect.anything(),
-            { lessonId: 12, title: "PHP basics", passThreshold: 70 },
-            CSV,
-        );
+        expect(lowest.statusCode).toBe(201);
+        expect(highest.statusCode).toBe(201);
     });
 
     // ---------- the cases where something is wrong ----------
 
-    it("should answer 400 when lessonId is missing from the query", async () => {
+    it.each<[string, UploadOptions]>([
+        ["the file is missing", { file: null }],
+        ["the title is missing", { fields: { passThreshold: "70" } }],
+        ["the title is empty", { fields: { title: "", passThreshold: "70" } }],
+        [
+            "the title is too long",
+            { fields: { title: "a".repeat(256), passThreshold: "70" } },
+        ],
+        ["the passThreshold is missing", { fields: { title: "PHP basics" } }],
+        [
+            "the passThreshold is negative",
+            { fields: { title: "PHP basics", passThreshold: "-1" } },
+        ],
+        [
+            "the passThreshold is above the maximum",
+            {
+                fields: {
+                    title: "PHP basics",
+                    passThreshold: String(MAX_PASS_THRESHOLD + 1),
+                },
+            },
+        ],
+        [
+            "the passThreshold is not an integer",
+            { fields: { title: "PHP basics", passThreshold: "70.5" } },
+        ],
+        [
+            "the passThreshold is not a number",
+            { fields: { title: "PHP basics", passThreshold: "abc" } },
+        ],
+        ["the lessonId is not a number", { lessonId: "abc" }],
+        ["the lessonId is 0", { lessonId: 0 }],
+    ])("should answer 400 when %s", async (_name, options) => {
+        // Act
+        const response = await importExamRequest(token, options);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(importExamFromCsv).not.toHaveBeenCalled();
+    });
+
+    it("should answer 400 when the body is JSON instead of a file upload", async () => {
         // Act
         const response = await app.inject({
             method: "POST",
-            url: "/api/exams/import?title=PHP%20basics&passThreshold=70",
-            headers: adminHeaders("text/csv"),
-            payload: CSV,
+            url: `/api/lessons/${lessonId}/exam/import`,
+            headers: { authorization: `Bearer ${token}` },
+            payload: { title: "PHP basics", passThreshold: 70 },
         });
 
         // Assert
@@ -109,31 +232,60 @@ describe("POST /api/exams/import", () => {
         expect(importExamFromCsv).not.toHaveBeenCalled();
     });
 
-    it("should answer 400 when passThreshold is above 100", async () => {
+    it("should answer 415 when 'file' is a plain text field instead of an uploaded file", async () => {
+        // Act
+        const response = await importExamRequest(token, { textFile: CSV });
+
+        // Assert
+        expect(response.statusCode).toBe(415);
+        expect(response.json().code).toBe(ErrorCode.UnsupportedMediaType);
+        expect(importExamFromCsv).not.toHaveBeenCalled();
+    });
+
+    it("should answer 415 when the body is a raw text/csv (the old format)", async () => {
         // Act
         const response = await app.inject({
             method: "POST",
-            url: "/api/exams/import?lessonId=12&title=PHP%20basics&passThreshold=150",
-            headers: adminHeaders("text/csv"),
+            url: `/api/lessons/${lessonId}/exam/import`,
+            headers: {
+                authorization: `Bearer ${token}`,
+                "content-type": "text/csv",
+            },
             payload: CSV,
         });
 
         // Assert
-        expect(response.statusCode).toBe(400);
+        expect(response.statusCode).toBe(415);
         expect(importExamFromCsv).not.toHaveBeenCalled();
     });
 
-    it("should answer 415 when the body is not a CSV file", async () => {
+    it("should answer 415 when the content type is not supported", async () => {
         // Act
         const response = await app.inject({
             method: "POST",
-            url: URL,
-            headers: adminHeaders("application/xml"),
+            url: `/api/lessons/${lessonId}/exam/import`,
+            headers: {
+                authorization: `Bearer ${token}`,
+                "content-type": "application/xml",
+            },
             payload: "<exam></exam>",
         });
 
         // Assert
         expect(response.statusCode).toBe(415);
+        expect(importExamFromCsv).not.toHaveBeenCalled();
+    });
+
+    it("should answer 413 when the file is larger than the upload limit", async () => {
+        // Arrange
+        const file = Buffer.alloc(MAX_UPLOAD_BYTES + 1, "a");
+
+        // Act
+        const response = await importExamRequest(token, { file });
+
+        // Assert
+        expect(response.statusCode).toBe(413);
+        expect(importExamFromCsv).not.toHaveBeenCalled();
     });
 
     it("should answer 422 with the row errors when the service throws ValidationFailed", async () => {
@@ -150,12 +302,7 @@ describe("POST /api/exams/import", () => {
         );
 
         // Act
-        const response = await app.inject({
-            method: "POST",
-            url: URL,
-            headers: adminHeaders("text/csv"),
-            payload: CSV,
-        });
+        const response = await importExamRequest(token);
 
         // Assert
         expect(response.statusCode).toBe(422);
@@ -166,14 +313,11 @@ describe("POST /api/exams/import", () => {
         });
     });
 
+    // ---------- rights ----------
+
     it("should answer 401 when no token is sent", async () => {
         // Act
-        const response = await app.inject({
-            method: "POST",
-            url: URL,
-            headers: { "content-type": "text/csv" }, // no authorization header
-            payload: CSV,
-        });
+        const response = await importExamRequest(null);
 
         // Assert
         expect(response.statusCode).toBe(401);
@@ -189,18 +333,29 @@ describe("POST /api/exams/import", () => {
         });
 
         // Act
-        const response = await app.inject({
-            method: "POST",
-            url: URL,
-            headers: {
-                authorization: `Bearer ${studentToken}`,
-                "content-type": "text/csv",
-            },
-            payload: CSV,
-        });
+        const response = await importExamRequest(studentToken);
 
         // Assert
         expect(response.statusCode).toBe(403);
+        expect(importExamFromCsv).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 PASSWORD_CHANGE_REQUIRED when the admin has not changed the password yet", async () => {
+        // Arrange
+        const flaggedToken = app.jwt.sign({
+            sub: "1",
+            role: Role.Admin,
+            mustChangePassword: true,
+        });
+
+        // Act
+        const response = await importExamRequest(flaggedToken);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.PasswordChangeRequired,
+        });
         expect(importExamFromCsv).not.toHaveBeenCalled();
     });
 });

@@ -71,25 +71,68 @@ describe("parseExamQuestions", () => {
     });
 
     // business rule: only one correct answer per question
-    it("should report the question when it has two correct choices", () => {
+    // business rule: several correct answers are allowed
+    it("should accept a question with several correct choices", () => {
         const rows = [
             header,
             ["1", "What is PHP?", "A programming language", "true"],
-            ["1", "What is PHP?", "A database", "true"],
+            ["1", "What is PHP?", "A scripting language", "true"],
+            ["1", "What is PHP?", "A database", "false"],
+        ];
+
+        expect(parseExamQuestions(rows)).toEqual({
+            ok: true,
+            items: [
+                {
+                    prompt: "What is PHP?",
+                    choices: [
+                        { label: "A programming language", isCorrect: true },
+                        { label: "A scripting language", isCorrect: true },
+                        { label: "A database", isCorrect: false },
+                    ],
+                },
+            ],
+        });
+    });
+
+    // business rule: at least one correct answer
+    it("should report the question when it has no correct choice", () => {
+        const rows = [
+            header,
+            ["1", "What is PHP?", "A database", "false"],
+            ["1", "What is PHP?", "A web server", "false"],
         ];
 
         expect(parseExamQuestions(rows)).toEqual({
             ok: false,
             errors: [
                 {
-                    line: 2, // line where question 1 starts in the file
-                    message:
-                        "question 1 must have exactly one correct choice, found 2",
+                    line: 2,
+                    message: "question 1 must have at least one correct choice",
                 },
             ],
         });
     });
 
+    // business rule: at least one incorrect answer
+    it("should report the question when all its choices are correct", () => {
+        const rows = [
+            header,
+            ["1", "What is PHP?", "A programming language", "true"],
+            ["1", "What is PHP?", "A scripting language", "true"],
+        ];
+
+        expect(parseExamQuestions(rows)).toEqual({
+            ok: false,
+            errors: [
+                {
+                    line: 2,
+                    message:
+                        "question 1 must have at least one incorrect choice",
+                },
+            ],
+        });
+    });
     // business rule: a question needs at least 2 choices
     it("should report the question when it has only one choice", () => {
         const rows = [
