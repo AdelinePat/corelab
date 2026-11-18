@@ -46,3 +46,14 @@ export const updatePassThresholdSchema = {
         },
     },
 };
+
+// GET /api/exams/:examId and GET /api/me/exams/:examId
+export const examIdSchema = {
+    params: {
+        type: "object",
+        required: ["examId"],
+        properties: {
+            examId: { type: "integer", minimum: 1 },
+        },
+    },
+};

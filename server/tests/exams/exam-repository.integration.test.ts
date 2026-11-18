@@ -1,4 +1,9 @@
-import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
+import type {
+    Pool,
+    PoolConnection,
+    ResultSetHeader,
+    RowDataPacket,
+} from "mysql2/promise";
 import {
     describe,
     it,
@@ -16,7 +21,12 @@ import {
     saveExamWithQuestions,
     findExamById,
     updateExamPassThreshold,
+    findQuestionsByExamId,
+    findLatestExamByLessonId,
+    findPreviousLessonId,
+    hasPassedLessonExam,
 } from "../../src/exams/exam-repository";
+import { softDeleteLessonInDb } from "../../src/lessons/lesson-repository";
 import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
 import type { NewExam } from "../../src/exams/exam-types";
 
@@ -217,5 +227,219 @@ describe("updateExamPassThreshold", () => {
         const untouched = await findExamById(connection, first.examId);
         expect(updated?.passThreshold).toBe(85);
         expect(untouched?.passThreshold).toBe(70);
+    });
+});
+
+describe("findQuestionsByExamId", () => {
+    it("should return the questions with their choices in import order", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+        const created = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        const questions = await findQuestionsByExamId(
+            connection,
+            created.examId,
+        );
+
+        // Assert
+        // the ids come from the database, so we only check that they are numbers
+        expect(questions).toEqual([
+            {
+                questionId: expect.any(Number),
+                prompt: "What is PHP?",
+                choices: [
+                    {
+                        choiceId: expect.any(Number),
+                        label: "A programming language",
+                        isCorrect: true,
+                    },
+                    {
+                        choiceId: expect.any(Number),
+                        label: "A database",
+                        isCorrect: false,
+                    },
+                ],
+            },
+            {
+                questionId: expect.any(Number),
+                prompt: "What is SQL?",
+                choices: [
+                    {
+                        choiceId: expect.any(Number),
+                        label: "A query language",
+                        isCorrect: true,
+                    },
+                    {
+                        choiceId: expect.any(Number),
+                        label: "An operating system",
+                        isCorrect: false,
+                    },
+                ],
+            },
+        ]);
+    });
+
+    it("should return an empty list when the exam id is unknown", async () => {
+        // Act
+        const questions = await findQuestionsByExamId(connection, 0);
+
+        // Assert
+        expect(questions).toEqual([]);
+    });
+});
+
+describe("findLatestExamByLessonId", () => {
+    it("should return the highest version when the lesson has several", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+        await saveExamWithQuestions(connection, buildNewExam(lessonId));
+        const second = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        const latest = await findLatestExamByLessonId(connection, lessonId);
+
+        // Assert
+        expect(latest?.examId).toBe(second.examId);
+        expect(latest?.version).toBe(2);
+    });
+
+    it("should return null when the lesson has no exam", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+
+        // Act
+        const latest = await findLatestExamByLessonId(connection, lessonId);
+
+        // Assert
+        expect(latest).toBeNull();
+    });
+});
+
+describe("findPreviousLessonId", () => {
+    // one course with three lessons at positions 1, 2 and 3
+    async function createCourseWithThreeLessons() {
+        const courseId = await saveNewCourse(connection, {
+            title: "Some random course",
+            description: "trust me you'll learn something",
+        });
+        const ids: number[] = [];
+        for (const position of [1, 2, 3]) {
+            ids.push(
+                await saveNewLesson(connection, {
+                    courseId,
+                    title: `Lesson ${position}`,
+                    position,
+                }),
+            );
+        }
+        return { courseId, ids };
+    }
+
+    it("should return the lesson just before in the same course", async () => {
+        // Arrange
+        const { courseId, ids } = await createCourseWithThreeLessons();
+
+        // Act
+        const previous = await findPreviousLessonId(connection, courseId, 3);
+
+        // Assert
+        expect(previous).toBe(ids[1]);
+    });
+
+    it("should return null for the first lesson of the course", async () => {
+        // Arrange
+        const { courseId } = await createCourseWithThreeLessons();
+
+        // Act
+        const previous = await findPreviousLessonId(connection, courseId, 1);
+
+        // Assert
+        expect(previous).toBeNull();
+    });
+
+    it("should skip an archived lesson", async () => {
+        // Arrange: lesson 2 is archived, so lesson 1 comes before lesson 3
+        const { courseId, ids } = await createCourseWithThreeLessons();
+        await softDeleteLessonInDb(connection, ids[1]);
+
+        // Act
+        const previous = await findPreviousLessonId(connection, courseId, 3);
+
+        // Assert
+        expect(previous).toBe(ids[0]);
+    });
+});
+
+describe("hasPassedLessonExam", () => {
+    async function createStudent(): Promise<number> {
+        const [result] = await connection.execute<ResultSetHeader>(
+            "INSERT INTO users (lastname, firstname, email, password_hash, `role`) " +
+                "VALUES (?, ?, ?, ?, ?)",
+            ["Doe", "John", `john.${Date.now()}@mail.com`, "hash", "student"],
+        );
+        return result.insertId;
+    }
+
+    async function addAttempt(userId: number, examId: number, passed: boolean) {
+        await connection.execute(
+            "INSERT INTO exam_attempts (user_id, exam_id, score, passed) VALUES (?, ?, ?, ?)",
+            [userId, examId, passed ? 90 : 10, passed],
+        );
+    }
+
+    it("should return true when the student passed the exam", async () => {
+        // Arrange
+        const userId = await createStudent();
+        const lessonId = await createLesson();
+        const exam = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+        await addAttempt(userId, exam.examId, true);
+
+        // Act & Assert
+        expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
+            true,
+        );
+    });
+
+    it("should return false when the student only failed the exam", async () => {
+        // Arrange
+        const userId = await createStudent();
+        const lessonId = await createLesson();
+        const exam = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+        await addAttempt(userId, exam.examId, false);
+
+        // Act & Assert
+        expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
+            false,
+        );
+    });
+
+    it("should return true when the student passed an older version", async () => {
+        // Arrange
+        const userId = await createStudent();
+        const lessonId = await createLesson();
+        const first = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+        await saveExamWithQuestions(connection, buildNewExam(lessonId));
+        await addAttempt(userId, first.examId, true);
+
+        // Act & Assert
+        expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
+            true,
+        );
     });
 });

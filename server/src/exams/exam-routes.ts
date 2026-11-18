@@ -1,7 +1,16 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
-import { changeExamPassThreshold, importExamFromCsv } from './exam-service';
-import { importExamSchema, updatePassThresholdSchema } from './exam-schemas';
+import {
+    changeExamPassThreshold,
+    getExamForAdmin,
+    getExamForStudent,
+    importExamFromCsv,
+} from './exam-service';
+import {
+    examIdSchema,
+    importExamSchema,
+    updatePassThresholdSchema,
+} from './exam-schemas';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import {
@@ -72,7 +81,50 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function getExamRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { examId: number } }>(
+        '/api/exams/:examId',
+        {
+            schema: examIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const exam = await getExamForAdmin(pool, request.params.examId);
+            return reply.code(200).send(exam);
+        },
+    );
+}
+
+function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { examId: number } }>(
+        '/api/me/exams/:examId',
+        {
+            schema: examIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub); // the student id comes from the token, never from the URL
+            const exam = await getExamForStudent(
+                pool,
+                userId,
+                request.params.examId,
+            );
+            return reply.code(200).send(exam);
+        },
+    );
+}
+
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
+    getExamRoute(app, pool);
+    getStudentExamRoute(app, pool);
 }

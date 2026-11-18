@@ -3,13 +3,22 @@ import type { Pool } from "mysql2/promise";
 import {
     importExamFromCsv,
     changeExamPassThreshold,
+    getExamForAdmin,
+    getExamForStudent,
 } from "../../src/exams/exam-service";
 import {
     createExam,
     findExamById,
     updateExamPassThreshold,
+    findQuestionsByExamId,
+    findLatestExamByLessonId,
+    findPreviousLessonId,
+    hasPassedLessonExam,
 } from "../../src/exams/exam-repository";
-import { findLessonById } from "../../src/lessons/lesson-repository";
+import {
+    findLessonById,
+    findLessonAvailableToStudent,
+} from "../../src/lessons/lesson-repository";
 import {
     ExamLessonNotFoundError,
     ExamNotFoundError,
@@ -21,9 +30,14 @@ vi.mock("../../src/exams/exam-repository", () => ({
     createExam: vi.fn(),
     findExamById: vi.fn(),
     updateExamPassThreshold: vi.fn(),
+    findQuestionsByExamId: vi.fn(),
+    findLatestExamByLessonId: vi.fn(),
+    findPreviousLessonId: vi.fn(),
+    hasPassedLessonExam: vi.fn(),
 }));
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
+    findLessonAvailableToStudent: vi.fn(),
 }));
 
 describe("importExamFromCsv", () => {
@@ -142,5 +156,223 @@ describe("changeExamPassThreshold", () => {
             changeExamPassThreshold(fakePool, 999, 85),
         ).rejects.toBeInstanceOf(ExamNotFoundError);
         expect(updateExamPassThreshold).not.toHaveBeenCalled();
+    });
+});
+
+// shared data for the get exam tests
+const EXAM = {
+    examId: 8,
+    lessonId: 12,
+    version: 2,
+    title: "PHP basics",
+    passThreshold: 70,
+};
+const QUESTIONS = [
+    {
+        questionId: 1,
+        prompt: "What is PHP?",
+        choices: [
+            { choiceId: 1, label: "A programming language", isCorrect: true },
+            { choiceId: 2, label: "A database", isCorrect: false },
+        ],
+    },
+];
+
+describe("getExamForAdmin", () => {
+    const fakePool = {} as Pool;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should return the exam with its questions and the correct answers", async () => {
+        // Arrange
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
+
+        // Act
+        const result = await getExamForAdmin(fakePool, 8);
+
+        // Assert
+        expect(result).toEqual({ ...EXAM, questions: QUESTIONS });
+    });
+
+    it("should throw ExamNotFoundError when the exam does not exist", async () => {
+        // Arrange
+        vi.mocked(findExamById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(getExamForAdmin(fakePool, 999)).rejects.toBeInstanceOf(
+            ExamNotFoundError,
+        );
+    });
+});
+
+describe("getExamForStudent", () => {
+    const fakePool = {} as Pool;
+    const STUDENT_ID = 5;
+    const LESSON = { id: 12, courseId: 3, title: "PHP", position: 2 };
+    const AVAILABLE = { ...LESSON, availableFrom: null };
+    const PREVIOUS_LESSON_ID = 11;
+    const PREVIOUS_EXAM = {
+        examId: 7,
+        lessonId: PREVIOUS_LESSON_ID,
+        version: 1,
+        title: "Intro",
+        passThreshold: 50,
+    };
+
+    // by default every check passes: each test breaks only one of them
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+        vi.mocked(findLatestExamByLessonId).mockImplementation(
+            async (_db, lessonId) =>
+                lessonId === EXAM.lessonId ? EXAM : PREVIOUS_EXAM,
+        );
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(AVAILABLE);
+        vi.mocked(findPreviousLessonId).mockResolvedValue(PREVIOUS_LESSON_ID);
+        vi.mocked(hasPassedLessonExam).mockResolvedValue(true);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
+    });
+
+    // ---------- the cases where the student gets the exam ----------
+
+    it("should return the exam without saying which choices are correct", async () => {
+        // Act
+        const result = await getExamForStudent(fakePool, STUDENT_ID, 8);
+
+        // Assert
+        expect(result).toEqual({
+            ...EXAM,
+            questions: [
+                {
+                    questionId: 1,
+                    prompt: "What is PHP?",
+                    choices: [
+                        { choiceId: 1, label: "A programming language" },
+                        { choiceId: 2, label: "A database" },
+                    ],
+                },
+            ],
+        });
+        expect(JSON.stringify(result)).not.toContain("isCorrect");
+    });
+
+    it("should check the access with the student id and the lesson's course", async () => {
+        // Act
+        await getExamForStudent(fakePool, STUDENT_ID, 8);
+
+        // Assert
+        expect(findLessonAvailableToStudent).toHaveBeenCalledWith(
+            fakePool,
+            STUDENT_ID,
+            LESSON.courseId,
+            LESSON.id,
+            expect.any(Date),
+        );
+    });
+
+    it("should give the exam of the first lesson without checking a previous exam", async () => {
+        // Arrange
+        vi.mocked(findPreviousLessonId).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).resolves.toMatchObject({ examId: 8 });
+        expect(hasPassedLessonExam).not.toHaveBeenCalled();
+    });
+
+    it("should give the exam when the previous lesson has no exam", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockImplementation(
+            async (_db, lessonId) => (lessonId === EXAM.lessonId ? EXAM : null),
+        );
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).resolves.toMatchObject({ examId: 8 });
+        expect(hasPassedLessonExam).not.toHaveBeenCalled();
+    });
+
+    it("should give the exam when the previous exam has a threshold of 0", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockImplementation(
+            async (_db, lessonId) =>
+                lessonId === EXAM.lessonId
+                    ? EXAM
+                    : { ...PREVIOUS_EXAM, passThreshold: 0 },
+        );
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).resolves.toMatchObject({ examId: 8 });
+        expect(hasPassedLessonExam).not.toHaveBeenCalled();
+    });
+
+    // ---------- the cases where the student gets a 404 ----------
+
+    it("should throw ExamNotFoundError when the exam does not exist", async () => {
+        // Arrange
+        vi.mocked(findExamById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 999),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+    });
+
+    it("should throw ExamNotFoundError when the exam is an old version", async () => {
+        // Arrange: the lesson's current exam is another one (id 9)
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue({
+            ...EXAM,
+            examId: 9,
+            version: 3,
+        });
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+    });
+
+    it("should throw ExamNotFoundError when the lesson is archived", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+    });
+
+    it("should throw ExamNotFoundError when the lesson is not available to the student", async () => {
+        // Arrange: wrong class, course not assigned or release date not reached
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+        expect(findQuestionsByExamId).not.toHaveBeenCalled();
+    });
+
+    it("should throw ExamNotFoundError when the previous exam is not passed", async () => {
+        // Arrange
+        vi.mocked(hasPassedLessonExam).mockResolvedValue(false);
+
+        // Act & Assert
+        await expect(
+            getExamForStudent(fakePool, STUDENT_ID, 8),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+        expect(hasPassedLessonExam).toHaveBeenCalledWith(
+            fakePool,
+            STUDENT_ID,
+            PREVIOUS_LESSON_ID,
+        );
     });
 });
