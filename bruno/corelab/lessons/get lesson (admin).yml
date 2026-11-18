@@ -1,0 +1,28 @@
+info:
+  name: Get lesson (admin)
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/{{lessonUrl}}/{{lessonId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // ASSUMPTION: the access token is in the response body under "accessToken".
+        // If your login returns it under another name, change it here.
+        if (res.getStatus() === 200 && body.content.updatedAt) {
+          bru.setEnvVar("lessonContentUpdatedAt", body.content.updatedAt, { persist: true });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

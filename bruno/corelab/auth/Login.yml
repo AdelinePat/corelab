@@ -1,0 +1,39 @@
+info:
+  name: Login
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/{{authUrl}}/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "admin.test@email.com",
+        "password": "12345678"
+      }
+      // {
+      //   "email": "lucas.martin@example.com",
+      //   "password": "lmartin-2003-04-15"
+      // }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // ASSUMPTION: the access token is in the response body under "accessToken".
+        // If your login returns it under another name, change it here.
+        if (res.getStatus() === 200 && body.accessToken) {
+          bru.setEnvVar("accessToken", body.accessToken, { persist: true });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

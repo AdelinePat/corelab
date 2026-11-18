@@ -1,0 +1,41 @@
+info:
+  name: import exams
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/{{lessonUrl}}/{{lessonId}}/exam/import"
+  body:
+    type: multipart-form
+    data:
+      - name: title
+        type: text
+        value: Docker and VM
+      - name: passThreshold
+        type: text
+        value: "7"
+      - name: file
+        type: file
+        value:
+          - fixtures/import-exam.csv
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // ASSUMPTION: the access token is in the response body under "accessToken".
+        // If your login returns it under another name, change it here.
+        if (res.getStatus() === 201 && body.examId) {
+          bru.setEnvVar("examId", body.examId, { persist: true });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

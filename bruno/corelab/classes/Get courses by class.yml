@@ -1,0 +1,16 @@
+info:
+  name: Get courses by class
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{baseUrl}}/{{classeUrl}}/{{classId}}/courses"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

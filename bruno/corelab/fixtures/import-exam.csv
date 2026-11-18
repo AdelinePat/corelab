@@ -1,0 +1,31 @@
+question_number;question;choice;is_correct
+1;What is Docker primarily used for?;Running applications in isolated containers;true
+1;What is Docker primarily used for?;Replacing the host operating system;false
+1;What is Docker primarily used for?;Physically partitioning a hard drive;false
+2;What is a Docker image?;A read-only template used to create containers;true
+2;What is a Docker image?;A running instance of a container;false
+2;What is a Docker image?;A virtual machine's physical disk;false
+3;Which command starts a container from an image?;docker run;true
+3;Which command starts a container from an image?;docker build;false
+3;Which command starts a container from an image?;docker push;false
+4;What is a key characteristic of a virtual machine?;It runs a guest operating system on virtualized hardware;true
+4;What is a key characteristic of a virtual machine?;It must share the host kernel directly;false
+4;What is a key characteristic of a virtual machine?;It cannot have its own allocated memory;false
+5;What is the role of a hypervisor?;It creates and manages virtual machines;true
+5;What is the role of a hypervisor?;It stores Docker image layers;false
+5;What is the role of a hypervisor?;It translates source code into machine code;false
+6;"Compared with a typical virtual machine; a container usually...";Shares the host operating system kernel;true
+6;"Compared with a typical virtual machine; a container usually...";Boots a complete guest operating system;false
+6;"Compared with a typical virtual machine; a container usually...";Requires a separate hypervisor for each container;false
+7;Which Docker feature helps persist data beyond a container's lifecycle?;A volume;true
+7;Which Docker feature helps persist data beyond a container's lifecycle?;A container tag;false
+7;Which Docker feature helps persist data beyond a container's lifecycle?;A Dockerfile instruction named EXPOSE;false
+8;What does a Dockerfile define?;Instructions for building a Docker image;true
+8;What does a Dockerfile define?;The BIOS settings of a virtual machine;false
+8;What does a Dockerfile define?;The passwords for every user on the host;false
+9;Which statement about virtual machines is generally true?;They can run different operating systems on the same physical host;true
+9;Which statement about virtual machines is generally true?;They never use CPU or memory from the host;false
+9;Which statement about virtual machines is generally true?;They can only run Linux guest systems;false
+10;Which statements about Docker containers are true? (Select all that apply);Containers can be created from Docker images;true
+10;Which statements about Docker containers are true? (Select all that apply);Containers can be removed without deleting the original image;true
+10;Which statements about Docker containers are true? (Select all that apply);"Every container includes a complete; independent guest kernel";false
