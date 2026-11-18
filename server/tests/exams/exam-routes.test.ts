@@ -4,7 +4,11 @@ import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
 import { buildApp, MAX_UPLOAD_BYTES } from "../../src/app";
 import { MAX_PASS_THRESHOLD } from "../../src/exams/exam-schemas";
-import { importExamFromCsv } from "../../src/exams/exam-service";
+import {
+    importExamFromCsv,
+    changeExamPassThreshold,
+} from "../../src/exams/exam-service";
+import { ExamNotFoundError } from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
@@ -12,6 +16,7 @@ import { Role } from "../../src/users/user-types";
 // fake service: here we only test the route (URL, rights, status codes)
 vi.mock("../../src/exams/exam-service", () => ({
     importExamFromCsv: vi.fn(),
+    changeExamPassThreshold: vi.fn(),
 }));
 
 describe("POST /api/lessons/:lessonId/exam/import", () => {
@@ -357,5 +362,149 @@ describe("POST /api/lessons/:lessonId/exam/import", () => {
             code: ErrorCode.PasswordChangeRequired,
         });
         expect(importExamFromCsv).not.toHaveBeenCalled();
+    });
+});
+
+describe("PUT /api/exams/:examId", () => {
+    let app: ReturnType<typeof buildApp>;
+    let token: string;
+
+    const CONFIG = {
+        server: { host: "localhost", port: 1000 },
+        jwt: {
+            secret: "abcdefghijklmnopqrstuvwxyz1234567890",
+        },
+        mysql: {
+            host: "host",
+            database: "mysql-db",
+            user: "mysql-user",
+            password: "mysql-password",
+        },
+        mongo: {
+            host: "host",
+            database: "mongo-db",
+            user: "mongo-user",
+            password: "mongo-password",
+        },
+    };
+
+    const UPDATED_EXAM = {
+        examId: 8,
+        lessonId: 12,
+        version: 1,
+        title: "PHP basics",
+        passThreshold: 85,
+    };
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        app = buildApp({} as Pool, {} as Db, CONFIG, false);
+        await app.ready();
+        token = app.jwt.sign({
+            sub: "1",
+            role: Role.Admin,
+            mustChangePassword: false,
+        });
+    });
+
+    afterEach(async () => {
+        await app.close();
+    });
+
+    function updateThresholdRequest(
+        jwt: string | null,
+        body: object = { passThreshold: 85 },
+        examId: number | string = 8,
+    ) {
+        return app.inject({
+            method: "PUT",
+            url: `/api/exams/${examId}`,
+            headers: jwt ? { authorization: `Bearer ${jwt}` } : {},
+            payload: body, // an object is sent as JSON
+        });
+    }
+
+    // ---------- the case where everything goes well ----------
+
+    it("should answer 200 with the updated exam", async () => {
+        // Arrange
+        vi.mocked(changeExamPassThreshold).mockResolvedValue(UPDATED_EXAM);
+
+        // Act
+        const response = await updateThresholdRequest(token);
+
+        // Assert
+        // examId reaches the service as a number: the schema converts the URL text
+        expect(changeExamPassThreshold).toHaveBeenCalledWith(
+            expect.anything(),
+            8,
+            85,
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(UPDATED_EXAM);
+    });
+
+    // ---------- the cases where something is wrong ----------
+
+    it.each<[string, object, number | string]>([
+        ["the passThreshold is missing", {}, 8],
+        ["the passThreshold is negative", { passThreshold: -1 }, 8],
+        [
+            "the passThreshold is above the maximum",
+            { passThreshold: MAX_PASS_THRESHOLD + 1 },
+            8,
+        ],
+        ["the passThreshold is not an integer", { passThreshold: 70.5 }, 8],
+        ["the passThreshold is not a number", { passThreshold: "abc" }, 8],
+        ["the examId is not a number", { passThreshold: 85 }, "abc"],
+        ["the examId is 0", { passThreshold: 85 }, 0],
+    ])("should answer 400 when %s", async (_name, body, examId) => {
+        // Act
+        const response = await updateThresholdRequest(token, body, examId);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(changeExamPassThreshold).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the exam does not exist", async () => {
+        // Arrange
+        vi.mocked(changeExamPassThreshold).mockRejectedValue(
+            new ExamNotFoundError(8),
+        );
+
+        // Act
+        const response = await updateThresholdRequest(token);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(response.json().code).toBe(ErrorCode.NotFound);
+    });
+
+    // ---------- rights ----------
+
+    it("should answer 401 when no token is sent", async () => {
+        // Act
+        const response = await updateThresholdRequest(null);
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(changeExamPassThreshold).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 when the token belongs to a student", async () => {
+        // Arrange
+        const studentToken = app.jwt.sign({
+            sub: "2",
+            role: Role.Student,
+            mustChangePassword: false,
+        });
+
+        // Act
+        const response = await updateThresholdRequest(studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(changeExamPassThreshold).not.toHaveBeenCalled();
     });
 });

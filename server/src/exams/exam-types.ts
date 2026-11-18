@@ -28,3 +28,12 @@ export type CreatedExam = {
     version: number;
     passThreshold: number;
 };
+
+// an exam without its questions, as stored in the exams table
+export type ExamSummary = {
+    examId: number;
+    lessonId: number;
+    version: number;
+    title: string;
+    passThreshold: number;
+};

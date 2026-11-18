@@ -10,3 +10,13 @@ export class ExamLessonNotFoundError extends RamError {
         );
     }
 }
+
+export class ExamNotFoundError extends RamError {
+    constructor(examId: number, options?: RamErrorOptions) {
+        super(
+            ErrorCode.NotFound,
+            `Exam with id '${examId}' was not found`,
+            options,
+        );
+    }
+}

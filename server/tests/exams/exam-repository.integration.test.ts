@@ -12,7 +12,11 @@ import { createMysqlPool } from "../../src/databases/mysql-connection";
 import { readMysqlConfig } from "../../src/databases/mysql-config";
 import { saveNewCourse } from "../../src/courses/course-repository";
 import { saveNewLesson } from "../../src/lessons/lesson-repository";
-import { saveExamWithQuestions } from "../../src/exams/exam-repository";
+import {
+    saveExamWithQuestions,
+    findExamById,
+    updateExamPassThreshold,
+} from "../../src/exams/exam-repository";
 import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
 import type { NewExam } from "../../src/exams/exam-types";
 
@@ -158,5 +162,60 @@ describe("saveExamWithQuestions", () => {
         await expect(
             saveExamWithQuestions(connection, buildNewExam(0)),
         ).rejects.toBeInstanceOf(ExamLessonNotFoundError);
+    });
+});
+
+describe("findExamById", () => {
+    it("should return the exam without its questions when it exists", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+        const created = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        const exam = await findExamById(connection, created.examId);
+
+        // Assert
+        expect(exam).toEqual({
+            examId: created.examId,
+            lessonId,
+            version: 1,
+            title: "PHP basics",
+            passThreshold: 70,
+        });
+    });
+
+    it("should return null when the exam id is unknown", async () => {
+        // Act
+        const exam = await findExamById(connection, 0);
+
+        // Assert
+        expect(exam).toBeNull();
+    });
+});
+
+describe("updateExamPassThreshold", () => {
+    it("should change the threshold of this exam version only", async () => {
+        // Arrange: two versions of the same lesson's exam, both at 70
+        const lessonId = await createLesson();
+        const first = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+        const second = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        await updateExamPassThreshold(connection, second.examId, 85);
+
+        // Assert
+        const updated = await findExamById(connection, second.examId);
+        const untouched = await findExamById(connection, first.examId);
+        expect(updated?.passThreshold).toBe(85);
+        expect(untouched?.passThreshold).toBe(70);
     });
 });

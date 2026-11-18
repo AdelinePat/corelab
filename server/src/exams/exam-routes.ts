@@ -1,7 +1,7 @@
 import type { Pool } from 'mysql2/promise';
 import { type FastifyInstance } from 'fastify';
-import { importExamFromCsv } from './exam-service';
-import { importExamSchema } from './exam-schemas';
+import { changeExamPassThreshold, importExamFromCsv } from './exam-service';
+import { importExamSchema, updatePassThresholdSchema } from './exam-schemas';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import {
@@ -50,6 +50,29 @@ function importExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
+    app.put<{ Params: { examId: number }; Body: { passThreshold: number } }>(
+        '/api/exams/:examId',
+        {
+            schema: updatePassThresholdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const exam = await changeExamPassThreshold(
+                pool,
+                request.params.examId,
+                request.body.passThreshold,
+            );
+            return reply.code(200).send(exam);
+        },
+    );
+}
+
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
+    updatePassThresholdRoute(app, pool);
 }

@@ -4,9 +4,13 @@ import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import { findLessonById } from '../lessons/lesson-repository';
 import { parseExamQuestions } from './importer/exam-importer';
-import { createExam } from './exam-repository';
-import { ExamLessonNotFoundError } from './exam-error';
-import type { CreatedExam, ExamSettings } from './exam-types';
+import {
+    createExam,
+    findExamById,
+    updateExamPassThreshold,
+} from './exam-repository';
+import { ExamLessonNotFoundError, ExamNotFoundError } from './exam-error';
+import type { CreatedExam, ExamSettings, ExamSummary } from './exam-types';
 
 export async function importExamFromCsv(
     pool: Pool,
@@ -32,4 +36,20 @@ export async function importExamFromCsv(
 
     // 3. save everything
     return createExam(pool, { ...settings, questions: result.items });
+}
+
+export async function changeExamPassThreshold(
+    pool: Pool,
+    examId: number,
+    passThreshold: number,
+): Promise<ExamSummary> {
+    // 1. the exam must exist
+    const exam = await findExamById(pool, examId);
+    if (exam === null) {
+        throw new ExamNotFoundError(examId);
+    }
+
+    // 2. save the new threshold and send back the updated exam
+    await updateExamPassThreshold(pool, examId, passThreshold);
+    return { ...exam, passThreshold };
 }

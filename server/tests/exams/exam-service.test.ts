@@ -1,14 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Pool } from "mysql2/promise";
-import { importExamFromCsv } from "../../src/exams/exam-service";
-import { createExam } from "../../src/exams/exam-repository";
+import {
+    importExamFromCsv,
+    changeExamPassThreshold,
+} from "../../src/exams/exam-service";
+import {
+    createExam,
+    findExamById,
+    updateExamPassThreshold,
+} from "../../src/exams/exam-repository";
 import { findLessonById } from "../../src/lessons/lesson-repository";
-import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
+import {
+    ExamLessonNotFoundError,
+    ExamNotFoundError,
+} from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 
 // fake versions of the functions that talk to the database
 vi.mock("../../src/exams/exam-repository", () => ({
     createExam: vi.fn(),
+    findExamById: vi.fn(),
+    updateExamPassThreshold: vi.fn(),
 }));
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
@@ -88,5 +100,47 @@ describe("importExamFromCsv", () => {
             importExamFromCsv(fakePool, SETTINGS, VALID_CSV),
         ).rejects.toBeInstanceOf(ExamLessonNotFoundError);
         expect(createExam).not.toHaveBeenCalled();
+    });
+});
+
+describe("changeExamPassThreshold", () => {
+    const fakePool = {} as Pool; // never really used: the repository is fake
+    const EXAM = {
+        examId: 8,
+        lessonId: 12,
+        version: 1,
+        title: "PHP basics",
+        passThreshold: 70,
+    };
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    // ---------- the case where everything goes well ----------
+
+    it("should save the new threshold and return the updated exam", async () => {
+        // Arrange
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+
+        // Act
+        const result = await changeExamPassThreshold(fakePool, 8, 85);
+
+        // Assert
+        expect(updateExamPassThreshold).toHaveBeenCalledWith(fakePool, 8, 85);
+        expect(result).toEqual({ ...EXAM, passThreshold: 85 });
+    });
+
+    // ---------- the case where something is wrong ----------
+
+    it("should throw ExamNotFoundError and save nothing when the exam does not exist", async () => {
+        // Arrange
+        vi.mocked(findExamById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            changeExamPassThreshold(fakePool, 999, 85),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+        expect(updateExamPassThreshold).not.toHaveBeenCalled();
     });
 });

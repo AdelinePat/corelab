@@ -24,3 +24,25 @@ export const importExamSchema = {
         },
     },
 };
+
+// PUT /api/exams/:examId  (JSON body: { "passThreshold": 80 })
+export const updatePassThresholdSchema = {
+    params: {
+        type: "object",
+        required: ["examId"],
+        properties: {
+            examId: { type: "integer", minimum: 1 },
+        },
+    },
+    body: {
+        type: "object",
+        required: ["passThreshold"],
+        properties: {
+            passThreshold: {
+                type: "integer",
+                minimum: 0,
+                maximum: MAX_PASS_THRESHOLD,
+            },
+        },
+    },
+};

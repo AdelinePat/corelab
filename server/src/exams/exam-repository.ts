@@ -1,8 +1,14 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { type Queryable } from '../databases/mysql-connection';
 import { hasNoReference } from '../databases/mysql-error-helper';
-import type { CreatedExam, NewChoice, NewExam } from './exam-types';
+import type {
+    CreatedExam,
+    ExamSummary,
+    NewChoice,
+    NewExam,
+} from './exam-types';
 import { ExamLessonNotFoundError } from './exam-error';
+import { toExamSummary } from './exam-mapper';
 
 // highest version already saved for this lesson, 0 when the lesson has no exam yet
 export async function findLatestExamVersion(
@@ -107,4 +113,26 @@ export async function createExam(
     } finally {
         conn.release();
     }
+}
+
+export async function findExamById(
+    db: Queryable,
+    examId: number,
+): Promise<ExamSummary | null> {
+    const sql =
+        'SELECT id, lesson_id, version, title, pass_threshold FROM exams ' +
+        'WHERE id = ?';
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [examId]);
+
+    return rows.length > 0 ? toExamSummary(rows[0]) : null;
+}
+
+// changes only this exam version; past attempts keep their own "passed" value
+export async function updateExamPassThreshold(
+    db: Queryable,
+    examId: number,
+    passThreshold: number,
+): Promise<void> {
+    const sql = 'UPDATE exams SET pass_threshold = ? WHERE id = ?';
+    await db.execute<ResultSetHeader>(sql, [passThreshold, examId]);
 }
