@@ -59,6 +59,7 @@ function importExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+
 function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
     app.put<{ Params: { examId: number }; Body: { passThreshold: number } }>(
         '/api/exams/:examId',
@@ -81,6 +82,7 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+// GET '/api/lessons/:lessonId/exam/', get latest exam via lessonId
 function getExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
         '/api/exams/:examId',
@@ -99,6 +101,7 @@ function getExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+// GET '/api/me/lessons/:lessonId/exam/', get latest exam via lessonId
 function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
         '/api/me/exams/:examId',

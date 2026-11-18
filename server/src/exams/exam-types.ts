@@ -39,9 +39,12 @@ export type ExamSummary = {
 };
 
 // admin view: every choice says if it is correct
-export type ExamChoice = {
+export type StudentExamChoice = {
     choiceId: number;
     label: string;
+};
+
+export type ExamChoice = StudentExamChoice & {
     isCorrect: boolean;
 };
 
@@ -51,15 +54,12 @@ export type ExamQuestion = {
     choices: ExamChoice[];
 };
 
-export type ExamWithQuestions = ExamSummary & {
-    questions: ExamQuestion[];
+export type StudentExamQuestion = Omit<ExamQuestion, "choices"> & {
+    choices: StudentExamChoice[];
 };
 
-// student view: same thing, but the answers are hidden
-export type StudentExamChoice = Omit<ExamChoice, 'isCorrect'>;
-
-export type StudentExamQuestion = Omit<ExamQuestion, 'choices'> & {
-    choices: StudentExamChoice[];
+export type ExamWithQuestions = ExamSummary & {
+    questions: ExamQuestion[];
 };
 
 export type StudentExam = ExamSummary & {
