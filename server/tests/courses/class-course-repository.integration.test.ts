@@ -294,6 +294,243 @@ describe("removeCoursesFromClassInDb", () => {
         expect(rows).toHaveLength(1);
         expect(rows[0].course_id).toBe(courseId1);
     });
+
+    describe("release dates of the lessons", () => {
+        const releaseDate = new Date("2030-01-15T09:30:00Z");
+
+        it("should remove the release dates of the lessons of the removed course for that class", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const courseId = await saveNewCourse(connection, buildNewCourse());
+            const lessonId1 = await saveNewLesson(
+                connection,
+                buildNewLesson(courseId),
+            );
+            const lessonId2 = await saveNewLesson(
+                connection,
+                buildNewLesson(courseId),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                lessonId1,
+                releaseDate,
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                lessonId2,
+                releaseDate,
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+
+            // Assert
+            expect(await findAssignedCourseIds(classId)).toHaveLength(0);
+            expect(await findReleaseRows(classId)).toHaveLength(0);
+        });
+
+        it("should also remove the release dates of archived lessons", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const courseId = await saveNewCourse(connection, buildNewCourse());
+            const lessonId = await saveNewLesson(
+                connection,
+                buildNewLesson(courseId),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                lessonId,
+                releaseDate,
+            );
+            await connection.execute(
+                "UPDATE lessons SET deleted_at = NOW() WHERE id = ?",
+                [lessonId],
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+
+            // Assert
+            expect(await findReleaseRows(classId)).toHaveLength(0);
+        });
+
+        it("should keep the release dates of the courses that stay assigned", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const removedCourseId = await saveNewCourse(
+                connection,
+                buildNewCourse(),
+            );
+            const keptCourseId = await saveNewCourse(
+                connection,
+                buildNewCourse(),
+            );
+            const removedLessonId = await saveNewLesson(
+                connection,
+                buildNewLesson(removedCourseId),
+            );
+            const keptLessonId = await saveNewLesson(
+                connection,
+                buildNewLesson(keptCourseId),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([removedCourseId, keptCourseId]),
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                removedLessonId,
+                releaseDate,
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                keptLessonId,
+                releaseDate,
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(
+                connection,
+                classId,
+                new Set([removedCourseId]),
+            );
+            const rows = await findReleaseRows(classId);
+
+            // Assert
+            expect(await findAssignedCourseIds(classId)).toEqual([
+                keptCourseId,
+            ]);
+            expect(rows).toHaveLength(1);
+            expect(rows[0].lesson_id).toBe(keptLessonId);
+            expect(rows[0].available_from).toEqual(releaseDate);
+        });
+
+        it("should keep the release dates of the same lessons for other classes", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const otherClassId = await saveNewClass(
+                connection,
+                buildUniqueClass(),
+            );
+            const courseId = await saveNewCourse(connection, buildNewCourse());
+            const lessonId = await saveNewLesson(
+                connection,
+                buildNewLesson(courseId),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                otherClassId,
+                new Set([courseId]),
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                lessonId,
+                releaseDate,
+            );
+            await upsertLessonRelease(
+                connection,
+                otherClassId,
+                lessonId,
+                releaseDate,
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+            const otherClassRows = await findReleaseRows(otherClassId);
+
+            // Assert
+            expect(await findReleaseRows(classId)).toHaveLength(0);
+            expect(await findAssignedCourseIds(otherClassId)).toEqual([
+                courseId,
+            ]);
+            expect(otherClassRows).toHaveLength(1);
+            expect(otherClassRows[0].lesson_id).toBe(lessonId);
+        });
+
+        it("should still unassign a course whose lessons have no release date", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const courseId = await saveNewCourse(connection, buildNewCourse());
+            await saveNewLesson(connection, buildNewLesson(courseId));
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+
+            // Assert
+            expect(await findAssignedCourseIds(classId)).toHaveLength(0);
+        });
+
+        it("should keep every release date when the list of course ids is empty", async () => {
+            // Arrange
+            const classId = await saveNewClass(connection, buildUniqueClass());
+            const courseId = await saveNewCourse(connection, buildNewCourse());
+            const lessonId = await saveNewLesson(
+                connection,
+                buildNewLesson(courseId),
+            );
+            await assignCoursesToClassInDb(
+                connection,
+                classId,
+                new Set([courseId]),
+            );
+            await upsertLessonRelease(
+                connection,
+                classId,
+                lessonId,
+                releaseDate,
+            );
+
+            // Act
+            await removeCoursesFromClassInDb(connection, classId, new Set([]));
+
+            // Assert
+            expect(await findAssignedCourseIds(classId)).toEqual([courseId]);
+            expect(await findReleaseRows(classId)).toHaveLength(1);
+        });
+    });
 });
 
 describe("findCoursesByClassId", () => {
@@ -557,6 +794,14 @@ describe("findAllCourseWithLessonsByCourseIdAndClassId", () => {
 
 function buildUniqueClass(): NewClassRoom {
     return { name: `class ${randomUUID()}` };
+}
+
+async function findAssignedCourseIds(classId: number): Promise<number[]> {
+    const [rows] = await connection.execute<RowDataPacket[]>(
+        "SELECT course_id FROM class_courses WHERE class_id = ? ORDER BY course_id",
+        [classId],
+    );
+    return rows.map((row) => row.course_id);
 }
 
 async function findReleaseRows(classId: number): Promise<RowDataPacket[]> {

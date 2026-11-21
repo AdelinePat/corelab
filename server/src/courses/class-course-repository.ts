@@ -46,7 +46,17 @@ export async function removeCoursesFromClassInDb(
     if (courseIds.size === 0) return;
     const idsList = Array.from(courseIds);
     const placeholders = idsList.map(() => "?").join(", ");
-    const sql = `DELETE FROM class_courses WHERE class_id = ? AND course_id IN (${placeholders})`;
+
+    // one statement = atomic: the assignment and the release dates of its lessons go together.
+    // LEFT JOINs: a course without lessons (or without release rows) is still unassigned.
+    // No deleted_at filter: the release rows of archived lessons are cleaned too.
+    const sql = `DELETE cc, lr
+                 FROM class_courses cc
+                    LEFT JOIN lessons l
+                        ON l.course_id = cc.course_id
+                    LEFT JOIN lesson_release lr
+                        ON lr.lesson_id = l.id AND lr.class_id = cc.class_id
+                 WHERE cc.class_id = ? AND cc.course_id IN (${placeholders})`;
 
     await db.execute<ResultSetHeader>(sql, [classId, ...idsList]);
 }
