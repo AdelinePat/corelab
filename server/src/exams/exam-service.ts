@@ -1,30 +1,30 @@
-import type { Pool } from 'mysql2/promise';
-import { parseCsv } from '../csv/csv-parser';
-import { ErrorCode } from '../errors/error-code';
-import RamError from '../errors/ram-error';
+import type { Pool } from "mysql2/promise";
+import { parseCsv } from "../csv/csv-parser";
+import { ErrorCode } from "../errors/error-code";
+import RamError from "../errors/ram-error";
 import {
     findLessonById,
     findLessonAvailableToStudent,
-} from '../lessons/lesson-repository';
-import type { Lesson } from '../lessons/lesson-types';
-import { parseExamQuestions } from './importer/exam-importer';
+    findPreviousLessonId,
+} from "../lessons/lesson-repository";
+import type { Lesson } from "../lessons/lesson-types";
+import { parseExamQuestions } from "./importer/exam-importer";
 import {
     createExam,
     findExamById,
     findLatestExamByLessonId,
-    findPreviousLessonId,
     findQuestionsByExamId,
     hasPassedLessonExam,
     updateExamPassThreshold,
-} from './exam-repository';
-import { ExamLessonNotFoundError, ExamNotFoundError } from './exam-error';
+} from "./exam-repository";
+import { ExamLessonNotFoundError, ExamNotFoundError } from "./exam-error";
 import type {
     CreatedExam,
     ExamSettings,
     ExamSummary,
     ExamWithQuestions,
     StudentExam,
-} from './exam-types';
+} from "./exam-types";
 
 export async function importExamFromCsv(
     pool: Pool,
@@ -37,7 +37,7 @@ export async function importExamFromCsv(
     if (!result.ok) {
         throw new RamError(
             ErrorCode.ValidationFailed,
-            'The CSV file is invalid',
+            "The CSV file is invalid",
             { details: result.errors },
         );
     }
@@ -111,7 +111,8 @@ export async function getExamForStudent(
 ): Promise<StudentExam> {
     // 1. the exam exists and is the current version of its lesson
     const exam = await findExamById(pool, examId);
-    const latest = exam && (await findLatestExamByLessonId(pool, exam.lessonId));
+    const latest =
+        exam && (await findLatestExamByLessonId(pool, exam.lessonId));
     if (!exam || !latest || latest.examId !== exam.examId) {
         throw new ExamNotFoundError(examId);
     }

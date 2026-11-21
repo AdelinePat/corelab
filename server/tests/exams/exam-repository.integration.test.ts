@@ -23,10 +23,8 @@ import {
     updateExamPassThreshold,
     findQuestionsByExamId,
     findLatestExamByLessonId,
-    findPreviousLessonId,
     hasPassedLessonExam,
 } from "../../src/exams/exam-repository";
-import { softDeleteLessonInDb } from "../../src/lessons/lesson-repository";
 import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
 import type { NewExam } from "../../src/exams/exam-types";
 
@@ -319,61 +317,6 @@ describe("findLatestExamByLessonId", () => {
 
         // Assert
         expect(latest).toBeNull();
-    });
-});
-
-describe("findPreviousLessonId", () => {
-    // one course with three lessons at positions 1, 2 and 3
-    async function createCourseWithThreeLessons() {
-        const courseId = await saveNewCourse(connection, {
-            title: "Some random course",
-            description: "trust me you'll learn something",
-        });
-        const ids: number[] = [];
-        for (const position of [1, 2, 3]) {
-            ids.push(
-                await saveNewLesson(connection, {
-                    courseId,
-                    title: `Lesson ${position}`,
-                    position,
-                }),
-            );
-        }
-        return { courseId, ids };
-    }
-
-    it("should return the lesson just before in the same course", async () => {
-        // Arrange
-        const { courseId, ids } = await createCourseWithThreeLessons();
-
-        // Act
-        const previous = await findPreviousLessonId(connection, courseId, 3);
-
-        // Assert
-        expect(previous).toBe(ids[1]);
-    });
-
-    it("should return null for the first lesson of the course", async () => {
-        // Arrange
-        const { courseId } = await createCourseWithThreeLessons();
-
-        // Act
-        const previous = await findPreviousLessonId(connection, courseId, 1);
-
-        // Assert
-        expect(previous).toBeNull();
-    });
-
-    it("should skip an archived lesson", async () => {
-        // Arrange: lesson 2 is archived, so lesson 1 comes before lesson 3
-        const { courseId, ids } = await createCourseWithThreeLessons();
-        await softDeleteLessonInDb(connection, ids[1]);
-
-        // Act
-        const previous = await findPreviousLessonId(connection, courseId, 3);
-
-        // Assert
-        expect(previous).toBe(ids[0]);
     });
 });
 
