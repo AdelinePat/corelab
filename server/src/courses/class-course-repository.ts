@@ -67,31 +67,6 @@ export async function findCoursesByClassId(
     return rows.map(toCourse);
 }
 
-// export async function findLessonsByCourseIdAndClassId(
-//     db: Queryable,
-//     courseId: number,
-//     classId: number,
-// ): Promise<LessonMetadata[]> {
-//     const sql = `SELECT
-//                     l.id,
-//                     l.course_id,
-//                     l.title,
-//                     l.\`position\`,
-//                     cr.available_from
-//                  FROM lessons l
-//                     INNER JOIN courses c
-//                         ON l.course_id = c.id
-//                     INNER JOIN class_courses cc
-//                         ON c.id = cc.course_id
-//                     LEFT JOIN lesson_release cr
-//                         ON l.id = cr.lesson_id AND cc.class_id = cr.class_id
-//                  WHERE l.course_id = ? AND cc.class_id = ? AND l.deleted_at IS NULL AND c.deleted_at IS NULL
-//                  ORDER BY l.\`position\`, l.id`;
-
-//     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, classId]);
-
-//     return rows.map(toLessonMetadata);
-// }
 export async function findAllCourseWithLessonsByCourseIdAndClassId(
     db: Queryable,
     courseId: number,
@@ -122,4 +97,41 @@ export async function findAllCourseWithLessonsByCourseIdAndClassId(
     if (rows.length === 0) return null;
 
     return rows.map(toLessonMetadata);
+}
+
+export async function isCourseAssignedToClass(
+    db: Queryable,
+    classId: number,
+    courseId: number,
+): Promise<boolean> {
+    const sql = `SELECT 1 FROM class_courses
+                 WHERE class_id = ? AND course_id = ? LIMIT 1`;
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [classId, courseId]);
+
+    return rows.length > 0;
+}
+
+// one row per (class, lesson): setting a date twice just moves it
+export async function upsertLessonRelease(
+    db: Queryable,
+    classId: number,
+    lessonId: number,
+    availableFrom: Date,
+): Promise<void> {
+    const sql = `INSERT INTO lesson_release (lesson_id, class_id, available_from)
+                VALUES (?, ?, ?) AS new_row
+                ON DUPLICATE KEY UPDATE available_from = new_row.available_from`;
+
+    await db.execute<ResultSetHeader>(sql, [lessonId, classId, availableFrom]);
+}
+
+// no row = no restriction = available immediately
+export async function deleteLessonRelease(
+    db: Queryable,
+    classId: number,
+    lessonId: number,
+): Promise<void> {
+    const sql = `DELETE FROM lesson_release WHERE lesson_id = ? AND class_id = ?`;
+
+    await db.execute<ResultSetHeader>(sql, [lessonId, classId]);
 }
