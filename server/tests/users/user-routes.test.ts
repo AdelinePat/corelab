@@ -3,54 +3,74 @@ import FormData from "form-data";
 import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
 import { buildApp, MAX_UPLOAD_BYTES } from "../../src/app";
-import { importUsersFromCsv } from "../../src/users/user-service";
+import {
+    importUsersFromCsv,
+    listUsers,
+    getMyProfile,
+} from "../../src/users/user-service";
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
 
 vi.mock("../../src/users/user-service", () => ({
     importUsersFromCsv: vi.fn(),
+    getMyProfile: vi.fn(),
+    listUsers: vi.fn(),
 }));
 
+let app: ReturnType<typeof buildApp>;
+let adminToken: string;
+let studentToken: string;
+let flaggedAdminToken: string;
+
+const CONFIG = {
+    server: { host: "localhost", port: 1000 },
+    jwt: {
+        secret: "abcdefghijklmnopqrstuvwxyz1234567890",
+    },
+    mysql: {
+        host: "host",
+        database: "mysql-db",
+        user: "mysql-user",
+        password: "mysql-password",
+    },
+    mongo: {
+        host: "host",
+        database: "mongo-db",
+        user: "mongo-user",
+        password: "mongo-password",
+    },
+};
+
+beforeEach(async () => {
+    vi.clearAllMocks();
+    app = buildApp({} as Pool, {} as Db, CONFIG, false);
+    await app.ready();
+    adminToken = app.jwt.sign({
+        sub: "1",
+        role: Role.Admin,
+        mustChangePassword: false,
+    });
+
+    studentToken = app.jwt.sign({
+        sub: "2",
+        role: Role.Student,
+        mustChangePassword: false,
+    });
+
+    flaggedAdminToken = app.jwt.sign({
+        sub: "1",
+        role: Role.Admin,
+        mustChangePassword: true,
+    });
+});
+
+afterEach(async () => {
+    await app.close();
+});
+
 describe("POST /api/users/import", () => {
-    let app: ReturnType<typeof buildApp>;
-    let token: string;
-
-    const CONFIG = {
-        server: { host: "localhost", port: 1000 },
-        jwt: {
-            secret: "abcdefghijklmnopqrstuvwxyz1234567890",
-        },
-        mysql: {
-            host: "host",
-            database: "mysql-db",
-            user: "mysql-user",
-            password: "mysql-password",
-        },
-        mongo: {
-            host: "host",
-            database: "mongo-db",
-            user: "mongo-user",
-            password: "mongo-password",
-        },
-    };
-
     const CSV = "lastname;firstname;email\nSmith;Alice;alice@example.com";
-
-    beforeEach(async () => {
-        vi.clearAllMocks();
-        app = buildApp({} as Pool, {} as Db, CONFIG, false);
-        await app.ready();
-        token = app.jwt.sign({
-            sub: "1",
-            role: Role.Admin,
-            mustChangePassword: false,
-        });
-    });
-
-    afterEach(async () => {
-        await app.close();
-    });
 
     type UploadOptions = {
         fields?: Record<string, string>; // form fields are always text
@@ -100,7 +120,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockResolvedValue(serviceResult);
 
         // Act
-        const response = await importUsersRequest(token);
+        const response = await importUsersRequest(adminToken);
 
         // Assert
         expect(importUsersFromCsv).toHaveBeenCalledOnce();
@@ -118,7 +138,7 @@ describe("POST /api/users/import", () => {
         const csv = "lastname;firstname;email\nDupré;Amélie;amelie@example.com";
 
         // Act
-        await importUsersRequest(token, { file: Buffer.from(csv) });
+        await importUsersRequest(adminToken, { file: Buffer.from(csv) });
 
         // Assert
         expect(csvGivenToService()).toBe(csv);
@@ -135,7 +155,7 @@ describe("POST /api/users/import", () => {
         const file = Buffer.concat([byteOrderMark, Buffer.from(CSV)]);
 
         // Act
-        await importUsersRequest(token, { file });
+        await importUsersRequest(adminToken, { file });
 
         // Assert
         // a leftover mark would glue an invisible character to the "lastname" header
@@ -155,7 +175,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockRejectedValue(conflict);
 
         // Act
-        const response = await importUsersRequest(token);
+        const response = await importUsersRequest(adminToken);
 
         // Assert
         expect(response.statusCode).toBe(409);
@@ -178,7 +198,7 @@ describe("POST /api/users/import", () => {
         );
 
         // Act
-        const response = await importUsersRequest(token, {
+        const response = await importUsersRequest(adminToken, {
             file: Buffer.from(
                 "lastname;firstname;email\nSmith;Alice;not-an-email",
             ),
@@ -195,7 +215,7 @@ describe("POST /api/users/import", () => {
 
     it("should answer 400 when the file is missing", async () => {
         // Act: the form has a field, but no file part
-        const response = await importUsersRequest(token, {
+        const response = await importUsersRequest(adminToken, {
             fields: { note: "hello" },
             file: null,
         });
@@ -207,7 +227,9 @@ describe("POST /api/users/import", () => {
 
     it("should answer 415 when 'file' is a plain text field instead of an uploaded file", async () => {
         // Act
-        const response = await importUsersRequest(token, { textFile: CSV });
+        const response = await importUsersRequest(adminToken, {
+            textFile: CSV,
+        });
 
         // Assert
         expect(response.statusCode).toBe(415);
@@ -220,7 +242,7 @@ describe("POST /api/users/import", () => {
         const response = await app.inject({
             method: "POST",
             url: "/api/users/import",
-            headers: { authorization: `Bearer ${token}` },
+            headers: { authorization: `Bearer ${adminToken}` },
             payload: {
                 lastname: "Smith",
                 firstname: "Alice",
@@ -239,7 +261,7 @@ describe("POST /api/users/import", () => {
             method: "POST",
             url: "/api/users/import",
             headers: {
-                authorization: `Bearer ${token}`,
+                authorization: `Bearer ${adminToken}`,
                 "content-type": "text/csv",
             },
             payload: CSV,
@@ -256,7 +278,7 @@ describe("POST /api/users/import", () => {
             method: "POST",
             url: "/api/users/import",
             headers: {
-                authorization: `Bearer ${token}`,
+                authorization: `Bearer ${adminToken}`,
                 "content-type": "application/xml",
             },
             payload: "<users></users>",
@@ -271,7 +293,7 @@ describe("POST /api/users/import", () => {
         const file = Buffer.alloc(MAX_UPLOAD_BYTES + 1, "a");
 
         // Act
-        const response = await importUsersRequest(token, { file });
+        const response = await importUsersRequest(adminToken, { file });
 
         // Assert
         expect(response.statusCode).toBe(413);
@@ -304,15 +326,8 @@ describe("POST /api/users/import", () => {
     });
 
     it("should answer 403 PASSWORD_CHANGE_REQUIRED when the admin has not changed the password yet", async () => {
-        // Arrange
-        const flaggedToken = app.jwt.sign({
-            sub: "1",
-            role: Role.Admin,
-            mustChangePassword: true,
-        });
-
         // Act
-        const response = await importUsersRequest(flaggedToken);
+        const response = await importUsersRequest(flaggedAdminToken);
 
         // Assert
         expect(response.statusCode).toBe(403);
@@ -320,5 +335,243 @@ describe("POST /api/users/import", () => {
             code: ErrorCode.PasswordChangeRequired,
         });
         expect(importUsersFromCsv).not.toHaveBeenCalled();
+    });
+});
+
+describe("GET /api/users", () => {
+    it("should answer 200 with all users when no role filter is provided", async () => {
+        // Arrange
+        const users = [
+            {
+                id: 1,
+                lastname: "Doe",
+                firstname: "Jane",
+                email: "jane@example.com",
+                role: Role.Student,
+                isActive: true,
+            },
+            {
+                id: 2,
+                lastname: "Smith",
+                firstname: "John",
+                email: "john@example.com",
+                role: Role.Admin,
+                isActive: true,
+            },
+        ];
+
+        vi.mocked(listUsers).mockResolvedValue(users);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users",
+            headers: {
+                authorization: `Bearer ${adminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(users);
+        expect(listUsers).toHaveBeenCalledOnce();
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), undefined);
+    });
+
+    it("should answer 200 with users filtered by role", async () => {
+        // Arrange
+        const users = [
+            {
+                id: 1,
+                lastname: "Doe",
+                firstname: "Jane",
+                email: "jane@example.com",
+                role: Role.Student,
+                isActive: true,
+            },
+        ];
+
+        vi.mocked(listUsers).mockResolvedValue(users);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?role=student",
+            headers: {
+                authorization: `Bearer ${adminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(users);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student);
+    });
+
+    it("should answer 400 when the role filter is invalid", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?role=unknown",
+            headers: {
+                authorization: `Bearer ${adminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(listUsers).not.toHaveBeenCalled();
+    });
+
+    it("should answer 401 when no token is sent", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users",
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(listUsers).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 when the token belongs to a student", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users",
+            headers: {
+                authorization: `Bearer ${studentToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(listUsers).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 PASSWORD_CHANGE_REQUIRED when the admin has not changed the password yet", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users",
+            headers: {
+                authorization: `Bearer ${flaggedAdminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.PasswordChangeRequired,
+        });
+        expect(listUsers).not.toHaveBeenCalled();
+    });
+});
+
+describe("GET /api/me/profile", () => {
+    it("should answer 200 with the student's own profile", async () => {
+        // Arrange
+        const profile = {
+            id: 2,
+            lastname: "Doe",
+            firstname: "Jane",
+            email: "jane@example.com",
+            role: Role.Student,
+        };
+
+        vi.mocked(getMyProfile).mockResolvedValue(profile);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/me/profile",
+            headers: {
+                authorization: `Bearer ${studentToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(profile);
+        expect(getMyProfile).toHaveBeenCalledOnce();
+        expect(getMyProfile).toHaveBeenCalledWith(expect.anything(), 2);
+    });
+
+    it("should answer 200 with the admin's own profile", async () => {
+        // Arrange
+        const profile = {
+            id: 1,
+            lastname: "Smith",
+            firstname: "John",
+            email: "john@example.com",
+            role: Role.Admin,
+        };
+
+        vi.mocked(getMyProfile).mockResolvedValue(profile);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/me/profile",
+            headers: {
+                authorization: `Bearer ${adminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(profile);
+        expect(getMyProfile).toHaveBeenCalledWith(expect.anything(), 1);
+    });
+
+    it("should answer 401 when no token is sent", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/me/profile",
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(getMyProfile).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 PASSWORD_CHANGE_REQUIRED when the user has not changed the password yet", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/me/profile",
+            headers: {
+                authorization: `Bearer ${flaggedAdminToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.PasswordChangeRequired,
+        });
+        expect(getMyProfile).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the user does not exist", async () => {
+        // Arrange
+        vi.mocked(getMyProfile).mockRejectedValue(
+            new RamError(ErrorCode.NotFound, "The user does not exist"),
+        );
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/me/profile",
+            headers: {
+                authorization: `Bearer ${studentToken}`,
+            },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(getMyProfile).toHaveBeenCalledWith(expect.anything(), 2);
     });
 });

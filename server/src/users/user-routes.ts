@@ -1,6 +1,6 @@
 import type { Pool } from "mysql2/promise";
 import { type FastifyInstance } from "fastify";
-import { importUsersFromCsv } from "./user-service";
+import { importUsersFromCsv, listUsers, getMyProfile } from "./user-service";
 import { ErrorCode } from "../errors/error-code";
 import RamError from "../errors/ram-error";
 import {
@@ -22,6 +22,23 @@ const importUsersSchema = {
 
 type ImportUsersRequest = {
     file: Buffer;
+};
+
+const listUsersSchema = {
+    querystring: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+            role: {
+                type: "string",
+                enum: Object.values(Role),
+            },
+        },
+    },
+};
+
+type ListUsersQuery = {
+    role?: Role;
 };
 
 function importUser(app: FastifyInstance, pool: Pool) {
@@ -54,6 +71,41 @@ function importUser(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function getUsersRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Querystring: ListUsersQuery }>(
+        "/api/users",
+        {
+            schema: listUsersSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const users = await listUsers(pool, request.query.role);
+            return reply.code(200).send(users);
+        },
+    );
+}
+
+function getMyProfileRoute(app: FastifyInstance, pool: Pool) {
+    app.get(
+        "/api/me/profile",
+        {
+            onRequest: [authenticate, requirePasswordChanged],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub);
+            const profile = await getMyProfile(pool, userId);
+
+            return reply.code(200).send(profile);
+        },
+    );
+}
+
 export function registerUserRoutes(app: FastifyInstance, pool: Pool) {
     importUser(app, pool);
+    getUsersRoute(app, pool);
+    getMyProfileRoute(app, pool);
 }

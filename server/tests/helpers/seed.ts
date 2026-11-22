@@ -2,7 +2,7 @@
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
 // a union instead of string: the table name is concatenated into the SQL
-type SeededTable = "courses" | "classes" | "exams";
+type SeededTable = "courses" | "classes" | "exams" | "users";
 
 export async function loadSeedIds(
     db: Pool | PoolConnection,
