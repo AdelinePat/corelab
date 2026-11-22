@@ -32,7 +32,7 @@ async function importUsers(pool: Pool, users: NewUser[]) {
 
     for (const user of users) {
         const dateOfBirth = user.dateOfBirth?.toISOString().slice(0, 10);
-        const partialPassword = `${user.firstname.slice(0, 1).toLowerCase()}${user.lastname.toLowerCase()}`;
+        const partialPassword = `${user.firstname.slice(0, 1).toUpperCase()}${user.lastname.toLowerCase()}`;
         const tempPassword = dateOfBirth
             ? `${partialPassword}-${dateOfBirth}`
             : partialPassword;

@@ -77,7 +77,7 @@ describe("importUsersFromCsv", () => {
         // Assert
         expect(records).toHaveLength(2);
         for (const record of records) {
-            const tempPassword = `${record.firstname.slice(0, 1).toLowerCase()}${record.lastname.toLowerCase()}-2000-01-01`;
+            const tempPassword = `${record.firstname.slice(0, 1).toUpperCase()}${record.lastname.toLowerCase()}-2000-01-01`;
 
             expect(record.passwordHash).not.toBe(tempPassword);
             expect(await argon2.verify(record.passwordHash, tempPassword)).toBe(
