@@ -7,7 +7,9 @@ import {
     REFRESH_COOKIE_NAME,
     REFRESH_COOKIE_MAX_AGE_S,
     PASSWORD_MAX_LENGTH,
+    EMAIL_MAX_LENGTH,
 } from './auth-constants';
+import { EMAIL_PATTERN } from '../users/user-validation';
 
 import { authenticate } from './auth-middleware';
 
@@ -27,7 +29,13 @@ const loginSchema = {
         type: 'object',
         required: ['email', 'password'],
         properties: {
-            email: { type: 'string', minLength: 1 },
+            // same rule as the user import; a bad format is a 400, before any database call
+            email: {
+                type: 'string',
+                minLength: 1,
+                maxLength: EMAIL_MAX_LENGTH,
+                pattern: EMAIL_PATTERN.source,
+            },
             password: {
                 type: 'string',
                 minLength: 1,
@@ -147,3 +155,4 @@ export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
     refreshRoute(app, pool, signToken);
     changePasswordRoute(app, pool, signToken);
 }
+

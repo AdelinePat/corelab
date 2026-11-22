@@ -1,6 +1,7 @@
 import { Role, type NewUser } from './user-types';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// shared with the login route, so both check emails the same way
+export const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function validateNewUser(user: NewUser): string[] {
     const problems: string[] = [];
@@ -21,3 +22,4 @@ export function validateNewUser(user: NewUser): string[] {
     }
     return problems;
 }
+

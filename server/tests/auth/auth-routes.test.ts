@@ -128,6 +128,24 @@ describe("POST /api/auth/login", () => {
         expect(response.cookies).toHaveLength(0); // no cookie on failure
     });
 
+    it.each([
+        ["not-an-email"],
+        ["missing-dot@domain"],
+        ["with space@mail.com"],
+        [`${"a".repeat(250)}@mail.com`], // longer than 255 characters
+    ])("should answer 400 and not call login when the email is %s", async (email) => {
+        // Act
+        const response = await app.inject({
+            method: "POST",
+            url: "/api/auth/login",
+            payload: { email, password: "some-password" },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(login).not.toHaveBeenCalled();
+    });
+
     it("should answer 400 when the password is missing", async () => {
         const response = await app.inject({
             method: "POST",
@@ -412,3 +430,4 @@ describe("POST /api/auth/change-password", () => {
         expect(changePassword).toHaveBeenCalled();
     });
 });
+

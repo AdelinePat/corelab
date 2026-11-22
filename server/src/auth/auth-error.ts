@@ -29,9 +29,10 @@ export class WrongCurrentPasswordError extends defineError(
     'Current password is incorrect',
 ) {}
 
+// the broken rules are in details, so the user knows what to fix
 export class WeakPasswordError extends defineError(
     ErrorCode.ValidationFailed,
-    'Password must be at least 8 characters',
+    'Password is too weak',
 ) {}
 
 export class SamePasswordError extends defineError(
@@ -43,3 +44,4 @@ export class PasswordChangeRequiredError extends defineError(
     ErrorCode.PasswordChangeRequired,
     'You must change your password before continuing',
 ) {}
+

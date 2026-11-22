@@ -6,6 +6,8 @@ import {
     updatePassword,
 } from "../users/user-repository";
 import type { Pool } from "mysql2/promise";
+import { type Queryable } from "../databases/mysql-connection";
+import { findPasswordProblems } from "./password-rules";
 import RamError from "../errors/ram-error";
 import { ErrorCode } from "../errors/error-code";
 import type {
@@ -54,13 +56,14 @@ function toAuthenticatedUser(user: UserWithPasswordDate): AuthenticatedUser {
     };
 }
 
+// db: the pool, or a connection when it must happen inside a transaction
 async function generateAndSaveRefreshToken(
-    pool: Pool,
+    db: Queryable,
     userId: number,
 ): Promise<string> {
     const refreshToken = randomBytes(32).toString("hex");
     const tokenHash = hashRefreshToken(refreshToken);
-    await insertRefreshToken(pool, {
+    await insertRefreshToken(db, {
         userId,
         tokenHash,
         expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
@@ -180,7 +183,7 @@ export async function refresh(
 }
 
 async function issueTokens(
-    pool: Pool,
+    db: Queryable,
     user: UserWithPasswordDate,
     signToken: (payload: TokenPayload) => string,
 ): Promise<{ accessToken: string; refreshToken: string }> {
@@ -190,7 +193,7 @@ async function issueTokens(
         role: user.role,
         mustChangePassword: doesPasswordMustChange(user.passwordChangedAt),
     });
-    const newRefreshToken = await generateAndSaveRefreshToken(pool, user.id);
+    const newRefreshToken = await generateAndSaveRefreshToken(db, user.id);
 
     return {
         accessToken,
@@ -207,23 +210,62 @@ async function assertCurrentPassword(
     if (!isPasswordOk) throw new WrongCurrentPasswordError();
 }
 
-async function hashAndUpdatePassword(
-    pool: Pool,
-    user: UserForLogin,
-    newPassword: string,
-): Promise<void> {
-    // hash + update
-    const newPasswordHash = await argon2.hash(newPassword);
-    const result = await updatePassword(pool, user.id, newPasswordHash);
-    if (!result) throw new UnauthorizedError();
-}
-
 function validateNewPassword(
     newPassword: string,
     currentPassword: string,
 ): void {
-    if (newPassword.length < 8) throw new WeakPasswordError();
     if (newPassword === currentPassword) throw new SamePasswordError();
+
+    const problems = findPasswordProblems(newPassword);
+    if (problems.length > 0) {
+        throw new WeakPasswordError(undefined, { details: problems });
+    }
+}
+
+// update the password, revoke every old session and open the new one,
+// all or nothing: a failure in the middle can never leave the new password
+// saved while the old refresh tokens still work.
+async function replacePasswordAndSessions(
+    pool: Pool,
+    signToken: SignToken,
+    userId: number,
+    newPasswordHash: string,
+): Promise<LoginResult> {
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+
+        const updated = await updatePassword(conn, userId, newPasswordHash);
+        if (!updated) throw new UnauthorizedError();
+
+        // revoke ALL old refresh tokens, before storing the new one
+        await deleteRefreshTokenByUserId(conn, userId);
+
+        // start a fresh session (the user now has a passwordChangedAt)
+        const freshUser = await findUserById(conn, userId);
+        if (!freshUser) throw new UnauthorizedError();
+        const { accessToken, refreshToken } = await issueTokens(
+            conn,
+            freshUser,
+            signToken,
+        );
+
+        await conn.commit();
+        return {
+            accessToken,
+            refreshToken,
+            user: toAuthenticatedUser(freshUser),
+        };
+    } catch (error) {
+        await conn
+            .rollback()
+            .catch((rollbackError) =>
+                console.error("Rollback failed:", rollbackError),
+            );
+        throw error;
+    } finally {
+        conn.release(); // always, or the pool runs out of connections
+    }
 }
 
 export async function changePassword(
@@ -233,22 +275,15 @@ export async function changePassword(
     currentPassword: string,
     newPassword: string,
 ): Promise<LoginResult> {
-    // Load user
+    // 1. checks, outside the transaction
     const user = await findUserForLoginById(pool, userId);
     if (!user) throw new UnauthorizedError();
     await assertCurrentPassword(user, currentPassword);
     validateNewPassword(newPassword, currentPassword);
-    await hashAndUpdatePassword(pool, user, newPassword);
-    // revoke ALL old refresh tokens (no return value to check)
-    await deleteRefreshTokenByUserId(pool, user.id);
-    // start a fresh session
-    const freshUser = await findUserById(pool, user.id); // has the new passwordChangedAt
-    if (!freshUser) throw new UnauthorizedError();
 
-    const { accessToken, refreshToken } = await issueTokens(
-        pool,
-        freshUser,
-        signToken,
-    );
-    return { accessToken, refreshToken, user: toAuthenticatedUser(freshUser) };
+    // 2. hash before opening the transaction: argon2 is slow on purpose
+    const newPasswordHash = await argon2.hash(newPassword);
+
+    // 3. every write together
+    return replacePasswordAndSessions(pool, signToken, user.id, newPasswordHash);
 }

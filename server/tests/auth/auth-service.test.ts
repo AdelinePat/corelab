@@ -31,6 +31,7 @@ import type { RefreshToken } from "../../src/auth/auth-types";
 import {
     UnauthorizedError,
     WrongCurrentPasswordError,
+    SamePasswordError,
 } from "../../src/auth/auth-error";
 
 vi.mock("../../src/users/user-repository");
@@ -427,6 +428,17 @@ describe("changePassword", () => {
     const CURRENT_PASSWORD = "CurrentPassword123!";
     const NEW_PASSWORD = "NewPassword456!";
 
+    // fake connection: lets us check that the writes happen in a transaction
+    const connection = {
+        beginTransaction: vi.fn(),
+        commit: vi.fn(),
+        rollback: vi.fn().mockResolvedValue(undefined),
+        release: vi.fn(),
+    };
+    const txPool = {
+        getConnection: vi.fn().mockResolvedValue(connection),
+    } as unknown as Pool;
+
     beforeAll(async () => {
         passwordHash = await argon2.hash(CURRENT_PASSWORD);
     });
@@ -434,6 +446,16 @@ describe("changePassword", () => {
     function buildFreshUser(): UserWithPasswordDate {
         const { passwordHash, ...user } = buildUserForLogin();
         return { ...user, passwordChangedAt: new Date() }; // after the update
+    }
+
+    function callChangePassword(newPassword = NEW_PASSWORD) {
+        return changePassword(
+            txPool,
+            signToken,
+            12,
+            CURRENT_PASSWORD,
+            newPassword,
+        );
     }
 
     beforeEach(() => {
@@ -444,14 +466,10 @@ describe("changePassword", () => {
         vi.mocked(findUserById).mockResolvedValue(buildFreshUser());
     });
 
+    // ---------- the case where everything goes well ----------
+
     it("should return new tokens and the up-to-date user when the current password is correct", async () => {
-        const result = await changePassword(
-            pool,
-            signToken,
-            12,
-            CURRENT_PASSWORD,
-            NEW_PASSWORD,
-        );
+        const result = await callChangePassword();
 
         expect(result).toEqual({
             accessToken: "fake-token",
@@ -465,29 +483,35 @@ describe("changePassword", () => {
     });
 
     it("should store a hash of the new password, never the plaintext", async () => {
-        await changePassword(
-            pool,
-            signToken,
-            12,
-            CURRENT_PASSWORD,
-            NEW_PASSWORD,
-        );
+        await callChangePassword();
 
         const storedHash = vi.mocked(updatePassword).mock.calls[0][2];
         expect(storedHash).not.toBe(NEW_PASSWORD);
         expect(await argon2.verify(storedHash, NEW_PASSWORD)).toBe(true);
     });
 
-    it("should revoke the old refresh tokens BEFORE storing the new one", async () => {
-        await changePassword(
-            pool,
-            signToken,
-            12,
-            CURRENT_PASSWORD,
-            NEW_PASSWORD,
-        );
+    it("should do every write on the same connection, then commit", async () => {
+        await callChangePassword();
 
-        expect(deleteRefreshTokenByUserId).toHaveBeenCalledWith(pool, 12);
+        expect(connection.beginTransaction).toHaveBeenCalledOnce();
+        expect(updatePassword).toHaveBeenCalledWith(
+            connection,
+            12,
+            expect.any(String),
+        );
+        expect(deleteRefreshTokenByUserId).toHaveBeenCalledWith(connection, 12);
+        expect(insertRefreshToken).toHaveBeenCalledWith(
+            connection,
+            expect.objectContaining({ userId: 12 }),
+        );
+        expect(connection.commit).toHaveBeenCalledOnce();
+        expect(connection.rollback).not.toHaveBeenCalled();
+        expect(connection.release).toHaveBeenCalledOnce();
+    });
+
+    it("should revoke the old refresh tokens BEFORE storing the new one", async () => {
+        await callChangePassword();
+
         const deleteOrder = vi.mocked(deleteRefreshTokenByUserId).mock
             .invocationCallOrder[0];
         const insertOrder =
@@ -495,22 +519,23 @@ describe("changePassword", () => {
         expect(deleteOrder).toBeLessThan(insertOrder); // else we'd delete the new token
     });
 
+    // ---------- the cases where nothing must change ----------
+
     it("should throw Unauthorized when the user does not exist", async () => {
         vi.mocked(findUserForLoginById).mockResolvedValue(null);
 
-        await expect(
-            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
-        ).rejects.toBeInstanceOf(UnauthorizedError);
+        await expect(callChangePassword()).rejects.toBeInstanceOf(
+            UnauthorizedError,
+        );
 
+        expect(txPool.getConnection).not.toHaveBeenCalled();
         expect(updatePassword).not.toHaveBeenCalled();
-        expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
-        expect(insertRefreshToken).not.toHaveBeenCalled();
     });
 
     it("should throw WrongCurrentPassword and change nothing when the current password is wrong", async () => {
         await expect(
             changePassword(
-                pool,
+                txPool,
                 signToken,
                 12,
                 "not-the-password",
@@ -518,29 +543,63 @@ describe("changePassword", () => {
             ),
         ).rejects.toBeInstanceOf(WrongCurrentPasswordError);
 
+        expect(txPool.getConnection).not.toHaveBeenCalled();
         expect(updatePassword).not.toHaveBeenCalled();
-        expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
-        expect(insertRefreshToken).not.toHaveBeenCalled();
     });
 
-    it("should not revoke the tokens when the update affects no row", async () => {
+    it("should throw WeakPassword with the broken rules and change nothing when the new password is weak", async () => {
+        await expect(callChangePassword("weakpass")).rejects.toMatchObject({
+            code: ErrorCode.ValidationFailed,
+            details: expect.arrayContaining(["at least one digit"]),
+        });
+
+        expect(txPool.getConnection).not.toHaveBeenCalled();
+        expect(updatePassword).not.toHaveBeenCalled();
+    });
+
+    it("should throw SamePassword and change nothing when the new password is the current one", async () => {
+        await expect(
+            callChangePassword(CURRENT_PASSWORD),
+        ).rejects.toBeInstanceOf(SamePasswordError);
+
+        expect(updatePassword).not.toHaveBeenCalled();
+    });
+
+    it("should roll back and not revoke the tokens when the update affects no row", async () => {
         vi.mocked(updatePassword).mockResolvedValue(false);
 
-        await expect(
-            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
-        ).rejects.toBeInstanceOf(UnauthorizedError);
+        await expect(callChangePassword()).rejects.toBeInstanceOf(
+            UnauthorizedError,
+        );
 
         expect(deleteRefreshTokenByUserId).not.toHaveBeenCalled();
         expect(insertRefreshToken).not.toHaveBeenCalled();
+        expect(connection.rollback).toHaveBeenCalledOnce();
+        expect(connection.commit).not.toHaveBeenCalled();
+        expect(connection.release).toHaveBeenCalledOnce();
     });
 
-    it("should throw Unauthorized when the user disappears before the session is rebuilt", async () => {
+    it("should roll back the new password when revoking the tokens fails", async () => {
+        // the case the transaction exists for
+        vi.mocked(deleteRefreshTokenByUserId).mockRejectedValue(
+            new Error("database down"),
+        );
+
+        await expect(callChangePassword()).rejects.toThrow("database down");
+
+        expect(connection.rollback).toHaveBeenCalledOnce();
+        expect(connection.commit).not.toHaveBeenCalled();
+        expect(connection.release).toHaveBeenCalledOnce();
+    });
+
+    it("should roll back when the user disappears before the session is rebuilt", async () => {
         vi.mocked(findUserById).mockResolvedValue(null);
 
-        await expect(
-            changePassword(pool, signToken, 12, CURRENT_PASSWORD, NEW_PASSWORD),
-        ).rejects.toBeInstanceOf(UnauthorizedError);
+        await expect(callChangePassword()).rejects.toBeInstanceOf(
+            UnauthorizedError,
+        );
 
         expect(signToken).not.toHaveBeenCalled();
+        expect(connection.rollback).toHaveBeenCalledOnce();
     });
 });
