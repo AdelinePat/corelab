@@ -1,0 +1,22 @@
+info:
+    name: Set lesson release
+    type: http
+    seq: 10
+
+http:
+    method: PUT
+    url: "{{baseUrl}}/{{classeUrl}}/{{classId}}/lessons/{{lessonId}}/release"
+    body:
+        type: json
+        data: |-
+            {
+              "availableFrom": "2026-12-01T08:00:00.000Z"
+            }
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: false
