@@ -22,6 +22,7 @@ import {
     findPreviousLessonId,
 } from "../../src/lessons/lesson-repository";
 import {
+    DuplicateExamError,
     ExamLessonNotFoundError,
     ExamNotFoundError,
     InvalidAnswersError,
@@ -59,8 +60,28 @@ describe("importExamFromCsv", () => {
         "1;What is PHP?;A programming language;true\n" +
         "1;What is PHP?;A database;false";
 
+    // the questions of VALID_CSV, as findQuestionsByExamId returns them
+    const SAVED_QUESTIONS = [
+        {
+            questionId: 1,
+            prompt: "What is PHP?",
+            choices: [
+                { choiceId: 1, label: "A programming language", isCorrect: true },
+                { choiceId: 2, label: "A database", isCorrect: false },
+            ],
+        },
+    ];
+    const LATEST_EXAM = {
+        examId: 7,
+        lessonId: 12,
+        version: 1,
+        title: "PHP basics",
+        passThreshold: 70,
+    };
+
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(null); // no exam yet by default
     });
 
     // ---------- the case where everything goes well ----------
@@ -118,6 +139,76 @@ describe("importExamFromCsv", () => {
             importExamFromCsv(fakePool, SETTINGS, VALID_CSV),
         ).rejects.toBeInstanceOf(ExamLessonNotFoundError);
         expect(createExam).not.toHaveBeenCalled();
+    });
+
+    // ---------- RAM-80: a file identical to the current version ----------
+
+    it("should throw DuplicateExamError and save nothing when the file is the current version", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(LATEST_EXAM);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(SAVED_QUESTIONS);
+
+        // Act & Assert
+        await expect(
+            importExamFromCsv(fakePool, SETTINGS, VALID_CSV),
+        ).rejects.toBeInstanceOf(DuplicateExamError);
+        expect(findQuestionsByExamId).toHaveBeenCalledWith(
+            fakePool,
+            LATEST_EXAM.examId,
+        );
+        expect(createExam).not.toHaveBeenCalled();
+    });
+
+    it("should say which version is identical in the error", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(LATEST_EXAM);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(SAVED_QUESTIONS);
+
+        // Act & Assert
+        await expect(
+            importExamFromCsv(fakePool, SETTINGS, VALID_CSV),
+        ).rejects.toMatchObject({
+            code: ErrorCode.Conflict,
+            details: { lessonId: 12, examId: 7, version: 1 },
+        });
+    });
+
+    it("should save a new version when the file differs from the current version", async () => {
+        // Arrange: the saved version has another correct answer
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(LATEST_EXAM);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue([
+            {
+                ...SAVED_QUESTIONS[0],
+                choices: [
+                    { choiceId: 1, label: "A programming language", isCorrect: false },
+                    { choiceId: 2, label: "A database", isCorrect: true },
+                ],
+            },
+        ]);
+        vi.mocked(createExam).mockResolvedValue({ ...CREATED_EXAM, version: 2 });
+
+        // Act
+        const result = await importExamFromCsv(fakePool, SETTINGS, VALID_CSV);
+
+        // Assert
+        expect(createExam).toHaveBeenCalledOnce();
+        expect(result.version).toBe(2);
+    });
+
+    it("should not compare anything when the lesson has no exam yet", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(createExam).mockResolvedValue(CREATED_EXAM);
+
+        // Act
+        await importExamFromCsv(fakePool, SETTINGS, VALID_CSV);
+
+        // Assert
+        expect(findQuestionsByExamId).not.toHaveBeenCalled();
+        expect(createExam).toHaveBeenCalledOnce();
     });
 });
 
@@ -509,3 +600,4 @@ describe("submitExam", () => {
         expect(saveExamAttempt).not.toHaveBeenCalled();
     });
 });
+

@@ -19,11 +19,12 @@ import {
     updateExamPassThreshold,
 } from "./exam-repository";
 import {
+    DuplicateExamError,
     ExamLessonNotFoundError,
     ExamNotFoundError,
     InvalidAnswersError,
 } from "./exam-error";
-import { computeScore, findAnswerProblems, MAX_SCORE } from "./exam-scoring";
+import { hasSameQuestions } from "./exam-comparison";
 import type {
     CreatedExam,
     ExamSettings,
@@ -33,6 +34,7 @@ import type {
     StudentExam,
     SubmittedAnswer,
 } from "./exam-types";
+import { findAnswerProblems, computeScore, MAX_SCORE } from "./exam-scoring";
 
 export async function importExamFromCsv(
     pool: Pool,
@@ -56,7 +58,16 @@ export async function importExamFromCsv(
         throw new ExamLessonNotFoundError(settings.lessonId);
     }
 
-    // 3. save everything
+    // 3. refuse a file identical to the current version (RAM-80)
+    const latest = await findLatestExamByLessonId(pool, settings.lessonId);
+    if (latest !== null) {
+        const savedQuestions = await findQuestionsByExamId(pool, latest.examId);
+        if (hasSameQuestions(savedQuestions, result.items)) {
+            throw new DuplicateExamError(settings.lessonId, latest);
+        }
+    }
+
+    // 4. save everything
     return createExam(pool, { ...settings, questions: result.items });
 }
 
@@ -215,3 +226,4 @@ export async function submitExam(
         passed,
     };
 }
+

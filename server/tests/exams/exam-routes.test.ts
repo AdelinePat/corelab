@@ -12,6 +12,7 @@ import {
     submitExam,
 } from "../../src/exams/exam-service";
 import {
+    DuplicateExamError,
     ExamNotFoundError,
     InvalidAnswersError,
 } from "../../src/exams/exam-error";
@@ -324,6 +325,23 @@ describe("POST /api/lessons/:lessonId/exam/import", () => {
             code: ErrorCode.ValidationFailed,
             message: "The CSV file is invalid",
             details: rowErrors,
+        });
+    });
+
+    it("should answer 409 when the file is identical to the current version", async () => {
+        // Arrange
+        vi.mocked(importExamFromCsv).mockRejectedValue(
+            new DuplicateExamError(lessonId, { examId: 7, version: 1 }),
+        );
+
+        // Act
+        const response = await importExamRequest(token);
+
+        // Assert
+        expect(response.statusCode).toBe(409);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.Conflict,
+            details: { lessonId, examId: 7, version: 1 },
         });
     });
 
@@ -878,3 +896,4 @@ describe("POST /api/me/exams/:examId/submit", () => {
         expect(submitExam).not.toHaveBeenCalled();
     });
 });
+
