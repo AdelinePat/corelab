@@ -14,6 +14,7 @@ import { registerClassRoutes } from "./classes/class-routes";
 import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
+import { registerProgressRoutes } from "./progress/progress-routes";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -70,6 +71,7 @@ export function buildApp(
     registerCourseRoutes(app, pool);
     registerLessonRoutes(app, pool, mongoDb);
     registerExamRoutes(app, pool);
+    registerProgressRoutes(app, pool);
 
     return app;
 }
