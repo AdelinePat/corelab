@@ -9,8 +9,12 @@ import {
     changeExamPassThreshold,
     getExamForAdmin,
     getExamForStudent,
+    submitExam,
 } from "../../src/exams/exam-service";
-import { ExamNotFoundError } from "../../src/exams/exam-error";
+import {
+    ExamNotFoundError,
+    InvalidAnswersError,
+} from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
@@ -21,6 +25,7 @@ vi.mock("../../src/exams/exam-service", () => ({
     changeExamPassThreshold: vi.fn(),
     getExamForAdmin: vi.fn(),
     getExamForStudent: vi.fn(),
+    submitExam: vi.fn(),
 }));
 
 describe("POST /api/lessons/:lessonId/exam/import", () => {
@@ -705,5 +710,171 @@ describe("GET /api/exams/:examId and GET /api/me/exams/:examId", () => {
 
         // Assert
         expect(response.statusCode).toBe(401);
+    });
+});
+
+describe("POST /api/me/exams/:examId/submit", () => {
+    let app: ReturnType<typeof buildApp>;
+    let adminToken: string;
+    let studentToken: string;
+
+    const CONFIG = {
+        server: { host: "localhost", port: 1000 },
+        jwt: {
+            secret: "abcdefghijklmnopqrstuvwxyz1234567890",
+        },
+        mysql: {
+            host: "host",
+            database: "mysql-db",
+            user: "mysql-user",
+            password: "mysql-password",
+        },
+        mongo: {
+            host: "host",
+            database: "mongo-db",
+            user: "mongo-user",
+            password: "mongo-password",
+        },
+    };
+
+    const ANSWERS = [
+        { questionId: 1, choiceIds: [1, 2] },
+        { questionId: 2, choiceIds: [] },
+    ];
+    const RESULT = {
+        attemptId: 42,
+        examId: 8,
+        score: 750,
+        maxScore: 1000,
+        passThreshold: 700,
+        passed: true,
+    };
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        app = buildApp({} as Pool, {} as Db, CONFIG, false);
+        await app.ready();
+        adminToken = app.jwt.sign({
+            sub: "1",
+            role: Role.Admin,
+            mustChangePassword: false,
+        });
+        studentToken = app.jwt.sign({
+            sub: "5",
+            role: Role.Student,
+            mustChangePassword: false,
+        });
+    });
+
+    afterEach(async () => {
+        await app.close();
+    });
+
+    function submitRequest(
+        jwt: string | null,
+        body: object = { answers: ANSWERS },
+        examId: number | string = 8,
+    ) {
+        return app.inject({
+            method: "POST",
+            url: `/api/me/exams/${examId}/submit`,
+            headers: jwt ? { authorization: `Bearer ${jwt}` } : {},
+            payload: body, // an object is sent as JSON
+        });
+    }
+
+    // ---------- the case where everything goes well ----------
+
+    it("should answer 201 with the result and use the student id from the token", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockResolvedValue(RESULT);
+
+        // Act
+        const response = await submitRequest(studentToken);
+
+        // Assert
+        // 5 is the "sub" of the student token: the id never comes from the body or the URL
+        expect(submitExam).toHaveBeenCalledWith(expect.anything(), 5, 8, ANSWERS);
+        expect(response.statusCode).toBe(201);
+        expect(response.json()).toEqual(RESULT);
+    });
+
+    it("should accept an empty list of answers", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockResolvedValue({ ...RESULT, score: 0, passed: false });
+
+        // Act
+        const response = await submitRequest(studentToken, { answers: [] });
+
+        // Assert
+        expect(response.statusCode).toBe(201);
+    });
+
+    // ---------- the cases where something is wrong ----------
+
+    it.each<[string, object, number | string]>([
+        ["the answers are missing", {}, 8],
+        ["the answers are not a list", { answers: "abc" }, 8],
+        ["a questionId is missing", { answers: [{ choiceIds: [1] }] }, 8],
+        ["a questionId is 0", { answers: [{ questionId: 0, choiceIds: [1] }] }, 8],
+        ["a choice is ticked twice", { answers: [{ questionId: 1, choiceIds: [1, 1] }] }, 8],
+        ["the body has an unknown field", { answers: [], userId: 2 }, 8],
+        ["the examId is not a number", { answers: ANSWERS }, "abc"],
+    ])("should answer 400 when %s", async (_name, body, examId) => {
+        // Act
+        const response = await submitRequest(studentToken, body, examId);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(submitExam).not.toHaveBeenCalled();
+    });
+
+    it("should answer 404 when the student has no access to the exam", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockRejectedValue(new ExamNotFoundError(8));
+
+        // Act
+        const response = await submitRequest(studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+    });
+
+    it("should answer 422 with the problems when an id does not belong to the exam", async () => {
+        // Arrange
+        const problems = [
+            { questionId: 1, choiceId: 999, reason: "choice not in this question" },
+        ];
+        vi.mocked(submitExam).mockRejectedValue(new InvalidAnswersError(problems));
+
+        // Act
+        const response = await submitRequest(studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(422);
+        expect(response.json()).toMatchObject({
+            code: ErrorCode.ValidationFailed,
+            details: problems,
+        });
+    });
+
+    // ---------- rights ----------
+
+    it("should answer 403 when an admin submits an exam", async () => {
+        // Act
+        const response = await submitRequest(adminToken);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(submitExam).not.toHaveBeenCalled();
+    });
+
+    it("should answer 401 when no token is sent", async () => {
+        // Act
+        const response = await submitRequest(null);
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+        expect(submitExam).not.toHaveBeenCalled();
     });
 });

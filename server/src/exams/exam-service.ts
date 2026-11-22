@@ -15,15 +15,23 @@ import {
     findLatestExamByLessonId,
     findQuestionsByExamId,
     hasPassedLessonExam,
+    saveExamAttempt,
     updateExamPassThreshold,
 } from "./exam-repository";
-import { ExamLessonNotFoundError, ExamNotFoundError } from "./exam-error";
+import {
+    ExamLessonNotFoundError,
+    ExamNotFoundError,
+    InvalidAnswersError,
+} from "./exam-error";
+import { computeScore, findAnswerProblems, MAX_SCORE } from "./exam-scoring";
 import type {
     CreatedExam,
     ExamSettings,
     ExamSummary,
+    ExamResult,
     ExamWithQuestions,
     StudentExam,
+    SubmittedAnswer,
 } from "./exam-types";
 
 export async function importExamFromCsv(
@@ -102,13 +110,15 @@ async function hasUnlockedLesson(
     return hasPassedLessonExam(pool, userId, previousLessonId);
 }
 
-// student: only the current version of an exam they can reach, without the answers.
+// steps 1 to 4 of the student routes: the exam is the current version,
+// its lesson is active, available to the student's class, and unlocked.
+// Shared by "get the exam" and "submit the exam", so both check the same things.
 // Every "no access" reason gives the same 404, like the student lesson route.
-export async function getExamForStudent(
+async function findExamAvailableToStudent(
     pool: Pool,
     userId: number,
     examId: number,
-): Promise<StudentExam> {
+): Promise<ExamSummary> {
     // 1. the exam exists and is the current version of its lesson
     const exam = await findExamById(pool, examId);
     const latest =
@@ -140,6 +150,17 @@ export async function getExamForStudent(
         throw new ExamNotFoundError(examId);
     }
 
+    return exam;
+}
+
+// student: only the current version of an exam they can reach, without the answers.
+export async function getExamForStudent(
+    pool: Pool,
+    userId: number,
+    examId: number,
+): Promise<StudentExam> {
+    const exam = await findExamAvailableToStudent(pool, userId, examId);
+
     // 5. send the questions without saying which choices are correct
     const questions = await findQuestionsByExamId(pool, examId);
     return {
@@ -152,5 +173,45 @@ export async function getExamForStudent(
                 label,
             })),
         })),
+    };
+}
+
+// student: grade the answers and save the attempt (RAM-19)
+export async function submitExam(
+    pool: Pool,
+    userId: number,
+    examId: number,
+    answers: SubmittedAnswer[],
+): Promise<ExamResult> {
+    // 1. same access rules as when the student opens the exam
+    const exam = await findExamAvailableToStudent(pool, userId, examId);
+
+    // 2. every question and choice sent must belong to this exam
+    const questions = await findQuestionsByExamId(pool, examId);
+    const problems = findAnswerProblems(questions, answers);
+    if (problems.length > 0) {
+        throw new InvalidAnswersError(problems);
+    }
+
+    // 3. grade with the threshold of this exam version, at this moment
+    const score = computeScore(questions, answers);
+    const passed = score >= exam.passThreshold;
+
+    // 4. save the attempt (score and passed are a snapshot)
+    const attemptId = await saveExamAttempt(pool, {
+        userId,
+        examId,
+        score,
+        passed,
+    });
+
+    // 5. the result, without the correct answers (they could be copied next time)
+    return {
+        attemptId,
+        examId,
+        score,
+        maxScore: MAX_SCORE,
+        passThreshold: exam.passThreshold,
+        passed,
     };
 }

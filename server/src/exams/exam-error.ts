@@ -20,3 +20,18 @@ export class ExamNotFoundError extends RamError {
         );
     }
 }
+
+export type AnswerProblem = {
+    questionId: number;
+    choiceId?: number;
+    reason: string;
+};
+
+export class InvalidAnswersError extends RamError {
+    constructor(problems: AnswerProblem[], options?: RamErrorOptions) {
+        super(ErrorCode.ValidationFailed, 'The answers do not match the exam', {
+            ...options,
+            details: problems,
+        });
+    }
+}

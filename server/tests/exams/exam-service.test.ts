@@ -5,6 +5,7 @@ import {
     changeExamPassThreshold,
     getExamForAdmin,
     getExamForStudent,
+    submitExam,
 } from "../../src/exams/exam-service";
 import {
     createExam,
@@ -13,6 +14,7 @@ import {
     findQuestionsByExamId,
     findLatestExamByLessonId,
     hasPassedLessonExam,
+    saveExamAttempt,
 } from "../../src/exams/exam-repository";
 import {
     findLessonById,
@@ -22,6 +24,7 @@ import {
 import {
     ExamLessonNotFoundError,
     ExamNotFoundError,
+    InvalidAnswersError,
 } from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 
@@ -33,6 +36,7 @@ vi.mock("../../src/exams/exam-repository", () => ({
     findQuestionsByExamId: vi.fn(),
     findLatestExamByLessonId: vi.fn(),
     hasPassedLessonExam: vi.fn(),
+    saveExamAttempt: vi.fn(),
 }));
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
@@ -374,5 +378,134 @@ describe("getExamForStudent", () => {
             STUDENT_ID,
             PREVIOUS_LESSON_ID,
         );
+    });
+});
+
+describe("submitExam", () => {
+    const fakePool = {} as Pool;
+    const STUDENT_ID = 5;
+    const LESSON = { id: 12, courseId: 3, title: "PHP", position: 1 };
+    // EXAM (threshold 70) and QUESTIONS (1 question, choice 1 correct, choice 2 wrong) come from above
+
+    // by default the student has access: each test changes only one thing
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(EXAM);
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue({
+            ...LESSON,
+            availableFrom: null,
+        });
+        vi.mocked(findPreviousLessonId).mockResolvedValue(null); // first lesson
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
+        vi.mocked(saveExamAttempt).mockResolvedValue(42);
+    });
+
+    // ---------- the cases where the attempt is saved ----------
+
+    it("should save a passed attempt and return the result when the answers are right", async () => {
+        // Act
+        const result = await submitExam(fakePool, STUDENT_ID, 8, [
+            { questionId: 1, choiceIds: [1] },
+        ]);
+
+        // Assert
+        expect(saveExamAttempt).toHaveBeenCalledWith(fakePool, {
+            userId: STUDENT_ID,
+            examId: 8,
+            score: 1000,
+            passed: true,
+        });
+        expect(result).toEqual({
+            attemptId: 42,
+            examId: 8,
+            score: 1000,
+            maxScore: 1000,
+            passThreshold: 70,
+            passed: true,
+        });
+    });
+
+    it("should save a failed attempt when the score is below the threshold", async () => {
+        // Act: the wrong choice is ticked, so the only question gives 0
+        const result = await submitExam(fakePool, STUDENT_ID, 8, [
+            { questionId: 1, choiceIds: [2] },
+        ]);
+
+        // Assert
+        expect(result).toMatchObject({ score: 0, passed: false });
+        expect(saveExamAttempt).toHaveBeenCalledWith(
+            fakePool,
+            expect.objectContaining({ score: 0, passed: false }),
+        );
+    });
+
+    it("should pass when the score is exactly the threshold", async () => {
+        // Arrange: threshold 1000, and the student gets 1000
+        const strictExam = { ...EXAM, passThreshold: 1000 };
+        vi.mocked(findExamById).mockResolvedValue(strictExam);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(strictExam);
+
+        // Act
+        const result = await submitExam(fakePool, STUDENT_ID, 8, [
+            { questionId: 1, choiceIds: [1] },
+        ]);
+
+        // Assert
+        expect(result.passed).toBe(true);
+    });
+
+    it("should never send the correct answers back", async () => {
+        // Act
+        const result = await submitExam(fakePool, STUDENT_ID, 8, [
+            { questionId: 1, choiceIds: [2] },
+        ]);
+
+        // Assert
+        expect(JSON.stringify(result)).not.toContain("isCorrect");
+        expect(JSON.stringify(result)).not.toContain("choices");
+    });
+
+    // ---------- the cases where nothing is saved ----------
+
+    it("should throw ExamNotFoundError and save nothing when the student has no access", async () => {
+        // Arrange: same rule as getExamForStudent
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            submitExam(fakePool, STUDENT_ID, 8, [
+                { questionId: 1, choiceIds: [1] },
+            ]),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+        expect(saveExamAttempt).not.toHaveBeenCalled();
+    });
+
+    it("should throw ExamNotFoundError and save nothing when the exam is an old version", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue({
+            ...EXAM,
+            examId: 9,
+            version: 3,
+        });
+
+        // Act & Assert
+        await expect(
+            submitExam(fakePool, STUDENT_ID, 8, [
+                { questionId: 1, choiceIds: [1] },
+            ]),
+        ).rejects.toBeInstanceOf(ExamNotFoundError);
+        expect(saveExamAttempt).not.toHaveBeenCalled();
+    });
+
+    it("should throw InvalidAnswersError and save nothing when a choice is not in the exam", async () => {
+        // Act & Assert
+        await expect(
+            submitExam(fakePool, STUDENT_ID, 8, [
+                { questionId: 1, choiceIds: [999] },
+            ]),
+        ).rejects.toBeInstanceOf(InvalidAnswersError);
+        expect(saveExamAttempt).not.toHaveBeenCalled();
     });
 });

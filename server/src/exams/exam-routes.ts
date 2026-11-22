@@ -5,12 +5,15 @@ import {
     getExamForAdmin,
     getExamForStudent,
     importExamFromCsv,
+    submitExam,
 } from './exam-service';
 import {
     examIdSchema,
     importExamSchema,
+    submitExamSchema,
     updatePassThresholdSchema,
 } from './exam-schemas';
+import type { SubmittedAnswer } from './exam-types';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import {
@@ -125,9 +128,38 @@ function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function submitExamRoute(app: FastifyInstance, pool: Pool) {
+    app.post<{
+        Params: { examId: number };
+        Body: { answers: SubmittedAnswer[] };
+    }>(
+        '/api/me/exams/:examId/submit',
+        {
+            schema: submitExamSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub); // the student id comes from the token, never from the URL
+            const result = await submitExam(
+                pool,
+                userId,
+                request.params.examId,
+                request.body.answers,
+            );
+            return reply.code(201).send(result); // a new attempt was created
+        },
+    );
+}
+
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
     getExamRoute(app, pool);
     getStudentExamRoute(app, pool);
+    submitExamRoute(app, pool);
 }
+

@@ -57,3 +57,34 @@ export const examIdSchema = {
         },
     },
 };
+
+// POST /api/me/exams/:examId/submit
+// JSON body: { "answers": [{ "questionId": 1, "choiceIds": [3, 4] }] }
+export const submitExamSchema = {
+    params: examIdSchema.params,
+    body: {
+        type: "object",
+        required: ["answers"],
+        additionalProperties: false,
+        properties: {
+            answers: {
+                type: "array",
+                maxItems: 1000,
+                items: {
+                    type: "object",
+                    required: ["questionId", "choiceIds"],
+                    additionalProperties: false,
+                    properties: {
+                        questionId: { type: "integer", minimum: 1 },
+                        choiceIds: {
+                            type: "array",
+                            maxItems: 100,
+                            uniqueItems: true,
+                            items: { type: "integer", minimum: 1 },
+                        },
+                    },
+                },
+            },
+        },
+    },
+};
