@@ -65,3 +65,27 @@ export type ExamWithQuestions = ExamSummary & {
 export type StudentExam = ExamSummary & {
     questions: StudentExamQuestion[];
 };
+
+// what the student sends: the choices they ticked, question by question
+export type SubmittedAnswer = {
+    questionId: number;
+    choiceIds: number[];
+};
+
+// one attempt, as saved in exam_attempts
+export type NewExamAttempt = {
+    userId: number;
+    examId: number;
+    score: number;
+    passed: boolean;
+};
+
+// what the student gets back after submitting (never the correct answers)
+export type ExamResult = {
+    attemptId: number;
+    examId: number;
+    score: number;
+    maxScore: number;
+    passThreshold: number;
+    passed: boolean;
+};

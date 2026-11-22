@@ -24,6 +24,7 @@ import {
     findQuestionsByExamId,
     findLatestExamByLessonId,
     hasPassedLessonExam,
+    saveExamAttempt,
 } from "../../src/exams/exam-repository";
 import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
 import type { NewExam } from "../../src/exams/exam-types";
@@ -381,6 +382,71 @@ describe("hasPassedLessonExam", () => {
         await addAttempt(userId, first.examId, true);
 
         // Act & Assert
+        expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
+            true,
+        );
+    });
+});
+
+describe("saveExamAttempt", () => {
+    async function createStudent(): Promise<number> {
+        const [result] = await connection.execute<ResultSetHeader>(
+            "INSERT INTO users (lastname, firstname, email, password_hash, `role`) " +
+                "VALUES (?, ?, ?, ?, ?)",
+            ["Doe", "Jane", `jane.${Date.now()}@mail.com`, "hash", "student"],
+        );
+        return result.insertId;
+    }
+
+    it("should save the attempt with its score and result", async () => {
+        // Arrange
+        const userId = await createStudent();
+        const lessonId = await createLesson();
+        const exam = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        const attemptId = await saveExamAttempt(connection, {
+            userId,
+            examId: exam.examId,
+            score: 750,
+            passed: true,
+        });
+
+        // Assert
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT user_id, exam_id, score, passed, submitted_at FROM exam_attempts WHERE id = ?",
+            [attemptId],
+        );
+        expect(rows[0]).toMatchObject({
+            user_id: userId,
+            exam_id: exam.examId,
+            score: 750,
+        });
+        expect(Boolean(rows[0].passed)).toBe(true); // MySQL stores booleans as 0 / 1
+        expect(rows[0].submitted_at).toBeInstanceOf(Date);
+    });
+
+    it("should make the lesson count as passed once a passed attempt is saved", async () => {
+        // Arrange
+        const userId = await createStudent();
+        const lessonId = await createLesson();
+        const exam = await saveExamWithQuestions(
+            connection,
+            buildNewExam(lessonId),
+        );
+
+        // Act
+        await saveExamAttempt(connection, {
+            userId,
+            examId: exam.examId,
+            score: 900,
+            passed: true,
+        });
+
+        // Assert: the next lesson's exam gets unlocked through this function
         expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
             true,
         );

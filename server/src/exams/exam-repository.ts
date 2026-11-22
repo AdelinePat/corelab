@@ -7,6 +7,7 @@ import type {
     ExamSummary,
     NewChoice,
     NewExam,
+    NewExamAttempt,
 } from './exam-types';
 import { ExamLessonNotFoundError } from './exam-error';
 import { toExamQuestions, toExamSummary } from './exam-mapper';
@@ -183,4 +184,18 @@ export async function hasPassedLessonExam(
     const [rows] = await db.execute<RowDataPacket[]>(sql, [userId, lessonId]);
 
     return rows.length > 0;
+}
+
+// one row per submission: score and passed are frozen at that moment
+export async function saveExamAttempt(
+    db: Queryable,
+    attempt: NewExamAttempt,
+): Promise<number> {
+    const sql =
+        'INSERT INTO exam_attempts (user_id, exam_id, score, passed) ' +
+        'VALUES (?, ?, ?, ?)';
+    const values = [attempt.userId, attempt.examId, attempt.score, attempt.passed];
+    const [result] = await db.execute<ResultSetHeader>(sql, values);
+
+    return result.insertId;
 }
