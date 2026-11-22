@@ -20,3 +20,18 @@ export class ExamNotFoundError extends RamError {
         );
     }
 }
+
+// RAM-80: the imported file is exactly the current version, nothing to save
+export class DuplicateExamError extends RamError {
+    constructor(
+        lessonId: number,
+        latest: { examId: number; version: number },
+        options?: RamErrorOptions,
+    ) {
+        super(
+            ErrorCode.Conflict,
+            `The exam is identical to version ${latest.version} of lesson '${lessonId}'`,
+            { ...options, details: { lessonId, ...latest } },
+        );
+    }
+}
