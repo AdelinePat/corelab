@@ -51,6 +51,9 @@ export async function listUsers(
     pool: Pool,
     role?: Role,
 ): Promise<UserWithActiveFlag[]> {
+    if (role === undefined) {
+        return findUsers(pool);
+    }
     return findUsers(pool, role);
 }
 

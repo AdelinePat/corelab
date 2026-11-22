@@ -1,15 +1,26 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { importUsersFromCsv } from "../../src/users/user-service";
+import {
+    importUsersFromCsv,
+    listUsers,
+    getMyProfile,
+} from "../../src/users/user-service";
 import type { Pool } from "mysql2/promise";
 import { ErrorCode } from "../../src/errors/error-code";
 import { vi } from "vitest";
-import { createUsers } from "../../src/users/user-repository";
+import {
+    createUsers,
+    findUserById,
+    findUsers,
+} from "../../src/users/user-repository";
 import argon2 from "argon2";
 import { Role } from "../../src/users/user-types";
 import RamError from "../../src/errors/ram-error";
+import { UsersDoesNotExistError } from "../../src/users/user-error";
 
 vi.mock("../../src/users/user-repository", () => ({
     createUsers: vi.fn(),
+    findUserById: vi.fn(),
+    findUsers: vi.fn(),
 }));
 
 describe("importUsersFromCsv", () => {
@@ -113,5 +124,124 @@ describe("importUsersFromCsv", () => {
         await expect(importUsersFromCsv({} as Pool, VALID_CSV)).rejects.toBe(
             conflict,
         );
+    });
+});
+
+describe("listUsers", () => {
+    const fakePool = {} as Pool;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should return all users when no role is provided", async () => {
+        // Arrange
+        const users = [
+            {
+                id: 1,
+                lastname: "Doe",
+                firstname: "Jane",
+                email: "jane@example.com",
+                role: Role.Student,
+                isActive: true,
+            },
+            {
+                id: 2,
+                lastname: "Smith",
+                firstname: "John",
+                email: "john@example.com",
+                role: Role.Admin,
+                isActive: true,
+            },
+        ];
+
+        vi.mocked(findUsers).mockResolvedValue(users);
+
+        // Act
+        const result = await listUsers(fakePool);
+
+        // Assert
+        expect(findUsers).toHaveBeenCalledOnce();
+        expect(findUsers).toHaveBeenCalledWith(fakePool);
+        expect(result).toEqual(users);
+    });
+
+    it("should return users filtered by role when a role is provided", async () => {
+        // Arrange
+        const users = [
+            {
+                id: 1,
+                lastname: "Doe",
+                firstname: "Jane",
+                email: "jane@example.com",
+                role: Role.Student,
+                isActive: true,
+            },
+        ];
+
+        vi.mocked(findUsers).mockResolvedValue(users);
+
+        // Act
+        const result = await listUsers(fakePool, Role.Student);
+
+        // Assert
+        expect(findUsers).toHaveBeenCalledOnce();
+        expect(findUsers).toHaveBeenCalledWith(fakePool, Role.Student);
+        expect(result).toEqual(users);
+    });
+});
+
+describe("getMyProfile", () => {
+    const fakePool = {} as Pool;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should return the user's public profile when the user exists", async () => {
+        // Arrange
+        const user = {
+            id: 1,
+            lastname: "Doe",
+            firstname: "Jane",
+            email: "jane@example.com",
+            role: Role.Student,
+            passwordChangedAt: new Date(),
+        };
+
+        vi.mocked(findUserById).mockResolvedValue(user);
+
+        // Act
+        const result = await getMyProfile(fakePool, user.id);
+
+        // Assert
+        expect(findUserById).toHaveBeenCalledOnce();
+        expect(findUserById).toHaveBeenCalledWith(fakePool, user.id);
+
+        expect(result).toEqual({
+            id: user.id,
+            lastname: user.lastname,
+            firstname: user.firstname,
+            email: user.email,
+            role: user.role,
+        });
+
+        // Sensitive/internal fields must not be returned.
+        expect(result).not.toHaveProperty("passwordChangedAt");
+        expect(result).not.toHaveProperty("passwordHash");
+    });
+
+    it("should throw UsersDoesNotExistError when the user does not exist", async () => {
+        // Arrange
+        const userId = 999_999_999;
+
+        vi.mocked(findUserById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(getMyProfile(fakePool, userId)).rejects.toBeInstanceOf(
+            UsersDoesNotExistError,
+        );
+
+        expect(findUserById).toHaveBeenCalledWith(fakePool, userId);
     });
 });
