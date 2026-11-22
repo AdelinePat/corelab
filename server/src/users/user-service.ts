@@ -1,11 +1,18 @@
-import type { Pool } from 'mysql2/promise';
-import { parseCsv } from '../csv/csv-parser';
-import { parseUsers } from './importer/user-importer';
-import { ErrorCode } from '../errors/error-code';
-import RamError from '../errors/ram-error';
-import { type NewUser, type NewUserRecord, Role } from './user-types';
-import argon2 from 'argon2';
-import { createUsers } from './user-repository';
+import type { Pool } from "mysql2/promise";
+import { parseCsv } from "../csv/csv-parser";
+import { parseUsers } from "./importer/user-importer";
+import { ErrorCode } from "../errors/error-code";
+import RamError from "../errors/ram-error";
+import { Role } from "./user-types";
+import type {
+    NewUser,
+    NewUserRecord,
+    User,
+    UserWithActiveFlag,
+} from "./user-types";
+import argon2 from "argon2";
+import { createUsers, findUsers, findUserById } from "./user-repository";
+import { UsersDoesNotExistError } from "./user-error";
 
 export async function importUsersFromCsv(pool: Pool, text: string) {
     const rows = parseCsv(text);
@@ -13,7 +20,7 @@ export async function importUsersFromCsv(pool: Pool, text: string) {
     if (!result.ok) {
         throw new RamError(
             ErrorCode.ValidationFailed,
-            'The CSV file is invalid',
+            "The CSV file is invalid",
             { details: result.errors },
         );
     }
@@ -38,4 +45,27 @@ async function importUsers(pool: Pool, users: NewUser[]) {
     }
     const createdUsers = await createUsers(pool, records);
     return { importedCount: createdUsers.length, createdUsers: createdUsers };
+}
+
+export async function listUsers(
+    pool: Pool,
+    role?: Role,
+): Promise<UserWithActiveFlag[]> {
+    return findUsers(pool, role);
+}
+
+export async function getMyProfile(pool: Pool, userId: number): Promise<User> {
+    const user = await findUserById(pool, userId);
+
+    if (!user) {
+        throw new UsersDoesNotExistError(new Set([userId]));
+    }
+
+    return {
+        id: user.id,
+        firstname: user.firstname,
+        lastname: user.lastname,
+        email: user.email,
+        role: user.role,
+    };
 }

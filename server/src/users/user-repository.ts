@@ -9,7 +9,7 @@ import { type Queryable } from "../databases/mysql-connection";
 import { UserAlreadyExistsError } from "./user-error";
 import { isDuplicateEntry } from "../databases/mysql-error-helper";
 import { toUserForLogin, toUserWithActiveFlag, toUserWithPasswordDate } from "./user-mapper";
-
+import { Role } from "./user-types";
 
 export async function createUser(
     db: Queryable,
@@ -142,3 +142,20 @@ export async function findAllUsersByIds(
     return rows.map(toUserWithActiveFlag);
 }
 
+export async function findUsers(
+    db: Queryable,
+    role?: Role,
+): Promise<UserWithActiveFlag[]> {
+    const whereRole = role ? "WHERE `role` = ?" : "";
+    const sql = `
+        SELECT id, firstname, lastname, email, \`role\`, deleted_at
+        FROM users
+        ${whereRole}
+        ORDER BY id
+    `;
+
+    const values = role ? [role] : [];
+    const [rows] = await db.execute<RowDataPacket[]>(sql, values);
+
+    return rows.map(toUserWithActiveFlag);
+}
