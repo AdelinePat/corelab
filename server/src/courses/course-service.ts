@@ -24,6 +24,9 @@ import {
     findCoursesByClassId,
     findAllCourseWithLessonsByCourseIdAndClassId,
     removeCoursesFromClassInDb,
+    isCourseAssignedToClass,
+    upsertLessonRelease,
+    deleteLessonRelease,
 } from "./class-course-repository";
 import {
     ClassNotAssignedError,
@@ -33,7 +36,9 @@ import {
     findClassById,
     findClassIdByUserId,
 } from "../classes/class-member-repository";
-import type { LessonMetadata } from "../lessons/lesson-types";
+import type { LessonMetadata, LessonRelease } from "../lessons/lesson-types";
+import { findLessonById } from "../lessons/lesson-repository";
+import { LessonNotFoundError } from "../lessons/lesson-error";
 
 async function checkClassExist(pool: Pool, classId: number): Promise<void> {
     const classroom = await findClassById(pool, classId);
@@ -207,4 +212,30 @@ export async function studentListCourseLessons(
         ...course,
         lessons: await getLessonMetadata(pool, courseId, classId),
     };
+}
+
+// release date of ONE lesson for ONE class. null = remove the restriction.
+// A date in the past is allowed: it simply means "already available".
+export async function setLessonRelease(
+    pool: Pool,
+    classId: number,
+    lessonId: number,
+    availableFrom: Date | null,
+): Promise<LessonRelease> {
+    await checkClassExist(pool, classId);
+
+    const lesson = await findLessonById(pool, lessonId);
+    if (!lesson) throw new LessonNotFoundError(lessonId);
+
+    // a release date for a course the class does not have would be meaningless
+    if (!(await isCourseAssignedToClass(pool, classId, lesson.courseId))) {
+        throw new CourseNotAssignedError(lesson.courseId, classId);
+    }
+
+    if (availableFrom === null) {
+        await deleteLessonRelease(pool, classId, lessonId);
+    } else {
+        await upsertLessonRelease(pool, classId, lessonId, availableFrom);
+    }
+    return { classId, lessonId, availableFrom };
 }

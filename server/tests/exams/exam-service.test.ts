@@ -12,12 +12,12 @@ import {
     updateExamPassThreshold,
     findQuestionsByExamId,
     findLatestExamByLessonId,
-    findPreviousLessonId,
     hasPassedLessonExam,
 } from "../../src/exams/exam-repository";
 import {
     findLessonById,
     findLessonAvailableToStudent,
+    findPreviousLessonId,
 } from "../../src/lessons/lesson-repository";
 import {
     ExamLessonNotFoundError,
@@ -32,12 +32,12 @@ vi.mock("../../src/exams/exam-repository", () => ({
     updateExamPassThreshold: vi.fn(),
     findQuestionsByExamId: vi.fn(),
     findLatestExamByLessonId: vi.fn(),
-    findPreviousLessonId: vi.fn(),
     hasPassedLessonExam: vi.fn(),
 }));
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
     findLessonAvailableToStudent: vi.fn(),
+    findPreviousLessonId: vi.fn(),
 }));
 
 describe("importExamFromCsv", () => {

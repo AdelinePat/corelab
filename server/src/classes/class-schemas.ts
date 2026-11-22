@@ -66,3 +66,24 @@ export const getLessonFromClassAndCourseSchema = {
         properties: { classId: { type: "integer", minimum: 1 }, courseId: { type: "integer", minimum: 1 } },
     },
 };
+// PUT /api/classes/:classId/lessons/:lessonId/release
+// { "availableFrom": "2026-12-01T09:00:00Z" }  or  { "availableFrom": null }
+export const setLessonReleaseSchema = {
+    params: {
+        type: "object",
+        required: ["classId", "lessonId"],
+        properties: {
+            classId: { type: "integer", minimum: 1 },
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+    body: {
+        type: "object",
+        additionalProperties: false,
+        required: ["availableFrom"],
+        properties: {
+            // date-time requires an explicit offset ("Z" or "+01:00"): no timezone guessing
+            availableFrom: { type: ["string", "null"], format: "date-time" },
+        },
+    },
+};

@@ -19,12 +19,14 @@ import {
     getClassSchema,
     classCoursesSchema,
     getLessonFromClassAndCourseSchema,
+    setLessonReleaseSchema,
 } from "./class-schemas";
 import {
     assignCoursesToClass,
     listCoursesByClassId,
     adminListCourseLessons,
     removeCoursesFromClass,
+    setLessonRelease,
 } from "../courses/course-service";
 
 function createClassRoute(app: FastifyInstance, pool: Pool) {
@@ -203,6 +205,34 @@ function getLessonByCourseAndClassRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function setLessonReleaseRoute(app: FastifyInstance, pool: Pool) {
+    app.put<{
+        Params: { classId: number; lessonId: number };
+        Body: { availableFrom: string | null };
+    }>(
+        "/api/classes/:classId/lessons/:lessonId/release",
+        {
+            schema: setLessonReleaseSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const { classId, lessonId } = request.params;
+            const { availableFrom } = request.body;
+            const release = await setLessonRelease(
+                pool,
+                classId,
+                lessonId,
+                availableFrom === null ? null : new Date(availableFrom),
+            );
+            return reply.code(200).send(release);
+        },
+    );
+}
+
 export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     createClassRoute(app, pool);
     addStudentsToClassRoute(app, pool);
@@ -213,4 +243,5 @@ export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     deleteCoursesFromClassRoute(app, pool);
     getCoursesByClassRoute(app, pool);
     getLessonByCourseAndClassRoute(app, pool);
+    setLessonReleaseRoute(app, pool);
 }

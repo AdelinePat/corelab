@@ -12,6 +12,7 @@ import {
     createCourse,
     listStudentCourses,
     studentListCourseLessons,
+    setLessonRelease,
 } from "../../src/courses/course-service";
 
 import {
@@ -27,7 +28,13 @@ import {
     removeCoursesFromClassInDb,
     findCoursesByClassId,
     findAllCourseWithLessonsByCourseIdAndClassId,
+    isCourseAssignedToClass,
+    upsertLessonRelease,
+    deleteLessonRelease,
 } from "../../src/courses/class-course-repository";
+
+import { findLessonById } from "../../src/lessons/lesson-repository";
+import { LessonNotFoundError } from "../../src/lessons/lesson-error";
 
 import {
     findClassById,
@@ -54,7 +61,7 @@ import type {
     NewCourse,
 } from "../../src/courses/course-types";
 
-import type { LessonMetadata } from "../../src/lessons/lesson-types";
+import type { Lesson, LessonMetadata } from "../../src/lessons/lesson-types";
 
 import { randomUUID } from "crypto";
 
@@ -73,6 +80,13 @@ vi.mock("../../src/courses/class-course-repository", () => ({
     removeCoursesFromClassInDb: vi.fn(),
     findCoursesByClassId: vi.fn(),
     findAllCourseWithLessonsByCourseIdAndClassId: vi.fn(),
+    isCourseAssignedToClass: vi.fn(),
+    upsertLessonRelease: vi.fn(),
+    deleteLessonRelease: vi.fn(),
+}));
+
+vi.mock("../../src/lessons/lesson-repository", () => ({
+    findLessonById: vi.fn(),
 }));
 
 vi.mock("../../src/classes/class-member-repository", () => ({
@@ -747,5 +761,154 @@ describe("studentListCourseLessons", () => {
         expect(
             findAllCourseWithLessonsByCourseIdAndClassId,
         ).toHaveBeenCalledWith(pool, course.id, classId);
+    });
+});
+
+describe("setLessonRelease", () => {
+    // all distinct on purpose: a swapped argument would be caught
+    const classId = 10;
+    const lessonId = 20;
+    const courseId = 30;
+    const releaseDate = new Date("2030-01-15T09:30:00Z");
+
+    function buildLesson(): Lesson {
+        return { id: lessonId, courseId, title: "Some lesson", position: 1 };
+    }
+
+    function mockAssignableLesson(): void {
+        mockExistingClass();
+        vi.mocked(findLessonById).mockResolvedValue(buildLesson());
+        vi.mocked(isCourseAssignedToClass).mockResolvedValue(true);
+    }
+
+    function expectNothingWritten(): void {
+        expect(upsertLessonRelease).not.toHaveBeenCalled();
+        expect(deleteLessonRelease).not.toHaveBeenCalled();
+    }
+
+    it("should throw ClassNotFoundError when the class does not exist", async () => {
+        // Arrange
+        vi.mocked(findClassById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            setLessonRelease(pool, INEXISTANT_ID, lessonId, releaseDate),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
+
+        expect(findLessonById).not.toHaveBeenCalled();
+        expectNothingWritten();
+    });
+
+    it("should throw LessonNotFoundError when the lesson does not exist or is archived", async () => {
+        // Arrange
+        mockExistingClass();
+        vi.mocked(findLessonById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            setLessonRelease(pool, classId, INEXISTANT_ID, releaseDate),
+        ).rejects.toBeInstanceOf(LessonNotFoundError);
+
+        expect(isCourseAssignedToClass).not.toHaveBeenCalled();
+        expectNothingWritten();
+    });
+
+    it("should throw CourseNotAssignedError when the lesson's course is not assigned to the class", async () => {
+        // Arrange
+        mockExistingClass();
+        vi.mocked(findLessonById).mockResolvedValue(buildLesson());
+        vi.mocked(isCourseAssignedToClass).mockResolvedValue(false);
+
+        // Act & Assert
+        await expect(
+            setLessonRelease(pool, classId, lessonId, releaseDate),
+        ).rejects.toBeInstanceOf(CourseNotAssignedError);
+
+        // it is the course of the lesson that is checked, not the lesson id
+        expect(isCourseAssignedToClass).toHaveBeenCalledWith(
+            pool,
+            classId,
+            courseId,
+        );
+        expectNothingWritten();
+    });
+
+    it("should save the release date and return it when a date is given", async () => {
+        // Arrange
+        mockAssignableLesson();
+
+        // Act
+        const result = await setLessonRelease(
+            pool,
+            classId,
+            lessonId,
+            releaseDate,
+        );
+
+        // Assert
+        expect(upsertLessonRelease).toHaveBeenCalledWith(
+            pool,
+            classId,
+            lessonId,
+            releaseDate,
+        );
+        expect(deleteLessonRelease).not.toHaveBeenCalled();
+        expect(result).toEqual({
+            classId,
+            lessonId,
+            availableFrom: releaseDate,
+        });
+    });
+
+    it("should accept a date in the past (the lesson is then simply available)", async () => {
+        // Arrange
+        const pastDate = new Date("2000-01-01T00:00:00Z");
+        mockAssignableLesson();
+
+        // Act
+        const result = await setLessonRelease(
+            pool,
+            classId,
+            lessonId,
+            pastDate,
+        );
+
+        // Assert
+        expect(upsertLessonRelease).toHaveBeenCalledWith(
+            pool,
+            classId,
+            lessonId,
+            pastDate,
+        );
+        expect(result.availableFrom).toEqual(pastDate);
+    });
+
+    it("should remove the release and return a null date when the date is null", async () => {
+        // Arrange
+        mockAssignableLesson();
+
+        // Act
+        const result = await setLessonRelease(pool, classId, lessonId, null);
+
+        // Assert
+        expect(deleteLessonRelease).toHaveBeenCalledWith(
+            pool,
+            classId,
+            lessonId,
+        );
+        expect(upsertLessonRelease).not.toHaveBeenCalled();
+        expect(result).toEqual({ classId, lessonId, availableFrom: null });
+    });
+
+    it("should propagate repository errors", async () => {
+        // Arrange
+        const error = new Error("database down");
+        mockAssignableLesson();
+        vi.mocked(upsertLessonRelease).mockRejectedValue(error);
+
+        // Act & Assert
+        await expect(
+            setLessonRelease(pool, classId, lessonId, releaseDate),
+        ).rejects.toBe(error);
     });
 });

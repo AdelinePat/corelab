@@ -168,20 +168,6 @@ export async function findLatestExamByLessonId(
     return rows.length > 0 ? toExamSummary(rows[0]) : null;
 }
 
-// lesson just before this position in the same course (archived lessons skipped)
-export async function findPreviousLessonId(
-    db: Queryable,
-    courseId: number,
-    position: number,
-): Promise<number | null> {
-    const sql =
-        'SELECT id FROM lessons ' +
-        'WHERE course_id = ? AND `position` < ? AND deleted_at IS NULL ' +
-        'ORDER BY `position` DESC, id DESC LIMIT 1';
-    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, position]);
-
-    return rows.length > 0 ? rows[0].id : null;
-}
 
 // true when the student passed at least one version of this lesson's exam
 export async function hasPassedLessonExam(

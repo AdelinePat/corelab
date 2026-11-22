@@ -42,3 +42,10 @@ export type LessonAndContent = {
         updatedAt: Date | null; // null = the lesson has no document yet (same meaning as in UpdateLessonContent)
     };
 };
+// one row of lesson_release: when a lesson opens for one class.
+// availableFrom null = no restriction (the row does not exist)
+export type LessonRelease = {
+    classId: number;
+    lessonId: number;
+    availableFrom: Date | null;
+};
