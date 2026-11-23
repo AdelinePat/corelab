@@ -50,3 +50,14 @@ export class DuplicateExamError extends RamError {
         );
     }
 }
+
+// the lesson has no exam, or the student cannot reach it: same answer for both
+export class LessonExamNotFoundError extends RamError {
+    constructor(lessonId: number, options?: RamErrorOptions) {
+        super(
+            ErrorCode.NotFound,
+            `No exam was found for lesson '${lessonId}'`,
+            options,
+        );
+    }
+}

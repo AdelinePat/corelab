@@ -5,6 +5,8 @@ import {
     changeExamPassThreshold,
     getExamForAdmin,
     getExamForStudent,
+    getLatestExamForAdmin,
+    getLatestExamForStudent,
     submitExam,
 } from "../../src/exams/exam-service";
 import {
@@ -26,6 +28,7 @@ import {
     ExamLessonNotFoundError,
     ExamNotFoundError,
     InvalidAnswersError,
+    LessonExamNotFoundError,
 } from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 
@@ -601,3 +604,112 @@ describe("submitExam", () => {
     });
 });
 
+describe("getLatestExamForAdmin", () => {
+    const fakePool = {} as Pool;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should return the current exam of the lesson with the correct answers", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(EXAM);
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
+
+        // Act
+        const result = await getLatestExamForAdmin(fakePool, EXAM.lessonId);
+
+        // Assert
+        expect(findLatestExamByLessonId).toHaveBeenCalledWith(
+            fakePool,
+            EXAM.lessonId,
+        );
+        expect(result).toEqual({ ...EXAM, questions: QUESTIONS });
+    });
+
+    it("should throw LessonExamNotFoundError when the lesson has no exam", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getLatestExamForAdmin(fakePool, 12),
+        ).rejects.toBeInstanceOf(LessonExamNotFoundError);
+        expect(findQuestionsByExamId).not.toHaveBeenCalled();
+    });
+});
+
+describe("getLatestExamForStudent", () => {
+    const fakePool = {} as Pool;
+    const STUDENT_ID = 5;
+    const LESSON = { id: 12, courseId: 3, title: "PHP", position: 1 };
+
+    // by default the student has access: each test changes only one thing
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(EXAM);
+        vi.mocked(findExamById).mockResolvedValue(EXAM);
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue({
+            ...LESSON,
+            availableFrom: null,
+        });
+        vi.mocked(findPreviousLessonId).mockResolvedValue(null); // first lesson
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
+    });
+
+    it("should return the current exam of the lesson without the correct answers", async () => {
+        // Act
+        const result = await getLatestExamForStudent(
+            fakePool,
+            STUDENT_ID,
+            EXAM.lessonId,
+        );
+
+        // Assert
+        expect(result.examId).toBe(EXAM.examId);
+        expect(JSON.stringify(result)).not.toContain("isCorrect");
+    });
+
+    it("should check the access with the student id", async () => {
+        // Act
+        await getLatestExamForStudent(fakePool, STUDENT_ID, EXAM.lessonId);
+
+        // Assert
+        expect(findLessonAvailableToStudent).toHaveBeenCalledWith(
+            fakePool,
+            STUDENT_ID,
+            LESSON.courseId,
+            LESSON.id,
+            expect.any(Date),
+        );
+    });
+
+    it("should throw LessonExamNotFoundError when the lesson has no exam", async () => {
+        // Arrange
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(
+            getLatestExamForStudent(fakePool, STUDENT_ID, 12),
+        ).rejects.toBeInstanceOf(LessonExamNotFoundError);
+    });
+
+    it("should throw LessonExamNotFoundError without the exam id when the student has no access", async () => {
+        // Arrange: wrong class, course not assigned or release date not reached
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        // Act
+        const error = await getLatestExamForStudent(
+            fakePool,
+            STUDENT_ID,
+            EXAM.lessonId,
+        ).catch((e: unknown) => e);
+
+        // Assert: same error as "no exam", and the exam id is not revealed
+        expect(error).toBeInstanceOf(LessonExamNotFoundError);
+        expect((error as Error).message).not.toContain(String(EXAM.examId));
+        expect(findQuestionsByExamId).not.toHaveBeenCalled();
+    });
+});
