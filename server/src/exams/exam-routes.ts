@@ -4,12 +4,15 @@ import {
     changeExamPassThreshold,
     getExamForAdmin,
     getExamForStudent,
+    getLatestExamForAdmin,
+    getLatestExamForStudent,
     importExamFromCsv,
     submitExam,
 } from './exam-service';
 import {
     examIdSchema,
     importExamSchema,
+    lessonIdSchema,
     submitExamSchema,
     updatePassThresholdSchema,
 } from './exam-schemas';
@@ -85,7 +88,6 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-// GET '/api/lessons/:lessonId/exam/', get latest exam via lessonId
 function getExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
         '/api/exams/:examId',
@@ -104,7 +106,6 @@ function getExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-// GET '/api/me/lessons/:lessonId/exam/', get latest exam via lessonId
 function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
         '/api/me/exams/:examId',
@@ -155,11 +156,59 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
+// the current exam of a lesson: the front knows the lesson, not the exam id
+function getLessonExamRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { lessonId: number } }>(
+        '/api/lessons/:lessonId/exam',
+        {
+            schema: lessonIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const exam = await getLatestExamForAdmin(
+                pool,
+                request.params.lessonId,
+            );
+            return reply.code(200).send(exam);
+        },
+    );
+}
+
+function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { lessonId: number } }>(
+        '/api/me/lessons/:lessonId/exam',
+        {
+            schema: lessonIdSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Student),
+            ],
+        },
+        async (request, reply) => {
+            const userId = Number(request.user.sub); // the student id comes from the token, never from the URL
+            const exam = await getLatestExamForStudent(
+                pool,
+                userId,
+                request.params.lessonId,
+            );
+            return reply.code(200).send(exam);
+        },
+    );
+}
+
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
     getExamRoute(app, pool);
     getStudentExamRoute(app, pool);
+    getLessonExamRoute(app, pool);
+    getStudentLessonExamRoute(app, pool);
     submitExamRoute(app, pool);
 }
+
 

@@ -88,3 +88,14 @@ export const submitExamSchema = {
         },
     },
 };
+
+// GET /api/lessons/:lessonId/exam and GET /api/me/lessons/:lessonId/exam
+export const lessonIdSchema = {
+    params: {
+        type: "object",
+        required: ["lessonId"],
+        properties: {
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+};

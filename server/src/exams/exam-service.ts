@@ -23,6 +23,7 @@ import {
     ExamLessonNotFoundError,
     ExamNotFoundError,
     InvalidAnswersError,
+    LessonExamNotFoundError,
 } from "./exam-error";
 import { hasSameQuestions } from "./exam-comparison";
 import type {
@@ -227,3 +228,38 @@ export async function submitExam(
     };
 }
 
+// admin: the current exam of a lesson (its highest version), with the correct answers
+export async function getLatestExamForAdmin(
+    pool: Pool,
+    lessonId: number,
+): Promise<ExamWithQuestions> {
+    const latest = await findLatestExamByLessonId(pool, lessonId);
+    if (latest === null) {
+        throw new LessonExamNotFoundError(lessonId);
+    }
+    return getExamForAdmin(pool, latest.examId);
+}
+
+// student: the current exam of a lesson, with the same access checks as
+// getExamForStudent and without the correct answers
+export async function getLatestExamForStudent(
+    pool: Pool,
+    userId: number,
+    lessonId: number,
+): Promise<StudentExam> {
+    const latest = await findLatestExamByLessonId(pool, lessonId);
+    if (latest === null) {
+        throw new LessonExamNotFoundError(lessonId);
+    }
+
+    try {
+        return await getExamForStudent(pool, userId, latest.examId);
+    } catch (error) {
+        // same answer as "no exam": the student must not learn the exam id
+        // of a lesson they cannot reach
+        if (error instanceof ExamNotFoundError) {
+            throw new LessonExamNotFoundError(lessonId, { cause: error });
+        }
+        throw error;
+    }
+}

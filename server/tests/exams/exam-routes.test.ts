@@ -9,12 +9,15 @@ import {
     changeExamPassThreshold,
     getExamForAdmin,
     getExamForStudent,
+    getLatestExamForAdmin,
+    getLatestExamForStudent,
     submitExam,
 } from "../../src/exams/exam-service";
 import {
     DuplicateExamError,
     ExamNotFoundError,
     InvalidAnswersError,
+    LessonExamNotFoundError,
 } from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
@@ -27,6 +30,8 @@ vi.mock("../../src/exams/exam-service", () => ({
     getExamForAdmin: vi.fn(),
     getExamForStudent: vi.fn(),
     submitExam: vi.fn(),
+    getLatestExamForAdmin: vi.fn(),
+    getLatestExamForStudent: vi.fn(),
 }));
 
 describe("POST /api/lessons/:lessonId/exam/import", () => {
@@ -897,3 +902,208 @@ describe("POST /api/me/exams/:examId/submit", () => {
     });
 });
 
+describe("GET /api/lessons/:lessonId/exam and GET /api/me/lessons/:lessonId/exam", () => {
+    let app: ReturnType<typeof buildApp>;
+    let adminToken: string;
+    let studentToken: string;
+
+    const CONFIG = {
+        server: { host: "localhost", port: 1000 },
+        jwt: {
+            secret: "abcdefghijklmnopqrstuvwxyz1234567890",
+        },
+        mysql: {
+            host: "host",
+            database: "mysql-db",
+            user: "mysql-user",
+            password: "mysql-password",
+        },
+        mongo: {
+            host: "host",
+            database: "mongo-db",
+            user: "mongo-user",
+            password: "mongo-password",
+        },
+    };
+
+    const EXAM = {
+        examId: 8,
+        lessonId: 12,
+        version: 2,
+        title: "PHP basics",
+        passThreshold: 700,
+    };
+    const ADMIN_EXAM = {
+        ...EXAM,
+        questions: [
+            {
+                questionId: 1,
+                prompt: "What is PHP?",
+                choices: [
+                    { choiceId: 1, label: "A programming language", isCorrect: true },
+                    { choiceId: 2, label: "A database", isCorrect: false },
+                ],
+            },
+        ],
+    };
+    const STUDENT_EXAM = {
+        ...EXAM,
+        questions: [
+            {
+                questionId: 1,
+                prompt: "What is PHP?",
+                choices: [
+                    { choiceId: 1, label: "A programming language" },
+                    { choiceId: 2, label: "A database" },
+                ],
+            },
+        ],
+    };
+
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        app = buildApp({} as Pool, {} as Db, CONFIG, false);
+        await app.ready();
+        adminToken = app.jwt.sign({
+            sub: "1",
+            role: Role.Admin,
+            mustChangePassword: false,
+        });
+        studentToken = app.jwt.sign({
+            sub: "5",
+            role: Role.Student,
+            mustChangePassword: false,
+        });
+    });
+
+    afterEach(async () => {
+        await app.close();
+    });
+
+    function getRequest(url: string, jwt: string | null) {
+        return app.inject({
+            method: "GET",
+            url,
+            headers: jwt ? { authorization: `Bearer ${jwt}` } : {},
+        });
+    }
+
+    // ---------- admin route ----------
+
+    it("should answer 200 with the current exam and the correct answers for an admin", async () => {
+        // Arrange
+        vi.mocked(getLatestExamForAdmin).mockResolvedValue(ADMIN_EXAM);
+
+        // Act
+        const response = await getRequest("/api/lessons/12/exam", adminToken);
+
+        // Assert
+        expect(getLatestExamForAdmin).toHaveBeenCalledWith(expect.anything(), 12);
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(ADMIN_EXAM);
+    });
+
+    it.each([["abc"], ["0"]])(
+        "should answer 400 when the lessonId is %s",
+        async (lessonId) => {
+            // Act
+            const response = await getRequest(
+                `/api/lessons/${lessonId}/exam`,
+                adminToken,
+            );
+
+            // Assert
+            expect(response.statusCode).toBe(400);
+            expect(getLatestExamForAdmin).not.toHaveBeenCalled();
+        },
+    );
+
+    it("should answer 404 when the lesson has no exam", async () => {
+        // Arrange
+        vi.mocked(getLatestExamForAdmin).mockRejectedValue(
+            new LessonExamNotFoundError(12),
+        );
+
+        // Act
+        const response = await getRequest("/api/lessons/12/exam", adminToken);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+    });
+
+    it("should answer 403 when a student calls the admin route", async () => {
+        // Act
+        const response = await getRequest("/api/lessons/12/exam", studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(getLatestExamForAdmin).not.toHaveBeenCalled();
+    });
+
+    it("should answer 401 on the admin route when no token is sent", async () => {
+        // Act
+        const response = await getRequest("/api/lessons/12/exam", null);
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+    });
+
+    // ---------- student route ----------
+
+    it("should answer 200 without the answers and use the student id from the token", async () => {
+        // Arrange
+        vi.mocked(getLatestExamForStudent).mockResolvedValue(STUDENT_EXAM);
+
+        // Act
+        const response = await getRequest("/api/me/lessons/12/exam", studentToken);
+
+        // Assert
+        // 5 is the "sub" of the student token: the id never comes from the URL
+        expect(getLatestExamForStudent).toHaveBeenCalledWith(
+            expect.anything(),
+            5,
+            12,
+        );
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual(STUDENT_EXAM);
+    });
+
+    it("should answer 404 when the student has no access to the lesson's exam", async () => {
+        // Arrange
+        vi.mocked(getLatestExamForStudent).mockRejectedValue(
+            new LessonExamNotFoundError(12),
+        );
+
+        // Act
+        const response = await getRequest("/api/me/lessons/12/exam", studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+    });
+
+    it("should answer 400 on the student route when the lessonId is not a number", async () => {
+        // Act
+        const response = await getRequest("/api/me/lessons/abc/exam", studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(getLatestExamForStudent).not.toHaveBeenCalled();
+    });
+
+    it("should answer 403 when an admin calls the student route", async () => {
+        // Act
+        const response = await getRequest("/api/me/lessons/12/exam", adminToken);
+
+        // Assert
+        expect(response.statusCode).toBe(403);
+        expect(getLatestExamForStudent).not.toHaveBeenCalled();
+    });
+
+    it("should answer 401 on the student route when no token is sent", async () => {
+        // Act
+        const response = await getRequest("/api/me/lessons/12/exam", null);
+
+        // Assert
+        expect(response.statusCode).toBe(401);
+    });
+});
