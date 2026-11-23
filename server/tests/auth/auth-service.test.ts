@@ -75,14 +75,28 @@ describe("login", () => {
         // Arrange: the repository "finds" a user whose real password is PASSWORD
         vi.mocked(findUserForLoginByEmail).mockResolvedValue(validUser);
 
-        // Act & Assert: we try with a different password
+        // Act & Assert: we try with a different password (that still follows the rules)
         await expect(
-            login(pool, signToken, validUser.email, "not-the-password"),
+            login(pool, signToken, validUser.email, "NotThePassword123!"),
         ).rejects.toMatchObject({ code: ErrorCode.Unauthorized });
 
         // nothing must be signed when the login fails
         expect(signToken).not.toHaveBeenCalled();
         expect(insertRefreshToken).not.toHaveBeenCalled();
+    });
+
+    it("should throw WeakPassword and not query the database when the password breaks the rules", async () => {
+        // Act & Assert
+        await expect(
+            login(pool, signToken, validUser.email, "weak"),
+        ).rejects.toMatchObject({
+            code: ErrorCode.ValidationFailed,
+            details: expect.arrayContaining(["at least one digit"]),
+        });
+
+        // nothing must be read nor signed
+        expect(findUserForLoginByEmail).not.toHaveBeenCalled();
+        expect(signToken).not.toHaveBeenCalled();
     });
 
     it("should throw Unauthorized when the email is unknown", async () => {

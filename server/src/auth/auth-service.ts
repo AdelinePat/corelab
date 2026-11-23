@@ -94,6 +94,12 @@ export async function login(
     email: string,
     password: string,
 ): Promise<LoginResult> {
+    // refuse a password that breaks the rules, before any database call
+    const problems = findPasswordProblems(password);
+    if (problems.length > 0) {
+        throw new WeakPasswordError(undefined, { details: problems });
+    }
+
     const user = await verifyAndGetUser(pool, email, password);
     const accessToken = signToken({
         sub: String(user.id),
