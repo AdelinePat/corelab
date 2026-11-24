@@ -16,13 +16,17 @@ import {
 import { createMysqlPool } from "../../src/databases/mysql-connection";
 import { readMysqlConfig } from "../../src/databases/mysql-config";
 import { saveNewCourse } from "../../src/courses/course-repository";
-import { saveNewLesson } from "../../src/lessons/lesson-repository";
+import {
+    saveNewLesson,
+    softDeleteLessonInDb,
+} from "../../src/lessons/lesson-repository";
 import {
     saveExamWithQuestions,
     findExamById,
     updateExamPassThreshold,
     findQuestionsByExamId,
     findLatestExamByLessonId,
+    findExams,
     hasPassedLessonExam,
     saveExamAttempt,
 } from "../../src/exams/exam-repository";
@@ -450,5 +454,71 @@ describe("saveExamAttempt", () => {
         expect(await hasPassedLessonExam(connection, userId, lessonId)).toBe(
             true,
         );
+    });
+});
+
+describe("findExams", () => {
+    it("should return every version of the lesson, newest first, with the current one flagged", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+        const first = await saveExamWithQuestions(connection, buildNewExam(lessonId));
+        const second = await saveExamWithQuestions(connection, buildNewExam(lessonId));
+
+        // Act
+        const exams = await findExams(connection, lessonId);
+
+        // Assert
+        expect(exams.map((exam) => exam.examId)).toEqual([
+            second.examId,
+            first.examId,
+        ]);
+        expect(exams[0]).toMatchObject({
+            lessonId,
+            version: 2,
+            title: "PHP basics",
+            passThreshold: 70,
+            lessonTitle: "Definitely learn something",
+            questionCount: 2,
+            isCurrent: true,
+        });
+        expect(exams[0].createdAt).toBeInstanceOf(Date);
+        expect(exams[1].isCurrent).toBe(false);
+    });
+
+    it("should return an empty list when the lesson has no exam", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+
+        // Act & Assert
+        expect(await findExams(connection, lessonId)).toEqual([]);
+    });
+
+    it("should include the exams of every lesson when no lessonId is given", async () => {
+        // Arrange
+        const lessonA = await createLesson();
+        const lessonB = await createLesson();
+        const examA = await saveExamWithQuestions(connection, buildNewExam(lessonA));
+        const examB = await saveExamWithQuestions(connection, buildNewExam(lessonB));
+
+        // Act
+        const exams = await findExams(connection, null);
+
+        // Assert (the database may hold other exams: we only look for ours)
+        const ids = exams.map((exam) => exam.examId);
+        expect(ids).toContain(examA.examId);
+        expect(ids).toContain(examB.examId);
+    });
+
+    it("should leave out the exams of an archived lesson", async () => {
+        // Arrange
+        const lessonId = await createLesson();
+        const exam = await saveExamWithQuestions(connection, buildNewExam(lessonId));
+        await softDeleteLessonInDb(connection, lessonId);
+
+        // Act
+        const exams = await findExams(connection, null);
+
+        // Assert
+        expect(exams.map((item) => item.examId)).not.toContain(exam.examId);
     });
 });

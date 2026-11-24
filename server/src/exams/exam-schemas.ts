@@ -59,4 +59,8 @@ export type LessonIdParams = z.infer<typeof LessonIdParamsSchema>;
 export type SubmitExamParams = z.infer<typeof SubmitExamParamsSchema>;
 export type SubmitExamBody = z.infer<typeof SubmitExamBodySchema>;
 
-// export type ImportExamRequest = z.infer<typeof ImportExamBodySchema>
+// GET /api/exams and GET /api/exams?lessonId=12
+export const ListExamsQuerySchema = z.strictObject({
+    lessonId: PositiveIdSchema.optional(),
+});
+export type ListExamsQuery = z.infer<typeof ListExamsQuerySchema>;

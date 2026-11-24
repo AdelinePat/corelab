@@ -6,6 +6,7 @@ import {
     updateLessonInDb,
     findLessonAvailableToStudent
 } from "./lesson-repository";
+import { isLessonUnlockedForStudent } from "./lesson-unlock";
 import type {
     NewLesson,
     Lesson,
@@ -76,7 +77,7 @@ async function commitLessonCreation(conn: PoolConnection, db: Db, id: number) {
     try {
         await conn.commit();
     } catch (error) {
-        // Mongo succeeded but SQL commit failed → undo Mongo instead
+        // Mongo succeeded but SQL commit failed â†’ undo Mongo instead
         await deleteLessonContent(db, id).catch((cleanupError) =>
             console.log({ id, cleanupError }, "mongo cleanup failed"),
         );
@@ -227,6 +228,12 @@ export async function studentGetLesson(
 
     // null means no access, whatever the reason: always the same 404
     if (!metadata) throw new LessonNotFoundError(lessonId);
+
+    // RAM-77: the exam of the previous lesson is not passed yet.
+    // Same 404 as "no access": a locked lesson is not readable at all.
+    if (!(await isLessonUnlockedForStudent(pool, userId, metadata))) {
+        throw new LessonNotFoundError(lessonId);
+    }
 
     return withContent(db, metadata);
 }

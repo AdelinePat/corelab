@@ -7,11 +7,13 @@ import {
     getExamForStudent,
     getLatestExamForAdmin,
     getLatestExamForStudent,
+    listExams,
     submitExam,
 } from "../../src/exams/exam-service";
 import {
     createExam,
     findExamById,
+    findExams,
     updateExamPassThreshold,
     findQuestionsByExamId,
     findLatestExamByLessonId,
@@ -36,6 +38,7 @@ import { ErrorCode } from "../../src/errors/error-code";
 vi.mock("../../src/exams/exam-repository", () => ({
     createExam: vi.fn(),
     findExamById: vi.fn(),
+    findExams: vi.fn(),
     updateExamPassThreshold: vi.fn(),
     findQuestionsByExamId: vi.fn(),
     findLatestExamByLessonId: vi.fn(),
@@ -711,5 +714,74 @@ describe("getLatestExamForStudent", () => {
         expect(error).toBeInstanceOf(LessonExamNotFoundError);
         expect((error as Error).message).not.toContain(String(EXAM.examId));
         expect(findQuestionsByExamId).not.toHaveBeenCalled();
+    });
+});
+
+describe("listExams", () => {
+    const fakePool = {} as Pool;
+    const LESSON = { id: 12, courseId: 3, title: "PHP", position: 1 };
+    const LIST = [
+        {
+            examId: 9,
+            lessonId: 12,
+            version: 2,
+            title: "PHP basics",
+            passThreshold: 700,
+            courseId: 3,
+            lessonTitle: "PHP",
+            questionCount: 10,
+            isCurrent: true,
+            createdAt: new Date("2026-11-20T10:00:00.000Z"),
+        },
+    ];
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+    });
+
+    it("should return every exam without checking a lesson when no lessonId is given", async () => {
+        // Arrange
+        vi.mocked(findExams).mockResolvedValue(LIST);
+
+        // Act
+        const result = await listExams(fakePool, null);
+
+        // Assert
+        expect(findExams).toHaveBeenCalledWith(fakePool, null);
+        expect(findLessonById).not.toHaveBeenCalled();
+        expect(result).toEqual(LIST);
+    });
+
+    it("should return the exams of the lesson when it exists", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findExams).mockResolvedValue(LIST);
+
+        // Act
+        const result = await listExams(fakePool, 12);
+
+        // Assert
+        expect(findExams).toHaveBeenCalledWith(fakePool, 12);
+        expect(result).toEqual(LIST);
+    });
+
+    it("should return an empty list when the lesson exists but has no exam", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(LESSON);
+        vi.mocked(findExams).mockResolvedValue([]);
+
+        // Act & Assert
+        await expect(listExams(fakePool, 12)).resolves.toEqual([]);
+    });
+
+    it("should throw ExamLessonNotFoundError when the lesson does not exist", async () => {
+        // Arrange
+        vi.mocked(findLessonById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(listExams(fakePool, 999)).rejects.toBeInstanceOf(
+            ExamLessonNotFoundError,
+        );
+        expect(findExams).not.toHaveBeenCalled();
     });
 });

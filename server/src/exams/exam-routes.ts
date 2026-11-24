@@ -7,6 +7,7 @@ import {
     getLatestExamForAdmin,
     getLatestExamForStudent,
     importExamFromCsv,
+    listExams,
     submitExam,
 } from "./exam-service";
 import {
@@ -14,11 +15,14 @@ import {
     updatePassThresholdRouteSchema,
     getExamRouteSchema,
     getStudentExamRouteSchema,
+    listExamsRouteSchema,
     submitExamRouteSchema,
     getLessonExamRouteSchema,
     getStudentLessonExamRouteSchema,
 } from "./exam-route-schemas";
-import type { SubmittedAnswer, ImportExamRequest } from "./exam-types";
+import { type SubmittedAnswer } from "./exam-types";
+import { notificationHub } from "../notifications/notification-hub";
+import { toExamResultNotification } from "../notifications/notification-messages";
 import { ErrorCode } from "../errors/error-code";
 import RamError from "../errors/ram-error";
 import {
@@ -28,12 +32,6 @@ import {
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
 import type { ImportExamBody } from "./exam-schemas";
-
-// type ImportExamRequest = {
-//     title: string;
-//     passThreshold: number;
-//     file: Buffer;
-// };
 
 function importExamRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Params: { lessonId: number }; Body: ImportExamBody }>(
@@ -86,6 +84,25 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
                 request.body.passThreshold,
             );
             return reply.code(200).send(exam);
+        },
+    );
+}
+
+// admin: list of the exams, all versions, optionally of one lesson
+function listExamsRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Querystring: { lessonId?: number } }>(
+        "/api/exams",
+        {
+            schema: listExamsRouteSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const exams = await listExams(pool, request.query.lessonId ?? null);
+            return reply.code(200).send(exams);
         },
     );
 }
@@ -153,6 +170,11 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
                 request.params.examId,
                 request.body.answers,
             );
+            // RAM-21: the front celebrates (or not) when this message arrives
+            notificationHub.sendToUser(
+                userId,
+                toExamResultNotification(result),
+            );
             return reply.code(201).send(result); // a new attempt was created
         },
     );
@@ -206,6 +228,7 @@ function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
+    listExamsRoute(app, pool);
     getExamRoute(app, pool);
     getStudentExamRoute(app, pool);
     getLessonExamRoute(app, pool);

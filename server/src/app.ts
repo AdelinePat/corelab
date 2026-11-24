@@ -3,6 +3,7 @@ import type { FastifyError, FastifyInstance } from "fastify";
 import multipart from "@fastify/multipart";
 import fastifyJwt from "@fastify/jwt";
 import fastifyCookie from "@fastify/cookie";
+import fastifyWebsocket from "@fastify/websocket";
 import type { Pool } from "mysql2/promise";
 import { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
@@ -23,6 +24,8 @@ import {
     validatorCompiler,
     serializerCompiler,
 } from "@fastify/type-provider-zod";
+import { registerNotificationRoutes } from "./notifications/notification-routes";
+import { MAX_TOKEN_LENGTH } from "./notifications/notification-auth";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -31,7 +34,6 @@ function errorHandler(app: FastifyInstance) {
         if (error instanceof RamError) {
             if (error.cause) request.log.error(error.cause);
             const status = HTTP_STATUS_BY_CODE[error.code];
-            MAX_UPLOAD_BYTES;
             return reply.code(status).send({
                 code: error.code,
                 message: error.message,
@@ -82,6 +84,7 @@ async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
     registerLessonRoutes(api, pool, mongoDb);
     registerExamRoutes(api, pool);
     registerProgressRoutes(api, pool);
+    registerNotificationRoutes(api);
 }
 
 export function buildApp(
@@ -104,28 +107,14 @@ export function buildApp(
         attachFieldsToBody: "keyValues",
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
     });
+    // the client only sends one small auth message: refuse anything bigger
+    app.register(fastifyWebsocket, {
+        options: { maxPayload: MAX_TOKEN_LENGTH + 100 },
+    });
 
     registerSwagger(app);
     errorHandler(app);
     app.register(async (api) => {
-        // api.setValidatorCompiler<z.ZodType>(
-        //     ({ schema, method, url, httpPart }) => {
-        //         console.log("VALIDATOR COMPILER CALLED", {
-        //             method,
-        //             url,
-        //             httpPart,
-        //             hasSafeParse:
-        //                 typeof (schema as z.ZodType).safeParse === "function",
-        //         });
-
-        //         return validatorCompiler({
-        //             schema: schema as z.ZodType,
-        //             method,
-        //             url,
-        //             httpPart,
-        //         });
-        //     },
-        // );
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
         registerRoutes(api, pool, mongoDb);

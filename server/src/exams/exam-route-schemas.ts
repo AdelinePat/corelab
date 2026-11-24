@@ -1,14 +1,14 @@
-
 import { routeSchema } from "../api-documentation/route-schemas";
 import { ErrorResponseSchema } from "../api-documentation/error-response-schema";
 import { Role } from "../users/user-types";
-
+import { z } from "zod";
 import {
     CreatedExamSchema,
     ExamResultSchema,
     ExamSummarySchema,
     ExamWithQuestionsSchema,
     StudentExamSchema,
+    ExamListItemSchema
 } from "./exam-types";
 
 import {
@@ -20,6 +20,7 @@ import {
     SubmitExamParamsSchema,
     UpdatePassThresholdBodySchema,
     UpdatePassThresholdParamsSchema,
+    ListExamsQuerySchema 
 } from "./exam-schemas";
 
 const tag = "Exams";
@@ -108,11 +109,25 @@ export const getLessonExamRouteSchema = routeSchema({
 export const getStudentLessonExamRouteSchema = routeSchema({
     tags: [tag],
     summary: "Get latest exam for student lesson",
-    description: "Get the latest available exam for a lesson without revealing correct answers.",
+    description:
+        "Get the latest available exam for a lesson without revealing correct answers.",
     roles: [Role.Student],
     params: LessonIdParamsSchema,
     response: {
         200: StudentExamSchema,
         404: ErrorResponseSchema,
+    },
+});
+
+export const listExamsRouteSchema = routeSchema({
+    tags: [tag],
+    summary: "List exams",
+    description:
+        "List every exam version, without questions. Optionally filter by lesson with ?lessonId=.",
+    roles: [Role.Admin],
+    querystring: ListExamsQuerySchema,
+    response: {
+        200: z.array(ExamListItemSchema),
+        400: ErrorResponseSchema,
     },
 });

@@ -106,3 +106,13 @@ export const ExamResultSchema = z.strictObject({
 });
 
 export type ExamResult = z.infer<typeof ExamResultSchema>;
+
+// admin list (GET /api/exams): one line per exam version, without the questions
+export const ExamListItemSchema = ExamSummarySchema.extend({
+    courseId: z.number().int(),
+    lessonTitle: z.string(),
+    questionCount: z.number().int(),
+    isCurrent: z.boolean(), // true for the highest version of its lesson
+    createdAt: z.date(),
+});
+export type ExamListItem = z.infer<typeof ExamListItemSchema>;
