@@ -39,12 +39,18 @@ import {
     UnsupportedLessonSchemaVersionError,
 } from "../../src/lessons/lessons-content/lesson-content-error";
 import { FailToUpdateLessonDocument } from "../../src/lessons/lesson-error";
+import { isLessonUnlockedForStudent } from "../../src/lessons/lesson-unlock";
 
 vi.mock("../../src/lessons/lesson-repository", () => ({
     saveNewLesson: vi.fn(),
     updateLessonInDb: vi.fn(),
     findLessonById: vi.fn(),
     findLessonAvailableToStudent: vi.fn(),
+}));
+
+// the lock rule has its own tests (lesson-unlock.test.ts): here it is a fake
+vi.mock("../../src/lessons/lesson-unlock", () => ({
+    isLessonUnlockedForStudent: vi.fn(),
 }));
 
 // ../../src/lessons/lesson-content-repository
@@ -580,6 +586,8 @@ describe("studentGetLesson", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.setSystemTime(NOW);
+        // by default the lesson is unlocked: the RAM-77 tests below change it
+        vi.mocked(isLessonUnlockedForStudent).mockResolvedValue(true);
     });
 
     afterEach(() => {
@@ -654,5 +662,39 @@ describe("studentGetLesson", () => {
 
         // findLessonById has no access check: using it here would let any student read any lesson
         expect(findLessonById).not.toHaveBeenCalled();
+    });
+
+    // ---------- RAM-77: locked until the previous exam is passed ----------
+
+    it("should throw LessonNotFoundError and not read Mongo when the previous exam is not passed", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(metadata);
+        vi.mocked(isLessonUnlockedForStudent).mockResolvedValue(false);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).rejects.toThrow(LessonNotFoundError);
+        expect(findLessonContentByLessonId).not.toHaveBeenCalled();
+    });
+
+    it("should check the lock with the student id and the lesson found", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(metadata);
+        vi.mocked(findLessonContentByLessonId).mockResolvedValue(null);
+
+        await studentGetLesson(pool, db, userId, courseId, lessonId);
+
+        expect(isLessonUnlockedForStudent).toHaveBeenCalledWith(
+            pool,
+            userId,
+            metadata,
+        );
+    });
+
+    it("should not check the lock when the student has no access at all", async () => {
+        vi.mocked(findLessonAvailableToStudent).mockResolvedValue(null);
+
+        await expect(
+            studentGetLesson(pool, db, userId, courseId, lessonId),
+        ).rejects.toThrow(LessonNotFoundError);
+        expect(isLessonUnlockedForStudent).not.toHaveBeenCalled();
     });
 });
