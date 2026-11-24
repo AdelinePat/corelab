@@ -3,6 +3,7 @@ import type { FastifyError, FastifyInstance } from "fastify";
 import multipart from "@fastify/multipart";
 import fastifyJwt from "@fastify/jwt";
 import fastifyCookie from "@fastify/cookie";
+import fastifyWebsocket from "@fastify/websocket";
 import type { Pool } from "mysql2/promise";
 import type { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
@@ -15,6 +16,8 @@ import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
+import { registerNotificationRoutes } from "./notifications/notification-routes";
+import { MAX_TOKEN_LENGTH } from "./notifications/notification-auth";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -61,6 +64,10 @@ export function buildApp(
         attachFieldsToBody: "keyValues",
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
     });
+    // the client only sends one small auth message: refuse anything bigger
+    app.register(fastifyWebsocket, {
+        options: { maxPayload: MAX_TOKEN_LENGTH + 100 },
+    });
 
     errorHandler(app);
     app.get("/api/health", async () => ({ status: "ok" }));
@@ -72,6 +79,9 @@ export function buildApp(
     registerLessonRoutes(app, pool, mongoDb);
     registerExamRoutes(app, pool);
     registerProgressRoutes(app, pool);
+    // WebSocket routes must be declared once the websocket plugin is loaded
+    app.register(async (instance) => registerNotificationRoutes(instance));
 
     return app;
 }
+
