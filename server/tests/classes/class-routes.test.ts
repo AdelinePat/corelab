@@ -33,7 +33,10 @@ import {
 } from "../../src/classes/class-error";
 import { UsersDoesNotExistError } from "../../src/users/user-error";
 import { HTTP_STATUS_BY_CODE } from "../../src/errors/error-by-status";
-import type { ClassRoom, ClassRoomAndMembers } from "../../src/classes/class-types";
+import type {
+    ClassRoom,
+    ClassRoomAndMembers,
+} from "../../src/classes/class-types";
 import type { Course } from "../../src/courses/course-types";
 import type { LessonMetadata } from "../../src/lessons/lesson-types";
 
@@ -237,12 +240,12 @@ describe("POST /api/classes/:classId/members", () => {
         const response = await postClassMembers(token, classId, { userIds });
 
         // Assert
+        expect(response.statusCode).toBe(204);
         expect(addStudentsToClass).toHaveBeenCalledWith(
             expect.anything(),
             classId,
             userIds,
         );
-        expect(response.statusCode).toBe(204);
     });
 
     it("should answer 403 when a student tries to add student to a class", async () => {

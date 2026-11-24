@@ -291,5 +291,10 @@ export async function changePassword(
     const newPasswordHash = await argon2.hash(newPassword);
 
     // 3. every write together
-    return replacePasswordAndSessions(pool, signToken, user.id, newPasswordHash);
+    return replacePasswordAndSessions(
+        pool,
+        signToken,
+        user.id,
+        newPasswordHash,
+    );
 }

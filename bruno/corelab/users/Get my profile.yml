@@ -5,7 +5,11 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/api/me/profile"
+  url: "{{baseUrl}}/api/users?role=admin"
+  params:
+    - name: role
+      value: admin
+      type: query
   auth: inherit
 
 settings:

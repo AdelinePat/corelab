@@ -1,101 +1,62 @@
-export const MAX_PASS_THRESHOLD = 1000; // if TOEIC like exam, treshold can be 750,650,900
+import { z } from "zod";
+import { MAX_PASS_THRESHOLD } from "./exam-types";
+import { SubmittedAnswerSchema } from "./exam-types";
+import { bufferSchema } from "../api-documentation/route-schemas";
 
-// POST /api/lessons/:lessonId/exam/import  (multipart/form-data: title, passThreshold, file)
-export const importExamSchema = {
-    params: {
-        type: "object",
-        required: ["lessonId"],
-        properties: {
-            lessonId: { type: "integer", minimum: 1 },
-        },
-    },
-    body: {
-        type: "object",
-        required: ["title", "passThreshold", "file"],
-        properties: {
-            title: { type: "string", minLength: 1, maxLength: 255 },
-            // form fields arrive as text, the schema converts "70" to 70
-            passThreshold: {
-                type: "integer",
-                minimum: 0,
-                maximum: MAX_PASS_THRESHOLD,
-            },
-            file: {}, // no JSON schema type exists for a Buffer; presence is enough
-        },
-    },
-};
+const PositiveIdSchema = z.coerce.number().int().min(1);
 
-// PUT /api/exams/:examId  (JSON body: { "passThreshold": 80 })
-export const updatePassThresholdSchema = {
-    params: {
-        type: "object",
-        required: ["examId"],
-        properties: {
-            examId: { type: "integer", minimum: 1 },
-        },
-    },
-    body: {
-        type: "object",
-        required: ["passThreshold"],
-        properties: {
-            passThreshold: {
-                type: "integer",
-                minimum: 0,
-                maximum: MAX_PASS_THRESHOLD,
-            },
-        },
-    },
-};
+const PassThresholdSchema = z.preprocess((value) => {
+    return typeof value === "string" && value.trim() === ""
+        ? Number.NaN
+        : value;
+}, z.coerce.number().int().min(0).max(MAX_PASS_THRESHOLD));
 
-// GET /api/exams/:examId and GET /api/me/exams/:examId
-export const examIdSchema = {
-    params: {
-        type: "object",
-        required: ["examId"],
-        properties: {
-            examId: { type: "integer", minimum: 1 },
-        },
-    },
-};
+export const ImportExamParamsSchema = z.strictObject({
+    lessonId: PositiveIdSchema,
+});
 
-// POST /api/me/exams/:examId/submit
-// JSON body: { "answers": [{ "questionId": 1, "choiceIds": [3, 4] }] }
-export const submitExamSchema = {
-    params: examIdSchema.params,
-    body: {
-        type: "object",
-        required: ["answers"],
-        additionalProperties: false,
-        properties: {
-            answers: {
-                type: "array",
-                maxItems: 1000,
-                items: {
-                    type: "object",
-                    required: ["questionId", "choiceIds"],
-                    additionalProperties: false,
-                    properties: {
-                        questionId: { type: "integer", minimum: 1 },
-                        choiceIds: {
-                            type: "array",
-                            maxItems: 100,
-                            uniqueItems: true,
-                            items: { type: "integer", minimum: 1 },
-                        },
-                    },
-                },
-            },
-        },
-    },
-};
+export const ImportExamBodySchema = z.strictObject({
+    title: z.string().min(1).max(255),
+    passThreshold: PassThresholdSchema,
+    file: bufferSchema(),
+});
 
-// GET /api/lessons/:lessonId/exam and GET /api/me/lessons/:lessonId/exam
-export const lessonIdSchema = {
-    params: {
-        type: "object",
-        required: ["lessonId"],
-        properties: {
-            lessonId: { type: "integer", minimum: 1 },
-        },
-    },
-};
+export const UpdatePassThresholdParamsSchema = z.strictObject({
+    examId: PositiveIdSchema,
+});
+
+export const UpdatePassThresholdBodySchema = z.strictObject({
+    passThreshold: z.number().int().min(0).max(MAX_PASS_THRESHOLD),
+});
+
+export const ExamIdParamsSchema = z.strictObject({
+    examId: PositiveIdSchema,
+});
+
+export const LessonIdParamsSchema = z.strictObject({
+    lessonId: PositiveIdSchema,
+});
+
+export const SubmitExamParamsSchema = ExamIdParamsSchema;
+
+export const SubmitExamBodySchema = z.strictObject({
+    answers: z.array(SubmittedAnswerSchema).max(1000),
+});
+
+export type ImportExamParams = z.infer<typeof ImportExamParamsSchema>;
+export type ImportExamBody = z.infer<typeof ImportExamBodySchema>;
+
+export type UpdatePassThresholdParams = z.infer<
+    typeof UpdatePassThresholdParamsSchema
+>;
+export type UpdatePassThresholdBody = z.infer<
+    typeof UpdatePassThresholdBodySchema
+>;
+
+export type ExamIdParams = z.infer<typeof ExamIdParamsSchema>;
+export type LessonIdParams = z.infer<typeof LessonIdParamsSchema>;
+
+export type SubmitExamParams = z.infer<typeof SubmitExamParamsSchema>;
+export type SubmitExamBody = z.infer<typeof SubmitExamBodySchema>;
+
+// export type ImportExamRequest = z.infer<typeof ImportExamBodySchema>

@@ -1,91 +1,108 @@
-// what the importer produces (only what the CSV contains)
-export type NewChoice = {
-    label: string;
-    isCorrect: boolean;
-};
+import { z } from "zod";
+export const MAX_PASS_THRESHOLD = 1000;
 
-export type NewQuestion = {
-    prompt: string;
-    choices: NewChoice[];
-};
+export const NewChoiceSchema = z.strictObject({
+    label: z.string(),
+    isCorrect: z.boolean(),
+});
+export type NewChoice = z.infer<typeof NewChoiceSchema>;
 
-// what the admin chooses for the exam (sent in the URL, not in the CSV)
-export type ExamSettings = {
-    lessonId: number;
-    title: string;
-    passThreshold: number;
-};
+export const NewQuestionSchema = z.strictObject({
+    prompt: z.string(),
+    choices: z.array(NewChoiceSchema),
+});
+export type NewQuestion = z.infer<typeof NewQuestionSchema>;
 
-// everything needed to save an exam: the admin's settings + the questions from the CSV
-export type NewExam = ExamSettings & {
-    questions: NewQuestion[];
-};
+export const ExamSettingsSchema = z.strictObject({
+    lessonId: z.number().int(),
+    title: z.string(),
+    passThreshold: z.number().int().min(0).max(1000),
+});
+export type ExamSettings = z.infer<typeof ExamSettingsSchema>;
 
-// what we answer once the exam is saved
-export type CreatedExam = {
-    examId: number;
-    lessonId: number;
-    version: number;
-    passThreshold: number;
-};
+export const NewExamSchema = ExamSettingsSchema.extend({
+    questions: z.array(NewQuestionSchema),
+});
+export type NewExam = z.infer<typeof NewExamSchema>;
 
-// an exam without its questions, as stored in the exams table
-export type ExamSummary = {
-    examId: number;
-    lessonId: number;
-    version: number;
-    title: string;
-    passThreshold: number;
-};
+export const CreatedExamSchema = z.strictObject({
+    examId: z.number().int(),
+    lessonId: z.number().int(),
+    version: z.number().int(),
+    passThreshold: z.number().int().min(0).max(1000),
+});
+export type CreatedExam = z.infer<typeof CreatedExamSchema>;
 
-// admin view: every choice says if it is correct
-export type StudentExamChoice = {
-    choiceId: number;
-    label: string;
-};
+export const ExamSummarySchema = z.strictObject({
+    examId: z.number().int(),
+    lessonId: z.number().int(),
+    version: z.number().int(),
+    title: z.string(),
+    passThreshold: z.number().int().min(0).max(1000),
+});
+export type ExamSummary = z.infer<typeof ExamSummarySchema>;
 
-export type ExamChoice = StudentExamChoice & {
-    isCorrect: boolean;
-};
+export const StudentExamChoiceSchema = z.strictObject({
+    choiceId: z.number().int(),
+    label: z.string(),
+});
+export type StudentExamChoice = z.infer<typeof StudentExamChoiceSchema>;
 
-export type ExamQuestion = {
-    questionId: number;
-    prompt: string;
-    choices: ExamChoice[];
-};
+export const ExamChoiceSchema = StudentExamChoiceSchema.extend({
+    isCorrect: z.boolean(),
+});
+export type ExamChoice = z.infer<typeof ExamChoiceSchema>;
 
-export type StudentExamQuestion = Omit<ExamQuestion, "choices"> & {
-    choices: StudentExamChoice[];
-};
+export const ExamQuestionSchema = z.strictObject({
+    questionId: z.number().int(),
+    prompt: z.string(),
+    choices: z.array(ExamChoiceSchema),
+});
+export type ExamQuestion = z.infer<typeof ExamQuestionSchema>;
 
-export type ExamWithQuestions = ExamSummary & {
-    questions: ExamQuestion[];
-};
+export const StudentExamQuestionSchema = ExamQuestionSchema.extend({
+    choices: z.array(StudentExamChoiceSchema),
+});
+export type StudentExamQuestion = z.infer<typeof StudentExamQuestionSchema>;
 
-export type StudentExam = ExamSummary & {
-    questions: StudentExamQuestion[];
-};
+export const ExamWithQuestionsSchema = ExamSummarySchema.extend({
+    questions: z.array(ExamQuestionSchema),
+});
+export type ExamWithQuestions = z.infer<typeof ExamWithQuestionsSchema>;
 
-// what the student sends: the choices they ticked, question by question
-export type SubmittedAnswer = {
-    questionId: number;
-    choiceIds: number[];
-};
+export const StudentExamSchema = ExamSummarySchema.extend({
+    questions: z.array(StudentExamQuestionSchema),
+});
+export type StudentExam = z.infer<typeof StudentExamSchema>;
 
-// one attempt, as saved in exam_attempts
-export type NewExamAttempt = {
-    userId: number;
-    examId: number;
-    score: number;
-    passed: boolean;
-};
+export const SubmittedAnswerSchema = z.strictObject({
+    questionId: z.number().int().min(1),
+    // choiceIds: z.array(z.number().int().min(1)).max(100),
+    choiceIds: z
+        .array(z.number().int().min(1))
+        .max(100)
+        .refine((choiceIds) => new Set(choiceIds).size === choiceIds.length, {
+            message: "Choice IDs must be unique",
+        }),
+});
 
-// what the student gets back after submitting (never the correct answers)
-export type ExamResult = {
-    attemptId: number;
-    examId: number;
-    score: number;
-    maxScore: number;
-    passThreshold: number;
-    passed: boolean;
-};
+export type SubmittedAnswer = z.infer<typeof SubmittedAnswerSchema>;
+
+export const NewExamAttemptSchema = z.strictObject({
+    userId: z.number().int(),
+    examId: z.number().int(),
+    score: z.number(),
+    passed: z.boolean(),
+});
+export type NewExamAttempt = z.infer<typeof NewExamAttemptSchema>;
+
+export const ExamResultSchema = z.strictObject({
+    attemptId: z.number().int(),
+    examId: z.number().int(),
+    score: z.number(),
+    maxScore: z.number(),
+    passThreshold: z.number().int().min(0).max(1000),
+    passed: z.boolean(),
+});
+
+export type ExamResult = z.infer<typeof ExamResultSchema>;

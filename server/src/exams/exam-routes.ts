@@ -1,5 +1,5 @@
-import type { Pool } from 'mysql2/promise';
-import { type FastifyInstance } from 'fastify';
+import type { Pool } from "mysql2/promise";
+import { type FastifyInstance } from "fastify";
 import {
     changeExamPassThreshold,
     getExamForAdmin,
@@ -8,35 +8,38 @@ import {
     getLatestExamForStudent,
     importExamFromCsv,
     submitExam,
-} from './exam-service';
+} from "./exam-service";
 import {
-    examIdSchema,
-    importExamSchema,
-    lessonIdSchema,
-    submitExamSchema,
-    updatePassThresholdSchema,
-} from './exam-schemas';
-import type { SubmittedAnswer } from './exam-types';
-import { ErrorCode } from '../errors/error-code';
-import RamError from '../errors/ram-error';
+    importExamRouteSchema,
+    updatePassThresholdRouteSchema,
+    getExamRouteSchema,
+    getStudentExamRouteSchema,
+    submitExamRouteSchema,
+    getLessonExamRouteSchema,
+    getStudentLessonExamRouteSchema,
+} from "./exam-route-schemas";
+import type { SubmittedAnswer, ImportExamRequest } from "./exam-types";
+import { ErrorCode } from "../errors/error-code";
+import RamError from "../errors/ram-error";
 import {
     authenticate,
     requireRole,
     requirePasswordChanged,
-} from '../auth/auth-middleware';
-import { Role } from '../users/user-types';
+} from "../auth/auth-middleware";
+import { Role } from "../users/user-types";
+import type { ImportExamBody } from "./exam-schemas";
 
-type ImportExamRequest = {
-    title: string;
-    passThreshold: number;
-    file: Buffer;
-};
+// type ImportExamRequest = {
+//     title: string;
+//     passThreshold: number;
+//     file: Buffer;
+// };
 
 function importExamRoute(app: FastifyInstance, pool: Pool) {
-    app.post<{ Params: { lessonId: number }; Body: ImportExamRequest }>(
-        '/api/lessons/:lessonId/exam/import',
+    app.post<{ Params: { lessonId: number }; Body: ImportExamBody }>(
+        "/api/lessons/:lessonId/exam/import",
         {
-            schema: importExamSchema,
+            schema: importExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -65,12 +68,11 @@ function importExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-
 function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
     app.put<{ Params: { examId: number }; Body: { passThreshold: number } }>(
-        '/api/exams/:examId',
+        "/api/exams/:examId",
         {
-            schema: updatePassThresholdSchema,
+            schema: updatePassThresholdRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -90,9 +92,9 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
 
 function getExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
-        '/api/exams/:examId',
+        "/api/exams/:examId",
         {
-            schema: examIdSchema,
+            schema: getExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -108,9 +110,9 @@ function getExamRoute(app: FastifyInstance, pool: Pool) {
 
 function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { examId: number } }>(
-        '/api/me/exams/:examId',
+        "/api/me/exams/:examId",
         {
-            schema: examIdSchema,
+            schema: getStudentExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -134,9 +136,9 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
         Params: { examId: number };
         Body: { answers: SubmittedAnswer[] };
     }>(
-        '/api/me/exams/:examId/submit',
+        "/api/me/exams/:examId/submit",
         {
-            schema: submitExamSchema,
+            schema: submitExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -159,9 +161,9 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
 // the current exam of a lesson: the front knows the lesson, not the exam id
 function getLessonExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { lessonId: number } }>(
-        '/api/lessons/:lessonId/exam',
+        "/api/lessons/:lessonId/exam",
         {
-            schema: lessonIdSchema,
+            schema: getLessonExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -180,9 +182,9 @@ function getLessonExamRoute(app: FastifyInstance, pool: Pool) {
 
 function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { lessonId: number } }>(
-        '/api/me/lessons/:lessonId/exam',
+        "/api/me/lessons/:lessonId/exam",
         {
-            schema: lessonIdSchema,
+            schema: getStudentLessonExamRouteSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -210,5 +212,3 @@ export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     getStudentLessonExamRoute(app, pool);
     submitExamRoute(app, pool);
 }
-
-

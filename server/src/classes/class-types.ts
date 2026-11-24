@@ -1,13 +1,13 @@
 import type { UserWithActiveFlag } from "../users/user-types";
+import {
+    NewClassRoomSchema,
+    ClassRoomSchema,
+    ClassRoomAndMembersSchema,
+} from "./class-schemas";
+import { z } from "zod";
 
-export type NewClassRoom = {
-    name: string;
-};
+export type NewClassRoom = z.infer<typeof NewClassRoomSchema>;
 
-export type ClassRoom = NewClassRoom & {
-    id: number;
-};
+export type ClassRoom = z.infer<typeof ClassRoomSchema>;
 
-export type ClassRoomAndMembers = ClassRoom & {
-    students: UserWithActiveFlag[];
-};
+export type ClassRoomAndMembers = z.infer<typeof ClassRoomAndMembersSchema>;

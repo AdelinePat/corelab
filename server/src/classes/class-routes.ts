@@ -16,11 +16,13 @@ import { Role } from "../users/user-types";
 import {
     createClassSchema,
     classMembersSchema,
-    getClassSchema,
     classCoursesSchema,
-    getLessonFromClassAndCourseSchema,
+    getClassSchema,
+    getClassesSchema,
     setLessonReleaseSchema,
-} from "./class-schemas";
+    getCoursesByClassSchema,
+    getLessonFromClassAndCourseSchema,
+} from "./class-route-schemas";
 import {
     assignCoursesToClass,
     listCoursesByClassId,
@@ -28,6 +30,9 @@ import {
     removeCoursesFromClass,
     setLessonRelease,
 } from "../courses/course-service";
+import { LessonReleaseSchema } from "../lessons/lesson-types";
+import { ClassRoomSchema, ClassRoomAndMembersSchema } from "./class-schemas";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
 
 function createClassRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Body: { name: string } }>(
@@ -111,6 +116,7 @@ function getClassesRoute(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/classes",
         {
+            schema: getClassesSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -166,7 +172,7 @@ function getCoursesByClassRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { classId: number } }>(
         "/api/classes/:classId/courses",
         {
-            schema: getClassSchema,
+            schema: getCoursesByClassSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -234,6 +240,19 @@ function setLessonReleaseRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
+    app.addSchema({
+        ...toFastifyJsonSchema(ClassRoomSchema),
+        $id: "ClassRoom",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ClassRoomAndMembersSchema),
+        $id: "ClassRoomAndMembers",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(LessonReleaseSchema),
+        $id: "LessonRelease",
+    });
+
     createClassRoute(app, pool);
     addStudentsToClassRoute(app, pool);
     getClassRoute(app, pool);

@@ -1,31 +1,81 @@
-import type { User } from '../users/user-types';
-import type { Role } from '../users/user-types';
+import { z } from "zod";
+import { UserSchema, Role } from "../users/user-types";
+import { EMAIL_PATTERN } from "../users/user-validation";
+import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-constants";
 
-export type LoginBody = { email: string; password: string };
-export type TokenPayload = { sub: string; role: Role, mustChangePassword: boolean; };
+// Login request
+export const LoginBodySchema = z.strictObject({
+    email: z
+        .string()
+        .min(1)
+        .max(EMAIL_MAX_LENGTH)
+        .regex(EMAIL_PATTERN),
+    password: z
+        .string()
+        .min(1)
+        .max(PASSWORD_MAX_LENGTH),
+});
+
+export type LoginBody = z.infer<typeof LoginBodySchema>;
+
+export type TokenPayload = {
+    sub: string;
+    role: Role;
+    mustChangePassword: boolean;
+};
 
 export type SignToken = (payload: TokenPayload) => string;
 
-export type ChangePasswordBody = { currentPassword: string; newPassword: string };
+// Change password request
+export const ChangePasswordBodySchema = z.strictObject({
+    currentPassword: z
+        .string()
+        .min(1)
+        .max(PASSWORD_MAX_LENGTH),
+    newPassword: z
+        .string()
+        .min(1)
+        .max(PASSWORD_MAX_LENGTH),
+});
 
-export type AuthenticatedUser = User & { mustChangePassword: boolean };
+export type ChangePasswordBody = z.infer<typeof ChangePasswordBodySchema>;
+
+// Authenticated user
+export const AuthenticatedUserSchema = UserSchema.extend({
+    mustChangePassword: z.boolean(),
+});
+
+export type AuthenticatedUser = z.infer<typeof AuthenticatedUserSchema>;
 
 // what login() returns to the route
-export type LoginResult = {
-    accessToken: string;
-    refreshToken: string; // raw value: goes in the cookie, never in the body
-    user: AuthenticatedUser;
-};
+// What login() returns to the route
+export const LoginResultSchema = z.strictObject({
+    accessToken: z.string(),
+    refreshToken: z.string(),
+    user: AuthenticatedUserSchema,
+});
 
-// what the HTTP body contains
-export type LoginResponseBody = Omit<LoginResult, 'refreshToken'>;
+export type LoginResult = z.infer<typeof LoginResultSchema>;
 
-export type NewRefreshToken = {
-    userId: number;
-    tokenHash: string; // SHA-256 hex, 64 chars
-    expiresAt: Date;
-};
+// What the HTTP body contains (refreshToken is never exposed)
+export const LoginResponseBodySchema = LoginResultSchema.omit({
+    refreshToken: true,
+});
 
-export type RefreshToken = NewRefreshToken & {
-    createdAt: Date;
-};
+export type LoginResponseBody =
+    z.infer<typeof LoginResponseBodySchema>;
+
+// New refresh token
+export const NewRefreshTokenSchema = z.strictObject({
+    userId: z.number().int(),
+    tokenHash: z.string().regex(/^[a-f0-9]{64}$/i),
+    expiresAt: z.date(),
+});
+
+export type NewRefreshToken = z.infer<typeof NewRefreshTokenSchema>;
+// Existing refresh token
+export const RefreshTokenSchema = NewRefreshTokenSchema.extend({
+    createdAt: z.date(),
+});
+
+export type RefreshToken = z.infer<typeof RefreshTokenSchema>;

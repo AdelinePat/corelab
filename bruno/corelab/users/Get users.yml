@@ -5,10 +5,10 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/api/users/?role=Admin"
+  url: "{{baseUrl}}/api/users/?role=admin"
   params:
     - name: role
-      value: Admin
+      value: admin
       type: query
   auth: inherit
 

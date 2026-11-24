@@ -4,7 +4,7 @@ import multipart from "@fastify/multipart";
 import fastifyJwt from "@fastify/jwt";
 import fastifyCookie from "@fastify/cookie";
 import type { Pool } from "mysql2/promise";
-import type { Db } from "mongodb";
+import { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
 import RamError from "./errors/ram-error";
 import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
@@ -15,6 +15,14 @@ import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import {
+    jsonSchemaTransform,
+    jsonSchemaTransformObject,
+    validatorCompiler,
+    serializerCompiler,
+} from "@fastify/type-provider-zod";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -41,6 +49,41 @@ function errorHandler(app: FastifyInstance) {
     });
 }
 
+function registerSwagger(app: FastifyInstance) {
+    app.register(swagger, {
+        openapi: {
+            info: { title: "CoreLab API", version: "1.0.0" },
+            components: {
+                securitySchemes: {
+                    bearerAuth: {
+                        type: "http",
+                        scheme: "bearer",
+                        bearerFormat: "JWT",
+                    },
+                },
+            },
+        },
+        transform: jsonSchemaTransform,
+        transformObject: jsonSchemaTransformObject,
+        // without this, shared schemas get named "def-0", "def-1"...
+        refResolver: {
+            buildLocalReference: (json, _b, _f, i) =>
+                (json.$id as string) ?? `def-${i}`,
+        },
+    });
+    app.register(swaggerUi, { routePrefix: "/api/docs" });
+}
+
+async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
+    registerAuthRoutes(api, pool);
+    registerUserRoutes(api, pool);
+    registerClassRoutes(api, pool);
+    registerCourseRoutes(api, pool);
+    registerLessonRoutes(api, pool, mongoDb);
+    registerExamRoutes(api, pool);
+    registerProgressRoutes(api, pool);
+}
+
 export function buildApp(
     pool: Pool,
     mongoDb: Db,
@@ -62,16 +105,31 @@ export function buildApp(
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
     });
 
+    registerSwagger(app);
     errorHandler(app);
-    app.get("/api/health", async () => ({ status: "ok" }));
-    app.get("/api/hello", async () => ({ message: "hello world!" }));
-    registerAuthRoutes(app, pool);
-    registerUserRoutes(app, pool);
-    registerClassRoutes(app, pool);
-    registerCourseRoutes(app, pool);
-    registerLessonRoutes(app, pool, mongoDb);
-    registerExamRoutes(app, pool);
-    registerProgressRoutes(app, pool);
+    app.register(async (api) => {
+        // api.setValidatorCompiler<z.ZodType>(
+        //     ({ schema, method, url, httpPart }) => {
+        //         console.log("VALIDATOR COMPILER CALLED", {
+        //             method,
+        //             url,
+        //             httpPart,
+        //             hasSafeParse:
+        //                 typeof (schema as z.ZodType).safeParse === "function",
+        //         });
+
+        //         return validatorCompiler({
+        //             schema: schema as z.ZodType,
+        //             method,
+        //             url,
+        //             httpPart,
+        //         });
+        //     },
+        // );
+        api.setValidatorCompiler(validatorCompiler);
+        api.setSerializerCompiler(serializerCompiler);
+        registerRoutes(api, pool, mongoDb);
+    });
 
     return app;
 }
