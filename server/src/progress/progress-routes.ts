@@ -13,9 +13,10 @@ import {
     getStudentProgress,
 } from "./progress-service";
 import {
-    classProgressSchema,
-    myCourseProgressSchema,
-    studentProgressSchema,
+    getMyProgressSchema,
+    getMyCourseProgressSchema,
+    getClassProgressSchema,
+    getStudentProgressSchema,
 } from "./progress-schemas";
 
 // GET /api/me/progress : dashboard, passed / total / percent for each of my courses
@@ -23,6 +24,7 @@ function getMyProgressRoute(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/me/progress",
         {
+            schema: getMyProgressSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -42,7 +44,7 @@ function getMyCourseProgressRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { courseId: number } }>(
         "/api/me/courses/:courseId/progress",
         {
-            schema: myCourseProgressSchema,
+            schema: getMyCourseProgressSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -66,7 +68,7 @@ function getClassProgressRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { classId: number } }>(
         "/api/classes/:classId/progress",
         {
-            schema: classProgressSchema,
+            schema: getClassProgressSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -88,7 +90,7 @@ function getStudentProgressRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { userId: number } }>(
         "/api/users/:userId/progress",
         {
-            schema: studentProgressSchema,
+            schema: getStudentProgressSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,

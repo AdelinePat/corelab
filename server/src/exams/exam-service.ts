@@ -5,16 +5,15 @@ import RamError from "../errors/ram-error";
 import {
     findLessonById,
     findLessonAvailableToStudent,
-    findPreviousLessonId,
 } from "../lessons/lesson-repository";
-import type { Lesson } from "../lessons/lesson-types";
+import { isLessonUnlockedForStudent } from "../lessons/lesson-unlock";
 import { parseExamQuestions } from "./importer/exam-importer";
 import {
     createExam,
     findExamById,
+    findExams,
     findLatestExamByLessonId,
     findQuestionsByExamId,
-    hasPassedLessonExam,
     saveExamAttempt,
     updateExamPassThreshold,
 } from "./exam-repository";
@@ -28,6 +27,7 @@ import {
 import { hasSameQuestions } from "./exam-comparison";
 import type {
     CreatedExam,
+    ExamListItem,
     ExamSettings,
     ExamSummary,
     ExamResult,
@@ -102,26 +102,6 @@ export async function getExamForAdmin(
     return { ...exam, questions };
 }
 
-// the previous lesson's exam blocks this one until the student passes it.
-// No previous lesson, no exam on it, or a threshold of 0: nothing to pass.
-async function hasUnlockedLesson(
-    pool: Pool,
-    userId: number,
-    lesson: Lesson,
-): Promise<boolean> {
-    const previousLessonId = await findPreviousLessonId(
-        pool,
-        lesson.courseId,
-        lesson.position,
-    );
-    if (previousLessonId === null) return true;
-
-    const previousExam = await findLatestExamByLessonId(pool, previousLessonId);
-    if (previousExam === null || previousExam.passThreshold === 0) return true;
-
-    return hasPassedLessonExam(pool, userId, previousLessonId);
-}
-
 // steps 1 to 4 of the student routes: the exam is the current version,
 // its lesson is active, available to the student's class, and unlocked.
 // Shared by "get the exam" and "submit the exam", so both check the same things.
@@ -158,7 +138,7 @@ async function findExamAvailableToStudent(
     }
 
     // 4. the previous lesson's exam is passed
-    if (!(await hasUnlockedLesson(pool, userId, lesson))) {
+    if (!(await isLessonUnlockedForStudent(pool, userId, lesson))) {
         throw new ExamNotFoundError(examId);
     }
 
@@ -262,4 +242,17 @@ export async function getLatestExamForStudent(
         }
         throw error;
     }
+}
+
+// admin: every exam (all versions), or only those of one lesson
+export async function listExams(
+    pool: Pool,
+    lessonId: number | null,
+): Promise<ExamListItem[]> {
+    if (lessonId !== null) {
+        // unknown or archived lesson: 404, not an empty list that would hide a typo
+        const lesson = await findLessonById(pool, lessonId);
+        if (!lesson) throw new ExamLessonNotFoundError(lessonId);
+    }
+    return findExams(pool, lessonId);
 }

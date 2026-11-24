@@ -3,8 +3,9 @@ import type { FastifyError, FastifyInstance } from "fastify";
 import multipart from "@fastify/multipart";
 import fastifyJwt from "@fastify/jwt";
 import fastifyCookie from "@fastify/cookie";
+import fastifyWebsocket from "@fastify/websocket";
 import type { Pool } from "mysql2/promise";
-import type { Db } from "mongodb";
+import { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
 import RamError from "./errors/ram-error";
 import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
@@ -15,6 +16,16 @@ import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
+import swagger from "@fastify/swagger";
+import swaggerUi from "@fastify/swagger-ui";
+import {
+    jsonSchemaTransform,
+    jsonSchemaTransformObject,
+    validatorCompiler,
+    serializerCompiler,
+} from "@fastify/type-provider-zod";
+import { registerNotificationRoutes } from "./notifications/notification-routes";
+import { MAX_TOKEN_LENGTH } from "./notifications/notification-constants";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -23,7 +34,6 @@ function errorHandler(app: FastifyInstance) {
         if (error instanceof RamError) {
             if (error.cause) request.log.error(error.cause);
             const status = HTTP_STATUS_BY_CODE[error.code];
-            MAX_UPLOAD_BYTES;
             return reply.code(status).send({
                 code: error.code,
                 message: error.message,
@@ -39,6 +49,42 @@ function errorHandler(app: FastifyInstance) {
         }
         return reply.code(status).send({ message: fastifyError.message });
     });
+}
+
+function registerSwagger(app: FastifyInstance) {
+    app.register(swagger, {
+        openapi: {
+            info: { title: "CoreLab API", version: "1.0.0" },
+            components: {
+                securitySchemes: {
+                    bearerAuth: {
+                        type: "http",
+                        scheme: "bearer",
+                        bearerFormat: "JWT",
+                    },
+                },
+            },
+        },
+        transform: jsonSchemaTransform,
+        transformObject: jsonSchemaTransformObject,
+        // without this, shared schemas get named "def-0", "def-1"...
+        refResolver: {
+            buildLocalReference: (json, _b, _f, i) =>
+                (json.$id as string) ?? `def-${i}`,
+        },
+    });
+    app.register(swaggerUi, { routePrefix: "/api/docs" });
+}
+
+async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
+    registerAuthRoutes(api, pool);
+    registerUserRoutes(api, pool);
+    registerClassRoutes(api, pool);
+    registerCourseRoutes(api, pool);
+    registerLessonRoutes(api, pool, mongoDb);
+    registerExamRoutes(api, pool);
+    registerProgressRoutes(api, pool);
+    registerNotificationRoutes(api);
 }
 
 export function buildApp(
@@ -61,17 +107,18 @@ export function buildApp(
         attachFieldsToBody: "keyValues",
         limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
     });
+    // the client only sends one small auth message: refuse anything bigger
+    app.register(fastifyWebsocket, {
+        options: { maxPayload: MAX_TOKEN_LENGTH + 100 },
+    });
 
+    registerSwagger(app);
     errorHandler(app);
-    app.get("/api/health", async () => ({ status: "ok" }));
-    app.get("/api/hello", async () => ({ message: "hello world!" }));
-    registerAuthRoutes(app, pool);
-    registerUserRoutes(app, pool);
-    registerClassRoutes(app, pool);
-    registerCourseRoutes(app, pool);
-    registerLessonRoutes(app, pool, mongoDb);
-    registerExamRoutes(app, pool);
-    registerProgressRoutes(app, pool);
+    app.register(async (api) => {
+        api.setValidatorCompiler(validatorCompiler);
+        api.setSerializerCompiler(serializerCompiler);
+        registerRoutes(api, pool, mongoDb);
+    });
 
     return app;
 }

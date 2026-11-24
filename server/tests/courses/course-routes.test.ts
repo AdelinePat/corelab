@@ -35,9 +35,15 @@ import {
 } from "../../src/classes/class-error";
 import { UsersDoesNotExistError } from "../../src/users/user-error";
 import { HTTP_STATUS_BY_CODE } from "../../src/errors/error-by-status";
-import type { ClassRoom, ClassRoomAndMembers } from "../../src/classes/class-types";
+import type {
+    ClassRoom,
+    ClassRoomAndMembers,
+} from "../../src/classes/class-types";
 import type { Course } from "../../src/courses/course-types";
-import type { LessonMetadata, LessonRelease } from "../../src/lessons/lesson-types";
+import type {
+    LessonMetadata,
+    LessonRelease,
+} from "../../src/lessons/lesson-types";
 import { LessonNotFoundError } from "../../src/lessons/lesson-error";
 
 vi.mock("../../src/classes/class-service", () => ({

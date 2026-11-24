@@ -200,7 +200,6 @@ export async function adminListCourseLessons(
     return await getLessonMetadata(pool, courseId, classId);
 }
 
-
 export async function studentListCourseLessons(
     pool: Pool,
     userId: number,

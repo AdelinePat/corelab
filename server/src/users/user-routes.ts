@@ -9,37 +9,15 @@ import {
     requirePasswordChanged,
 } from "../auth/auth-middleware";
 import { Role } from "./user-types";
-
-const importUsersSchema = {
-    body: {
-        type: "object",
-        required: ["file"],
-        properties: {
-            file: {}, // no JSON schema type exists for a Buffer; presence is enough
-        },
-    },
-};
-
-type ImportUsersRequest = {
-    file: Buffer;
-};
-
-const listUsersSchema = {
-    querystring: {
-        type: "object",
-        additionalProperties: false,
-        properties: {
-            role: {
-                type: "string",
-                enum: Object.values(Role),
-            },
-        },
-    },
-};
-
-type ListUsersQuery = {
-    role?: Role;
-};
+import { UserSchema } from "./user-types";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import {
+    type ImportUsersRequest,
+    type ListUsersQuery,
+    importUsersSchema,
+    listUsersSchema,
+    getMyProfileSchema,
+} from "./user-schemas";
 
 function importUser(app: FastifyInstance, pool: Pool) {
     app.post<{ Body: ImportUsersRequest }>(
@@ -93,6 +71,7 @@ function getMyProfileRoute(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/me/profile",
         {
+            schema: getMyProfileSchema,
             onRequest: [authenticate, requirePasswordChanged],
         },
         async (request, reply) => {
@@ -105,6 +84,8 @@ function getMyProfileRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerUserRoutes(app: FastifyInstance, pool: Pool) {
+    app.addSchema({ ...toFastifyJsonSchema(UserSchema), $id: "User" });
+
     importUser(app, pool);
     getUsersRoute(app, pool);
     getMyProfileRoute(app, pool);

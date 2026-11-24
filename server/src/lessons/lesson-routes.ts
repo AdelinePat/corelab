@@ -7,7 +7,7 @@ import {
     requirePasswordChanged,
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
-import { courseIdSchema } from "../courses/course-routes";
+import { CourseParamsSchema } from "../courses/course-schemas";
 import type {
     NewLesson,
     Lesson,
@@ -23,19 +23,32 @@ import {
 } from "./lesson-service";
 import RamError from "../errors/ram-error";
 import { ErrorCode } from "../errors/error-code";
-
-const importLessonSchema = {
-    params: courseIdSchema.params,
-    body: {
-        type: "object",
-        required: ["title", "position", "file"],
-        properties: {
-            title: { type: "string", minLength: 1, maxLength: 255 },
-            position: { type: "integer", minimum: 1 },
-            file: {}, // no JSON schema type exists for a Buffer; presence is enough
-        },
-    },
-};
+import {
+    LessonParamsSchema,
+    StudentLessonParamsSchema,
+    ImportLessonBodySchema,
+    UpdateLessonBodySchema,
+    UpdateLessonContentSchema,
+} from "./lesson-schemas";
+import {
+    importLessonSchema,
+    updateLessonSchema,
+    updateLessonContentSchema,
+    getLessonSchema,
+    studentGetLessonSchema,
+} from "./lesson-route-schemas";
+// const importLessonSchema = {
+//     params: CourseParamsSchema,
+//     body: {
+//         type: "object",
+//         required: ["title", "position", "file"],
+//         properties: {
+//             title: { type: "string", minLength: 1, maxLength: 255 },
+//             position: { type: "integer", minimum: 1 },
+//             file: {}, // no JSON schema type exists for a Buffer; presence is enough
+//         },
+//     },
+// };
 
 type ImportLessonRequest = {
     title: string;
@@ -43,50 +56,50 @@ type ImportLessonRequest = {
     file: Buffer;
 };
 
-const lessonIdSchema = {
-    params: {
-        type: "object",
-        required: ["lessonId"],
-        properties: {
-            lessonId: {
-                type: "integer",
-                minimum: 1,
-            },
-        },
-    },
-};
+// const lessonIdSchema = {
+//     params: {
+//         type: "object",
+//         required: ["lessonId"],
+//         properties: {
+//             lessonId: {
+//                 type: "integer",
+//                 minimum: 1,
+//             },
+//         },
+//     },
+// };
 
-const updateLessonSchema = {
-    ...lessonIdSchema,
-    body: {
-        type: "object",
-        additionalProperties: false,
-        required: ["courseId", "title", "position"],
-        properties: {
-            courseId: { type: "integer", minimum: 1 },
-            title: {
-                type: "string",
-                minLength: 1,
-                maxLength: 255,
-            },
-            position: { type: "integer", minimum: 1 },
-        },
-    },
-};
+// const updateLessonSchema = {
+//     ...lessonIdSchema,
+//     body: {
+//         type: "object",
+//         additionalProperties: false,
+//         required: ["courseId", "title", "position"],
+//         properties: {
+//             courseId: { type: "integer", minimum: 1 },
+//             title: {
+//                 type: "string",
+//                 minLength: 1,
+//                 maxLength: 255,
+//             },
+//             position: { type: "integer", minimum: 1 },
+//         },
+//     },
+// };
 
-const updateLessonContentSchema = {
-    ...lessonIdSchema,
-    body: {
-        type: "object",
-        additionalProperties: false,
-        required: ["schemaVersion", "updatedAt", "blocks"],
-        properties: {
-            schemaVersion: { type: "integer", minimum: 1 },
-            updatedAt: { type: ["string", "null"], format: "date-time" },
-            blocks: { type: "array", maxItems: 1000 }, // size only, zod does the rest
-        },
-    },
-};
+// const updateLessonContentSchema = {
+//     ...lessonIdSchema,
+//     body: {
+//         type: "object",
+//         additionalProperties: false,
+//         required: ["schemaVersion", "updatedAt", "blocks"],
+//         properties: {
+//             schemaVersion: { type: "integer", minimum: 1 },
+//             updatedAt: { type: ["string", "null"], format: "date-time" },
+//             blocks: { type: "array", maxItems: 1000 }, // size only, zod does the rest
+//         },
+//     },
+// };
 
 function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.post<{ Params: { courseId: number }; Body: ImportLessonRequest }>(
@@ -101,7 +114,7 @@ function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
         },
         async (request, reply) => {
             const { title, position, file } = request.body;
-            
+
             if (!Buffer.isBuffer(file)) {
                 throw new RamError(
                     ErrorCode.UnsupportedMediaType,
@@ -176,7 +189,7 @@ function getLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.get<{ Params: { lessonId: number } }>(
         "/api/lessons/:lessonId",
         {
-            schema: lessonIdSchema,
+            schema: getLessonSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -190,22 +203,22 @@ function getLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     );
 }
 
-const studentLessonSchema = {
-    params: {
-        type: "object",
-        required: ["courseId", "lessonId"],
-        properties: {
-            courseId: { type: "integer", minimum: 1 },
-            lessonId: { type: "integer", minimum: 1 },
-        },
-    },
-};
+// const studentLessonSchema = {
+//     params: {
+//         type: "object",
+//         required: ["courseId", "lessonId"],
+//         properties: {
+//             courseId: { type: "integer", minimum: 1 },
+//             lessonId: { type: "integer", minimum: 1 },
+//         },
+//     },
+// };
 
 function studentGetLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.get<{ Params: { courseId: number; lessonId: number } }>(
         "/api/me/courses/:courseId/lessons/:lessonId",
         {
-            schema: studentLessonSchema,
+            schema: studentGetLessonSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,

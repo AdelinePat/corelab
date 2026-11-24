@@ -14,44 +14,25 @@ import {
     listStudentCourses,
 } from "./course-service";
 import type { NewCourse } from "./course-types";
-import { REFRESH_COOKIE_NAME } from "../auth/auth-constants";
-
-export const courseIdSchema = {
-    params: {
-        type: "object",
-        required: ["courseId"],
-        properties: { courseId: { type: "integer", minimum: 1 } },
-    },
-};
-
-const createCourseSchema = {
-    body: {
-        type: "object",
-        required: ["title"],
-        properties: {
-            title: {
-                type: "string",
-                minLength: 1,
-                maxLength: 1000,
-            },
-            description: {
-                type: "string",
-                minLength: 1,
-                maxLength: 1000,
-            },
-        },
-    },
-};
-
-type NewCourseRequest = {
-    title: string;
-    description?: string;
-};
+import {
+    CourseParamsSchema,
+    CreateCourseBodySchema,
+    type NewCourseRequest,
+} from "./course-schemas";
+import {
+    getCoursesSchema,
+    getCourseByIdSchema,
+    getStudentCourseByIdSchema,
+    getStudentCoursesSchema,
+    createCourseSchema,
+} from "./course-route-schemas";
+import { getLessonFromClassAndCourseSchema } from "../classes/class-route-schemas";
 
 function getCoursesRoute(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/courses",
         {
+            schema: getCoursesSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -69,7 +50,7 @@ function getCourseByIdRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { courseId: number } }>(
         "/api/courses/:courseId",
         {
-            schema: courseIdSchema,
+            schema: getCourseByIdSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -89,6 +70,7 @@ function getStudentCourses(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/me/courses",
         {
+            schema: getStudentCoursesSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -108,7 +90,7 @@ function getStudentLessonByCourseId(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { courseId: number } }>(
         "/api/me/courses/:courseId",
         {
-            schema: courseIdSchema,
+            schema: getStudentCourseByIdSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,

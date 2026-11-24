@@ -1,51 +1,92 @@
-import type { LessonContent } from "./lessons-content/lesson-content-types";
+import { z } from "zod";
+import {
+    lessonContentSchema,
+    lessonContentDraftSchema,
+} from "./lessons-content/lesson-content-schema";
+import {
+    nullableISOStringOrDateSchema,
+    nullableDateSchema,
+} from "../api-documentation/route-schemas";
+// Content document without lessonId
+export const LessonContentDocumentSchema = z.strictObject({
+    schemaVersion: z.number().int(),
+    updatedAt: z.date(), // TODO create another schema? one with string, the other with date?? how to handle that?
+    blocks: lessonContentSchema,
+});
 
-// what we store
-export type StoredLessonContent = {
-    lessonId: number;
-    schemaVersion: number;
-    updatedAt: Date;
-    blocks: LessonContent;
-};
+export type LessonContentDocument = z.infer<typeof LessonContentDocumentSchema>;
 
-// what the service gives to the repository
-export type NewLesson = {
-    courseId: number;
-    title: string;
-    position: number;
-};
+// What we store
+export const StoredLessonContentSchema = LessonContentDocumentSchema.extend({
+    lessonId: z.number().int(),
+});
 
-export type UpdateLesson = NewLesson // TODO should it also take updatedAt field too?
+export type StoredLessonContent = z.infer<typeof StoredLessonContentSchema>;
 
-// what the client sends to replace a lesson's content
-export type UpdateLessonContent = {
-    schemaVersion: number;
-    updatedAt: string | null; // ISO string (JSON has no Date); null = the lesson has no document yet
-    blocks: unknown; // untrusted: zod validates it in the service
-};
+// What the service gives to the repository
+export const NewLessonSchema = z.strictObject({
+    courseId: z.number().int().min(1),
+    title: z.string().min(1).max(255),
+    position: z.coerce.number().int().min(1),
+});
 
-// what comes back from the DB
-export type Lesson = NewLesson & {
-    id: number;
-};
+export type NewLesson = z.infer<typeof NewLessonSchema>;
 
-export type LessonMetadata = Lesson & {
-    availableFrom: Date | null;
-};
+// What the service gives to the repository when updating
+export const UpdateLessonSchema = NewLessonSchema;
 
-export type LessonContentDocument = Omit<StoredLessonContent, "lessonId">;
-// { schemaVersion, updatedAt, blocks }
+export type UpdateLesson = z.infer<typeof UpdateLessonSchema>;
 
-export type LessonAndContent = {
-    metadata: LessonMetadata; // null for availableFrom means no release restriction, and is always null when read outside a class context
-    content: Omit<LessonContentDocument, "updatedAt"> & {
-        updatedAt: Date | null; // null = the lesson has no document yet (same meaning as in UpdateLessonContent)
-    };
-};
-// one row of lesson_release: when a lesson opens for one class.
-// availableFrom null = no restriction (the row does not exist)
-export type LessonRelease = {
-    classId: number;
-    lessonId: number;
-    availableFrom: Date | null;
-};
+// What the client sends to replace a lesson's content
+export const lessonContentRequestSchema = z
+    .array(z.unknown())
+    .max(1000)
+    .transform((blocks): z.output<typeof lessonContentDraftSchema> => blocks as z.output<typeof lessonContentDraftSchema>);
+
+export const UpdateLessonContentSchema = z.strictObject({
+    schemaVersion: z.coerce.number().int().min(1),
+    updatedAt: z.iso.datetime().nullable(),
+    blocks: lessonContentRequestSchema,
+});
+
+export type UpdateLessonContent = z.infer<typeof UpdateLessonContentSchema>;
+
+// What comes back from the DB
+export const LessonSchema = NewLessonSchema.extend({
+    id: z.number().int(),
+});
+
+export type Lesson = z.infer<typeof LessonSchema>;
+
+// Lesson with release metadata
+export const LessonMetadataSchema = LessonSchema.extend({
+    availableFrom: nullableISOStringOrDateSchema(),
+});
+
+export type LessonMetadata = z.infer<typeof LessonMetadataSchema>;
+
+// Lesson and its content
+export const LessonAndContentSchema = z.strictObject({
+    metadata: LessonMetadataSchema,
+    content: LessonContentDocumentSchema.omit({
+        updatedAt: true,
+    }).extend({
+        updatedAt: z.date().nullable(),
+    }),
+});
+
+export type LessonAndContent = z.infer<typeof LessonAndContentSchema>;
+
+export const UpdateLessonReleaseBodySchema = z.strictObject({
+    availableFrom: nullableISOStringOrDateSchema(),
+});
+
+// One row of lesson_release
+export const LessonReleaseSchema = z.strictObject({
+    classId: z.number().int(),
+    lessonId: z.number().int(),
+    availableFrom: z.date().nullable(),
+});
+
+export type LessonReleaseInput = z.input<typeof LessonReleaseSchema>;
+export type LessonRelease = z.output<typeof LessonReleaseSchema>;

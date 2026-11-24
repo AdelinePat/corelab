@@ -1,89 +1,49 @@
-export const classCoursesSchema = {
-    params: {
-        type: "object",
-        required: ["classId"],
-        properties: {
-            classId: { type: "integer", minimum: 1 },
-        },
-    },
-    body: {
-        type: "object",
-        required: ["courseIds"],
-        properties: {
-            courseIds: {
-                type: "array",
-                items: { type: "integer", minimum: 1 },
-                minItems: 1,
-                maxItems: 1000,
-            },
-        },
-    },
-};
+// class-schema.ts
+import { z } from "zod";
+import { UserWithActiveFlagSchema } from "../users/user-types";
 
+// Reusable route params
+export const classIdParamsSchema = z.strictObject({
+    classId: z.coerce.number().int().min(1),
+});
 
-export const createClassSchema = {
-    body: {
-        type: "object",
-        required: ["name"],
-        properties: {
-            name: { type: "string", minLength: 1 },
-        },
-    },
-};
+export const classAndCourseIdParamsSchema = z.strictObject({
+    classId: z.coerce.number().int().min(1),
+    courseId: z.coerce.number().int().min(1),
+});
 
-export const classMembersSchema = {
-    params: {
-        type: "object",
-        required: ["classId"],
-        properties: { classId: { type: "integer", minimum: 1 } },
-    },
-    body: {
-        type: "object",
-        required: ["userIds"],
-        properties: {
-            userIds: {
-                type: "array",
-                items: { type: "integer", minimum: 1 },
-                minItems: 1,
-                maxItems: 1000,
-            },
-        },
-    },
-};
+export const classAndLessonIdParamsSchema = z.strictObject({
+    classId: z.coerce.number().int().min(1),
+    lessonId: z.coerce.number().int().min(1),
+});
 
-export const getClassSchema = {
-    params: {
-        type: "object",
-        required: ["classId"],
-        properties: { classId: { type: "integer", minimum: 1 } },
-    },
-};
+// Reusable ID array body
+export const idArrayBodySchema = (property: "userIds" | "courseIds") =>
+    z.strictObject({
+        [property]: z.array(z.coerce.number().int().min(1)).min(1).max(1000),
+    });
 
-export const getLessonFromClassAndCourseSchema = {
-    params: {
-        type: "object",
-        required: ["classId", "courseId"],
-        properties: { classId: { type: "integer", minimum: 1 }, courseId: { type: "integer", minimum: 1 } },
-    },
-};
-// PUT /api/classes/:classId/lessons/:lessonId/release
-// { "availableFrom": "2026-12-01T09:00:00Z" }  or  { "availableFrom": null }
-export const setLessonReleaseSchema = {
-    params: {
-        type: "object",
-        required: ["classId", "lessonId"],
-        properties: {
-            classId: { type: "integer", minimum: 1 },
-            lessonId: { type: "integer", minimum: 1 },
-        },
-    },
-    body: {
-        type: "object",
-        additionalProperties: false,
-        required: ["availableFrom"],
-        properties: {
-            // date-time requires an explicit offset ("Z" or "+01:00"): no timezone guessing
-            availableFrom: { type: ["string", "null"], format: "date-time" },
-        },
-    },
-};
+// Classroom schemas
+export const NewClassRoomSchema = z.strictObject({
+    name: z.string().min(1),
+});
+
+export const ClassRoomSchema = NewClassRoomSchema.extend({
+    id: z.number().int(),
+});
+
+export const ClassRoomAndMembersSchema = ClassRoomSchema.extend({
+    students: z.array(UserWithActiveFlagSchema),
+});
+
+// Responses
+export const ClassRoomsSchema = z.array(ClassRoomSchema);
+
+// Inferred types
+export type ClassIdParams = z.infer<typeof classIdParamsSchema>;
+export type ClassAndCourseIdParams = z.infer<
+    typeof classAndCourseIdParamsSchema
+>;
+export type ClassAndLessonIdParams = z.infer<
+    typeof classAndLessonIdParamsSchema
+>;
