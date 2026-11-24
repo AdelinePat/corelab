@@ -1,5 +1,5 @@
 import type { RowDataPacket } from 'mysql2/promise';
-import type { ExamQuestion, ExamSummary } from './exam-types';
+import type { ExamListItem, ExamQuestion, ExamSummary } from './exam-types';
 
 // database row (snake_case) -> object used in the code (camelCase)
 export function toExamSummary(row: RowDataPacket): ExamSummary {
@@ -9,6 +9,17 @@ export function toExamSummary(row: RowDataPacket): ExamSummary {
         version: row.version,
         title: row.title,
         passThreshold: row.pass_threshold,
+    };
+}
+
+export function toExamListItem(row: RowDataPacket): ExamListItem {
+    return {
+        ...toExamSummary(row),
+        courseId: row.course_id,
+        lessonTitle: row.lesson_title,
+        questionCount: Number(row.question_count), // COUNT(*) can come back as a string
+        isCurrent: Boolean(row.is_current), // MySQL gives 0 / 1
+        createdAt: row.created_at,
     };
 }
 
@@ -35,3 +46,4 @@ export function toExamQuestions(rows: RowDataPacket[]): ExamQuestion[] {
 
     return [...questions.values()];
 }
+

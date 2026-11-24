@@ -99,3 +99,14 @@ export const lessonIdSchema = {
         },
     },
 };
+
+// GET /api/exams and GET /api/exams?lessonId=12
+export const listExamsSchema = {
+    querystring: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+            lessonId: { type: "integer", minimum: 1 },
+        },
+    },
+};
