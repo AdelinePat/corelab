@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { MAX_TOKEN_LENGTH } from "../../src/notifications/notification-constants";
 import {
-    MAX_TOKEN_LENGTH,
     readAuthToken,
     toNotificationUser,
 } from "../../src/notifications/notification-auth";
@@ -9,7 +9,9 @@ import { Role } from "../../src/users/user-types";
 describe("readAuthToken", () => {
     it("should return the token of a valid auth message", () => {
         // Act
-        const token = readAuthToken(JSON.stringify({ type: "auth", token: "abc" }));
+        const token = readAuthToken(
+            JSON.stringify({ type: "auth", token: "abc" }),
+        );
 
         // Assert
         expect(token).toBe("abc");
@@ -21,11 +23,17 @@ describe("readAuthToken", () => {
         ["a JSON string", JSON.stringify("abc")],
         ["a wrong type", JSON.stringify({ type: "login", token: "abc" })],
         ["no token", JSON.stringify({ type: "auth" })],
-        ["a token that is not a string", JSON.stringify({ type: "auth", token: 42 })],
+        [
+            "a token that is not a string",
+            JSON.stringify({ type: "auth", token: 42 }),
+        ],
         ["an empty token", JSON.stringify({ type: "auth", token: "" })],
         [
             "a token too long",
-            JSON.stringify({ type: "auth", token: "a".repeat(MAX_TOKEN_LENGTH + 1) }),
+            JSON.stringify({
+                type: "auth",
+                token: "a".repeat(MAX_TOKEN_LENGTH + 1),
+            }),
         ],
     ])("should return null for %s", (_name, raw) => {
         // Act & Assert
@@ -51,7 +59,9 @@ describe("toNotificationUser", () => {
 
     it("should refuse an admin", () => {
         // Act & Assert
-        expect(toNotificationUser({ ...STUDENT_TOKEN, role: Role.Admin })).toBeNull();
+        expect(
+            toNotificationUser({ ...STUDENT_TOKEN, role: Role.Admin }),
+        ).toBeNull();
     });
 
     it("should refuse a student who must still change their password", () => {

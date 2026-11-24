@@ -25,7 +25,7 @@ import {
     serializerCompiler,
 } from "@fastify/type-provider-zod";
 import { registerNotificationRoutes } from "./notifications/notification-routes";
-import { MAX_TOKEN_LENGTH } from "./notifications/notification-auth";
+import { MAX_TOKEN_LENGTH } from "./notifications/notification-constants";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 

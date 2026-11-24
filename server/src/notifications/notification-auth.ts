@@ -1,12 +1,10 @@
 import type { TokenPayload } from "../auth/auth-types";
 import { Role } from "../users/user-types";
-
+import { AuthMessageSchema } from "./notification-schemas";
 // A browser cannot put an Authorization header on a WebSocket, and a token
 // in the URL ends up in the logs. So the client opens the socket, then sends
 // its access token as the very first message:
 //     { "type": "auth", "token": "<access token>" }
-export const AUTH_TIMEOUT_MS = 5_000; // no auth message in time: the socket is closed
-export const MAX_TOKEN_LENGTH = 4_096;
 
 // 4000-4999 are free for the application. Same code for every refusal,
 // so the client learns nothing about why.
@@ -21,18 +19,14 @@ export type NotificationUser = {
 
 // the token of the first message, or null when the message is not a valid auth message
 export function readAuthToken(raw: string): string | null {
-    let message: unknown;
+    let json: unknown;
     try {
-        message = JSON.parse(raw);
+        json = JSON.parse(raw);
     } catch {
         return null;
     }
-    if (typeof message !== "object" || message === null) return null;
-
-    const { type, token } = message as { type?: unknown; token?: unknown };
-    if (type !== "auth" || typeof token !== "string") return null;
-    if (token.length === 0 || token.length > MAX_TOKEN_LENGTH) return null;
-    return token;
+    const parsed = AuthMessageSchema.safeParse(json);
+    return parsed.success ? parsed.data.token : null;
 }
 
 // same rules as the student HTTP routes: a student who already chose a password
