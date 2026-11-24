@@ -17,6 +17,8 @@ import {
     updatePassThresholdSchema,
 } from './exam-schemas';
 import type { SubmittedAnswer } from './exam-types';
+import { notificationHub } from '../notifications/notification-hub';
+import { toExamResultNotification } from '../notifications/notification-messages';
 import { ErrorCode } from '../errors/error-code';
 import RamError from '../errors/ram-error';
 import {
@@ -151,6 +153,8 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
                 request.params.examId,
                 request.body.answers,
             );
+            // RAM-21: the front celebrates (or not) when this message arrives
+            notificationHub.sendToUser(userId, toExamResultNotification(result));
             return reply.code(201).send(result); // a new attempt was created
         },
     );

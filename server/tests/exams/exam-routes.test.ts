@@ -22,6 +22,7 @@ import {
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
+import { notificationHub } from "../../src/notifications/notification-hub";
 
 // fake service: here we only test the route (URL, rights, status codes)
 vi.mock("../../src/exams/exam-service", () => ({
@@ -820,6 +821,55 @@ describe("POST /api/me/exams/:examId/submit", () => {
         expect(submitExam).toHaveBeenCalledWith(expect.anything(), 5, 8, ANSWERS);
         expect(response.statusCode).toBe(201);
         expect(response.json()).toEqual(RESULT);
+    });
+
+    it("should send an exam.passed notification to the student when the exam is passed", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockResolvedValue(RESULT);
+        const sendSpy = vi.spyOn(notificationHub, "sendToUser");
+
+        // Act
+        await submitRequest(studentToken);
+
+        // Assert
+        expect(sendSpy).toHaveBeenCalledWith(5, {
+            type: "exam.passed",
+            examId: 8,
+            score: 750,
+            maxScore: 1000,
+            passThreshold: 700,
+        });
+        sendSpy.mockRestore();
+    });
+
+    it("should send an exam.failed notification to the student when the exam is failed", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockResolvedValue({ ...RESULT, score: 400, passed: false });
+        const sendSpy = vi.spyOn(notificationHub, "sendToUser");
+
+        // Act
+        await submitRequest(studentToken);
+
+        // Assert
+        expect(sendSpy).toHaveBeenCalledWith(
+            5,
+            expect.objectContaining({ type: "exam.failed", score: 400 }),
+        );
+        sendSpy.mockRestore();
+    });
+
+    it("should not send any notification when the submission is refused", async () => {
+        // Arrange
+        vi.mocked(submitExam).mockRejectedValue(new ExamNotFoundError(8));
+        const sendSpy = vi.spyOn(notificationHub, "sendToUser");
+
+        // Act
+        const response = await submitRequest(studentToken);
+
+        // Assert
+        expect(response.statusCode).toBe(404);
+        expect(sendSpy).not.toHaveBeenCalled();
+        sendSpy.mockRestore();
     });
 
     it("should accept an empty list of answers", async () => {
