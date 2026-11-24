@@ -11,6 +11,7 @@ import { parseExamQuestions } from "./importer/exam-importer";
 import {
     createExam,
     findExamById,
+    findExams,
     findLatestExamByLessonId,
     findQuestionsByExamId,
     saveExamAttempt,
@@ -26,6 +27,7 @@ import {
 import { hasSameQuestions } from "./exam-comparison";
 import type {
     CreatedExam,
+    ExamListItem,
     ExamSettings,
     ExamSummary,
     ExamResult,
@@ -240,4 +242,17 @@ export async function getLatestExamForStudent(
         }
         throw error;
     }
+}
+
+// admin: every exam (all versions), or only those of one lesson
+export async function listExams(
+    pool: Pool,
+    lessonId: number | null,
+): Promise<ExamListItem[]> {
+    if (lessonId !== null) {
+        // unknown or archived lesson: 404, not an empty list that would hide a typo
+        const lesson = await findLessonById(pool, lessonId);
+        if (!lesson) throw new ExamLessonNotFoundError(lessonId);
+    }
+    return findExams(pool, lessonId);
 }

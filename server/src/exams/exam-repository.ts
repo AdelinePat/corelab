@@ -4,13 +4,14 @@ import { hasNoReference } from '../databases/mysql-error-helper';
 import type {
     CreatedExam,
     ExamQuestion,
+    ExamListItem,
     ExamSummary,
     NewChoice,
     NewExam,
     NewExamAttempt,
 } from './exam-types';
 import { ExamLessonNotFoundError } from './exam-error';
-import { toExamQuestions, toExamSummary } from './exam-mapper';
+import { toExamListItem, toExamQuestions, toExamSummary } from './exam-mapper';
 
 // highest version already saved for this lesson, 0 when the lesson has no exam yet
 export async function findLatestExamVersion(
@@ -198,4 +199,28 @@ export async function saveExamAttempt(
     const [result] = await db.execute<ResultSetHeader>(sql, values);
 
     return result.insertId;
+}
+
+// admin list: every version of every exam, newest version first in each lesson.
+// lessonId given = only that lesson. Exams of archived lessons are left out,
+// like everywhere else (an archived lesson is "not found").
+export async function findExams(
+    db: Queryable,
+    lessonId: number | null,
+): Promise<ExamListItem[]> {
+    const lessonFilter = lessonId === null ? '' : 'AND e.lesson_id = ? ';
+    const sql =
+        'SELECT e.id, e.lesson_id, e.version, e.title, e.pass_threshold, e.created_at, ' +
+        'l.course_id, l.title AS lesson_title, ' +
+        '(SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count, ' +
+        'e.version = (SELECT MAX(e2.version) FROM exams e2 WHERE e2.lesson_id = e.lesson_id) AS is_current ' +
+        'FROM exams e ' +
+        'INNER JOIN lessons l ON l.id = e.lesson_id ' +
+        'WHERE l.deleted_at IS NULL ' +
+        lessonFilter +
+        'ORDER BY l.course_id, l.`position`, e.lesson_id, e.version DESC';
+    const params = lessonId === null ? [] : [lessonId];
+    const [rows] = await db.execute<RowDataPacket[]>(sql, params);
+
+    return rows.map(toExamListItem);
 }

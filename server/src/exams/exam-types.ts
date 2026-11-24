@@ -38,6 +38,15 @@ export type ExamSummary = {
     passThreshold: number;
 };
 
+// admin list (GET /api/exams): one line per exam version, without the questions
+export type ExamListItem = ExamSummary & {
+    courseId: number;
+    lessonTitle: string;
+    questionCount: number;
+    isCurrent: boolean; // true for the highest version of its lesson
+    createdAt: Date;
+};
+
 // admin view: every choice says if it is correct
 export type StudentExamChoice = {
     choiceId: number;
@@ -89,3 +98,4 @@ export type ExamResult = {
     passThreshold: number;
     passed: boolean;
 };
+

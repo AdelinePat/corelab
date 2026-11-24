@@ -7,12 +7,14 @@ import {
     getLatestExamForAdmin,
     getLatestExamForStudent,
     importExamFromCsv,
+    listExams,
     submitExam,
 } from './exam-service';
 import {
     examIdSchema,
     importExamSchema,
     lessonIdSchema,
+    listExamsSchema,
     submitExamSchema,
     updatePassThresholdSchema,
 } from './exam-schemas';
@@ -86,6 +88,25 @@ function updatePassThresholdRoute(app: FastifyInstance, pool: Pool) {
                 request.body.passThreshold,
             );
             return reply.code(200).send(exam);
+        },
+    );
+}
+
+// admin: list of the exams, all versions, optionally of one lesson
+function listExamsRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Querystring: { lessonId?: number } }>(
+        '/api/exams',
+        {
+            schema: listExamsSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const exams = await listExams(pool, request.query.lessonId ?? null);
+            return reply.code(200).send(exams);
         },
     );
 }
@@ -208,6 +229,7 @@ function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
+    listExamsRoute(app, pool);
     getExamRoute(app, pool);
     getStudentExamRoute(app, pool);
     getLessonExamRoute(app, pool);
