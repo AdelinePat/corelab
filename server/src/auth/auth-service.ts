@@ -8,8 +8,6 @@ import {
 import type { Pool } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import { findPasswordProblems } from "./password-rules";
-import RamError from "../errors/ram-error";
-import { ErrorCode } from "../errors/error-code";
 import type {
     TokenPayload,
     RefreshToken,

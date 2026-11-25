@@ -14,6 +14,8 @@ import {
     changePasswordSchema,
     refreshSchema,
 } from "./auth-schemas";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import { authResponseSchema } from "./auth-schemas";
 
 export const REFRESH_COOKIE_OPTIONS = {
     httpOnly: true,
@@ -118,9 +120,11 @@ function changePasswordRoute(
 }
 
 export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
-    // app.addSchema({
-    //     ...toJSONSchema(authResponseSchema),
-    // });
+    app.addSchema({
+        ...toFastifyJsonSchema(authResponseSchema),
+        $id: "LoginResponse",
+    });
+
     const signToken = createSignToken(app);
 
     loginRoute(app, pool, signToken);

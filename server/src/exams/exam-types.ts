@@ -46,6 +46,7 @@ export const StudentExamChoiceSchema = z.strictObject({
     choiceId: z.number().int(),
     label: z.string(),
 });
+
 export type StudentExamChoice = z.infer<typeof StudentExamChoiceSchema>;
 
 export const ExamChoiceSchema = StudentExamChoiceSchema.extend({
