@@ -9,6 +9,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
+        // server ip is server inside container, in prod should use actual ip or domain name
         target: `http://server:${process.env.SERVER_PORT}`,
         changeOrigin: true
       }
