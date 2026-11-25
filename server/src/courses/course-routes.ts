@@ -14,11 +14,7 @@ import {
     listStudentCourses,
 } from "./course-service";
 import type { NewCourse } from "./course-types";
-import {
-    CourseParamsSchema,
-    CreateCourseBodySchema,
-    type NewCourseRequest,
-} from "./course-schemas";
+import type { NewCourseRequest } from "./course-schemas";
 import {
     getCoursesSchema,
     getCourseByIdSchema,
@@ -26,7 +22,8 @@ import {
     getStudentCoursesSchema,
     createCourseSchema,
 } from "./course-route-schemas";
-import { getLessonFromClassAndCourseSchema } from "../classes/class-route-schemas";
+import { CourseSchema, CourseWithLessonsSchema } from "./course-types";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
 
 function getCoursesRoute(app: FastifyInstance, pool: Pool) {
     app.get(
@@ -133,6 +130,16 @@ function createCourseRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerCourseRoutes(app: FastifyInstance, pool: Pool) {
+    app.addSchema({
+        ...toFastifyJsonSchema(CourseSchema),
+        $id: "Course",
+    });
+    
+    app.addSchema({
+        ...toFastifyJsonSchema(CourseWithLessonsSchema),
+        $id: "CourseWithLessons",
+    });
+
     getCoursesRoute(app, pool);
     getCourseByIdRoute(app, pool);
     createCourseRoute(app, pool);

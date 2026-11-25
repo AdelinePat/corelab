@@ -32,6 +32,15 @@ import {
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
 import type { ImportExamBody } from "./exam-schemas";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import {
+    CreatedExamSchema,
+    ExamResultSchema,
+    ExamSummarySchema,
+    ExamWithQuestionsSchema,
+    StudentExamSchema,
+    ExamListItemSchema,
+} from "./exam-types";
 
 function importExamRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Params: { lessonId: number }; Body: ImportExamBody }>(
@@ -226,6 +235,31 @@ function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
+    app.addSchema({
+        ...toFastifyJsonSchema(CreatedExamSchema),
+        $id: "CreatedExam",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ExamSummarySchema),
+        $id: "ExamSummary",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ExamWithQuestionsSchema),
+        $id: "ExamWithQuestion",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(StudentExamSchema),
+        $id: "StudentExam",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ExamResultSchema),
+        $id: "ExamResult",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ExamListItemSchema),
+        $id: "ExamListItem",
+    });
+
     importExamRoute(app, pool);
     updatePassThresholdRoute(app, pool);
     listExamsRoute(app, pool);

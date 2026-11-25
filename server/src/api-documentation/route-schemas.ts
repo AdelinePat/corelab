@@ -84,13 +84,6 @@ export const dateSchema = () =>
 export const nullableDateSchema = () => dateSchema().nullable();
 
 export const nullableISOStringOrDateSchema = () =>
-    z
-        .union([
-            z.date(),
-            z.iso
-                .datetime({ offset: true })
-                .transform((value) => new Date(value)),
-        ])
-        .nullable();
+    z.union([z.date(), z.iso.datetime({ offset: true })]).nullable();
 
 export const bufferSchema = () => z.union([z.instanceof(Buffer), z.string()]);

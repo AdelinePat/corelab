@@ -18,6 +18,13 @@ import {
     getClassProgressSchema,
     getStudentProgressSchema,
 } from "./progress-schemas";
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import {
+    CourseProgressSummarySchema,
+    CourseProgressSchema,
+    ClassProgressSchema,
+    StudentProgressSchema,
+} from "./progress-types";
 
 // GET /api/me/progress : dashboard, passed / total / percent for each of my courses
 function getMyProgressRoute(app: FastifyInstance, pool: Pool) {
@@ -108,6 +115,23 @@ function getStudentProgressRoute(app: FastifyInstance, pool: Pool) {
 }
 
 export function registerProgressRoutes(app: FastifyInstance, pool: Pool) {
+    app.addSchema({
+        ...toFastifyJsonSchema(CourseProgressSummarySchema),
+        $id: "CourseProgressSummary",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(CourseProgressSchema),
+        $id: "CourseProgress",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ClassProgressSchema),
+        $id: "ClassProgress",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(StudentProgressSchema),
+        $id: "StudentProgress",
+    });
+
     getMyProgressRoute(app, pool);
     getMyCourseProgressRoute(app, pool);
     getClassProgressRoute(app, pool);

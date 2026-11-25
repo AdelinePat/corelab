@@ -9,7 +9,8 @@ import {
 } from "./notification-auth";
 import { notificationHub } from "./notification-hub";
 import { routeSchema } from "../api-documentation/route-schemas";
-
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import { LessonAvailableNotificationSchema, ReleasedLessonRecipientSchema, ExamResultNotificationSchema } from "./notification-schemas";
 function authenticateMessage(
     app: FastifyInstance,
     raw: string,
@@ -84,5 +85,18 @@ function notificationsRoute(app: FastifyInstance) {
 }
 
 export function registerNotificationRoutes(app: FastifyInstance) {
+    app.addSchema({
+        ...toFastifyJsonSchema(ExamResultNotificationSchema),
+        $id: "ExamResultNotification",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(LessonAvailableNotificationSchema),
+        $id: "LessonAvailableNotification",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(ReleasedLessonRecipientSchema),
+        $id: "ReleasedLessonRecipient",
+    });
+
     notificationsRoute(app);
 }

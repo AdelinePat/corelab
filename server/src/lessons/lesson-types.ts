@@ -41,7 +41,10 @@ export type UpdateLesson = z.infer<typeof UpdateLessonSchema>;
 export const lessonContentRequestSchema = z
     .array(z.unknown())
     .max(1000)
-    .transform((blocks): z.output<typeof lessonContentDraftSchema> => blocks as z.output<typeof lessonContentDraftSchema>);
+    .transform(
+        (blocks): z.output<typeof lessonContentDraftSchema> =>
+            blocks as z.output<typeof lessonContentDraftSchema>,
+    );
 
 export const UpdateLessonContentSchema = z.strictObject({
     schemaVersion: z.coerce.number().int().min(1),
@@ -61,6 +64,7 @@ export type Lesson = z.infer<typeof LessonSchema>;
 // Lesson with release metadata
 export const LessonMetadataSchema = LessonSchema.extend({
     availableFrom: nullableISOStringOrDateSchema(),
+    // availableFrom: nullableDateSchema(),
 });
 
 export type LessonMetadata = z.infer<typeof LessonMetadataSchema>;

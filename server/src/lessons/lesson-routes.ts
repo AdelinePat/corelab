@@ -7,7 +7,6 @@ import {
     requirePasswordChanged,
 } from "../auth/auth-middleware";
 import { Role } from "../users/user-types";
-import { CourseParamsSchema } from "../courses/course-schemas";
 import type {
     NewLesson,
     Lesson,
@@ -24,82 +23,45 @@ import {
 import RamError from "../errors/ram-error";
 import { ErrorCode } from "../errors/error-code";
 import {
-    LessonParamsSchema,
-    StudentLessonParamsSchema,
-    ImportLessonBodySchema,
-    UpdateLessonBodySchema,
-    UpdateLessonContentSchema,
-} from "./lesson-schemas";
-import {
     importLessonSchema,
     updateLessonSchema,
     updateLessonContentSchema,
     getLessonSchema,
     studentGetLessonSchema,
 } from "./lesson-route-schemas";
-// const importLessonSchema = {
-//     params: CourseParamsSchema,
-//     body: {
-//         type: "object",
-//         required: ["title", "position", "file"],
-//         properties: {
-//             title: { type: "string", minLength: 1, maxLength: 255 },
-//             position: { type: "integer", minimum: 1 },
-//             file: {}, // no JSON schema type exists for a Buffer; presence is enough
-//         },
-//     },
-// };
-
+import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
+import {
+    LessonSchema,
+    LessonAndContentSchema,
+    LessonContentDocumentSchema,
+} from "./lesson-types";
+import { lessonContentSchema } from "./lessons-content/lesson-content-schema";
+import {
+    lessonHeadingLevelSchema,
+    lessonInlineTextSchema,
+    lessonInlineLineBreakSchema,
+    lessonInlineLinkSchema,
+    lessonInlineFormattingSchema,
+    lessonInlineNodeSchema,
+    lessonParagraphSchema,
+    lessonHeadingSchema,
+    lessonImageSchema,
+    lessonVideoSourceSchema,
+    lessonVideoSchema,
+    lessonIframeSchema,
+    lessonCodeBlockSchema,
+    lessonListItemSchema,
+    lessonListSchema,
+    lessonTableCellSchema,
+    lessonTableRowSchema,
+    lessonTableSchema,
+    lessonBlockSchema,
+} from "./lessons-content/lesson-content-schema";
 type ImportLessonRequest = {
     title: string;
     position: number;
     file: Buffer;
 };
-
-// const lessonIdSchema = {
-//     params: {
-//         type: "object",
-//         required: ["lessonId"],
-//         properties: {
-//             lessonId: {
-//                 type: "integer",
-//                 minimum: 1,
-//             },
-//         },
-//     },
-// };
-
-// const updateLessonSchema = {
-//     ...lessonIdSchema,
-//     body: {
-//         type: "object",
-//         additionalProperties: false,
-//         required: ["courseId", "title", "position"],
-//         properties: {
-//             courseId: { type: "integer", minimum: 1 },
-//             title: {
-//                 type: "string",
-//                 minLength: 1,
-//                 maxLength: 255,
-//             },
-//             position: { type: "integer", minimum: 1 },
-//         },
-//     },
-// };
-
-// const updateLessonContentSchema = {
-//     ...lessonIdSchema,
-//     body: {
-//         type: "object",
-//         additionalProperties: false,
-//         required: ["schemaVersion", "updatedAt", "blocks"],
-//         properties: {
-//             schemaVersion: { type: "integer", minimum: 1 },
-//             updatedAt: { type: ["string", "null"], format: "date-time" },
-//             blocks: { type: "array", maxItems: 1000 }, // size only, zod does the rest
-//         },
-//     },
-// };
 
 function importLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.post<{ Params: { courseId: number }; Body: ImportLessonRequest }>(
@@ -203,17 +165,6 @@ function getLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     );
 }
 
-// const studentLessonSchema = {
-//     params: {
-//         type: "object",
-//         required: ["courseId", "lessonId"],
-//         properties: {
-//             courseId: { type: "integer", minimum: 1 },
-//             lessonId: { type: "integer", minimum: 1 },
-//         },
-//     },
-// };
-
 function studentGetLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     app.get<{ Params: { courseId: number; lessonId: number } }>(
         "/api/me/courses/:courseId/lessons/:lessonId",
@@ -240,7 +191,108 @@ function studentGetLessonRoute(app: FastifyInstance, pool: Pool, db: Db) {
     );
 }
 
+function registerSchema(app: FastifyInstance) {
+    app.addSchema({
+        ...toFastifyJsonSchema(LessonSchema),
+        $id: "LessonMetadata",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(LessonContentDocumentSchema),
+        $id: "LessonContentDocument",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(LessonAndContentSchema),
+        $id: "LessonMetadataAndContent",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonContentSchema),
+        $id: "lessonContent",
+    });
+
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonHeadingLevelSchema),
+        $id: "lessonHeadingLevel",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonInlineTextSchema),
+        $id: "lessonInlineText",
+    });
+
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonInlineLineBreakSchema),
+        $id: "lessonInlineLineBreak",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonInlineLinkSchema),
+        $id: "lessonInlineLink",
+    });
+
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonInlineFormattingSchema),
+        $id: "lessonInlineFormatting",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonInlineNodeSchema),
+        $id: "lessonInlineNode",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonParagraphSchema),
+        $id: "lessonParagraph",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonHeadingSchema),
+        $id: "lessonHeading",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonImageSchema),
+        $id: "lessonImage",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonVideoSourceSchema),
+        $id: "lessonVideoSource",
+    });
+
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonVideoSchema),
+        $id: "lessonVideo",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonIframeSchema),
+        $id: "lessonIframe",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonCodeBlockSchema),
+        $id: "lessonCodeBlock",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonListItemSchema),
+        $id: "lessonListItem",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonListSchema),
+        $id: "lessonList",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonTableCellSchema),
+        $id: "lessonTableCell",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonTableRowSchema),
+        $id: "lessonTableRow",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonTableSchema),
+        $id: "lessonTable",
+    });
+    app.addSchema({
+        ...toFastifyJsonSchema(lessonBlockSchema),
+        $id: "lessonBlock",
+    });
+}
+
 export function registerLessonRoutes(app: FastifyInstance, pool: Pool, db: Db) {
+    registerSchema(app);
+
     importLessonRoute(app, pool, db);
     updateLessonRoute(app, pool);
     updateLessonContentRoute(app, pool, db);
