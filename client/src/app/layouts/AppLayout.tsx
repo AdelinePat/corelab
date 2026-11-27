@@ -1,11 +1,13 @@
 import { NavLink, Outlet } from 'react-router'
 import { Button } from '@/components/Button'
 import { useAuth } from '@/features/auth/use-auth'
+import { NotificationsProvider } from '@/features/notifications/NotificationsProvider'
+import { useNotifications } from '@/features/notifications/notifications-context'
+import { Toaster } from '@/features/notifications/Toaster'
 
 const STUDENT_LINKS = [
   { to: '/courses', label: 'My courses' },
   { to: '/grades', label: 'My grades' },
-  { to: '/notifications', label: 'Notifications' },
 ]
 const ADMIN_LINKS = [
   { to: '/admin', label: 'Dashboard' },
@@ -13,10 +15,15 @@ const ADMIN_LINKS = [
   { to: '/admin/courses', label: 'Courses' },
 ]
 
-// the frame around every logged-in page: top bar + the page itself (<Outlet />)
-export function AppLayout() {
+function linkClass({ isActive }: { isActive: boolean }) {
+  return `rounded-md px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary text-white' : 'text-slate-700 hover:bg-slate-100'}`
+}
+
+function Shell() {
   const { user, logout } = useAuth()
-  const links = user?.role === 'admin' ? ADMIN_LINKS : STUDENT_LINKS
+  const { unreadCount, markAllRead } = useNotifications()
+  const isStudent = user?.role === 'student'
+  const links = isStudent ? STUDENT_LINKS : ADMIN_LINKS
 
   return (
     <div className="min-h-screen">
@@ -24,17 +31,22 @@ export function AppLayout() {
         <span className="text-lg font-bold tracking-wide text-primary">CORELAB</span>
         <nav aria-label="Main" className="flex flex-wrap gap-1">
           {links.map((link) => (
-            <NavLink
-              key={link.to}
-              to={link.to}
-              end={link.to === '/admin'} // "My courses" stays active on a course page
-              className={({ isActive }) =>
-                `rounded-md px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary text-white' : 'text-slate-700 hover:bg-slate-100'}`
-              }
-            >
+            <NavLink key={link.to} to={link.to} end={link.to === '/admin'} className={linkClass}>
               {link.label}
             </NavLink>
           ))}
+          {isStudent && (
+            // opening the page marks the notifications as read
+            <NavLink to="/notifications" className={linkClass} onClick={markAllRead}>
+              Notifications
+              {unreadCount > 0 && (
+                <span className="ml-2 rounded-full bg-tangerine px-2 py-0.5 text-xs font-semibold text-slate-900">
+                  {unreadCount}
+                  <span className="sr-only"> unread</span>
+                </span>
+              )}
+            </NavLink>
+          )}
         </nav>
         <div className="ml-auto flex items-center gap-3 text-sm">
           <span className="text-slate-700">
@@ -51,6 +63,18 @@ export function AppLayout() {
       <main className="mx-auto max-w-6xl px-6 py-8">
         <Outlet />
       </main>
+      <Toaster />
     </div>
+  )
+}
+
+// the frame around every logged-in page. Notifications are for students only
+// (the server refuses an admin token on the WebSocket).
+export function AppLayout() {
+  const { user } = useAuth()
+  return (
+    <NotificationsProvider enabled={user?.role === 'student'}>
+      <Shell />
+    </NotificationsProvider>
   )
 }
