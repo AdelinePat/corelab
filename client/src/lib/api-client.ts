@@ -27,6 +27,11 @@ export function setAccessToken(token: string | null): void {
   accessToken = token
 }
 
+// only for the notifications WebSocket, which sends the token in its first message
+export function getAccessToken(): string | null {
+  return accessToken
+}
+
 // Called when the session cannot be refreshed any more (set by AuthProvider)
 let onSessionExpired: () => void = () => {}
 
