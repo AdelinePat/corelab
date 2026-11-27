@@ -4,6 +4,8 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { CourseListPage } from '@/features/courses/CourseListPage'
 import { CoursePage } from '@/features/courses/CoursePage'
 import { LessonPage } from '@/features/lessons/LessonPage'
+import { McqPage } from '@/features/exams/McqPage'
+import { McqResultPage } from '@/features/exams/McqResultPage'
 import { AdminHomePage } from '@/features/admin/AdminHomePage'
 import { AppLayout } from './layouts/AppLayout'
 import { HomeRedirect, PublicOnly, RequireAuth, RequireRole } from './guards'
@@ -30,6 +32,8 @@ export const router = createBrowserRouter([
               { path: '/courses', element: <CourseListPage /> },
               { path: '/courses/:courseId', element: <CoursePage /> },
               { path: '/courses/:courseId/lessons/:lessonId', element: <LessonPage /> },
+              { path: '/courses/:courseId/lessons/:lessonId/mcq', element: <McqPage /> },
+              { path: '/courses/:courseId/lessons/:lessonId/mcq/result', element: <McqResultPage /> },
             ],
           },
           {

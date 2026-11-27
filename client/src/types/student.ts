@@ -58,3 +58,15 @@ export type StudentExam = {
     choices: { choiceId: number; label: string }[]
   }[]
 }
+
+// POST /api/me/exams/:examId/submit → 201
+export type SubmittedAnswer = { questionId: number; choiceIds: number[] }
+
+export type ExamResult = {
+  attemptId: number
+  examId: number
+  score: number // out of maxScore (1000)
+  maxScore: number
+  passThreshold: number
+  passed: boolean
+}

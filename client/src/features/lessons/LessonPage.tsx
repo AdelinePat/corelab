@@ -3,8 +3,21 @@ import { ErrorState } from '@/components/ErrorState'
 import { Spinner } from '@/components/Spinner'
 import { formatDate, formatScore } from '@/lib/format'
 import { useMyLessonExam } from '@/features/exams/use-exam'
+import { useMyCourse } from '@/features/courses/use-courses'
+import type { InlineNode, LessonBlock } from '@/types/lesson-content'
 import { Blocks } from './LessonContent'
 import { useMyLesson } from './use-lesson'
+
+function plainText(nodes: InlineNode[]): string {
+  return nodes.map((node) => ('text' in node ? node.text : 'children' in node ? plainText(node.children) : ' ')).join('')
+}
+
+// the imported HTML often starts with its own <h1> = the lesson title: don't show it twice
+function withoutRepeatedTitle(blocks: LessonBlock[], title: string): LessonBlock[] {
+  const [first, ...rest] = blocks
+  if (first?.type === 'HEADING' && plainText(first.content.children).trim() === title.trim()) return rest
+  return blocks
+}
 
 // read a lesson: GET /api/me/courses/:courseId/lessons/:lessonId
 export function LessonPage() {
@@ -13,6 +26,7 @@ export function LessonPage() {
   const lessonId = Number(params.lessonId)
   const lesson = useMyLesson(courseId, lessonId)
   const exam = useMyLessonExam(lessonId)
+  const course = useMyCourse(courseId) // already in memory from the course page: only for its title
 
   if (lesson.isPending) return <Spinner label="Loading the lesson…" />
   if (lesson.isError) {
@@ -30,6 +44,7 @@ export function LessonPage() {
   }
 
   const { metadata, content } = lesson.data
+  const blocks = withoutRepeatedTitle(content.blocks, metadata.title)
 
   return (
     <section className="flex flex-col gap-6">
@@ -39,7 +54,7 @@ export function LessonPage() {
         </Link>{' '}
         /{' '}
         <Link to={`/courses/${courseId}`} className="underline">
-          Course
+          {course.data?.title ?? 'Course'}
         </Link>{' '}
         / <span className="text-slate-900">{metadata.title}</span>
       </nav>
@@ -48,10 +63,10 @@ export function LessonPage() {
         <article className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
           {content.updatedAt && <p className="text-sm text-slate-500">Updated on {formatDate(content.updatedAt)}</p>}
           <h1 className="mb-6 text-3xl font-semibold">{metadata.title}</h1>
-          {content.blocks.length === 0 ? (
+          {blocks.length === 0 ? (
             <p className="text-slate-600">This lesson has no content yet.</p>
           ) : (
-            <Blocks blocks={content.blocks} />
+            <Blocks blocks={blocks} />
           )}
         </article>
 
