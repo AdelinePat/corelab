@@ -1,5 +1,4 @@
 import { Link, Navigate, useLocation, useParams } from 'react-router'
-import { formatScore } from '@/lib/format'
 import { useMyCourse } from '@/features/courses/use-courses'
 import type { ExamResult } from '@/types/student'
 
@@ -38,13 +37,14 @@ export function McqResultPage() {
       )}
 
       <p className="text-5xl font-bold">
-        {Math.round(result.score)}
+        {result.score}
         <span className="text-2xl font-medium text-slate-500">/{result.maxScore}</span>
       </p>
+      <p className="-mt-3 text-sm text-slate-600">correct answers</p>
       <p className="text-slate-600">
         {result.passed
-          ? `Threshold: ${formatScore(result.passThreshold)} · You passed ${examTitle}.`
-          : `You need ${formatScore(result.passThreshold)} to unlock the next lesson.`}
+          ? `Threshold: ${result.passThreshold} correct answers · You passed ${examTitle}.`
+          : `You need ${result.passThreshold} correct answers to unlock the next lesson.`}
       </p>
 
       {result.passed && nextLesson && (
