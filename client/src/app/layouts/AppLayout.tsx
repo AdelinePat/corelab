@@ -27,7 +27,7 @@ export function AppLayout() {
             <NavLink
               key={link.to}
               to={link.to}
-              end
+              end={link.to === '/admin'} // "My courses" stays active on a course page
               className={({ isActive }) =>
                 `rounded-md px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary text-white' : 'text-slate-700 hover:bg-slate-100'}`
               }
