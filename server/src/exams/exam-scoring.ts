@@ -1,6 +1,6 @@
-import type { AnswerProblem } from './exam-error';
-import type { ExamQuestion, SubmittedAnswer } from './exam-types';
-
+import type { AnswerProblem } from "./exam-error";
+import type { ExamQuestion, SubmittedAnswer } from "./exam-types";
+import type { ImportResult } from "../csv/import-result";
 // the score is on the same scale as the pass threshold (0 to 1000)
 export const MAX_SCORE = 1000;
 
@@ -18,14 +18,14 @@ export function findAnswerProblems(
         if (question === undefined) {
             problems.push({
                 questionId: answer.questionId,
-                reason: 'question not in this exam',
+                reason: "question not in this exam",
             });
             continue;
         }
         if (seenQuestions.has(answer.questionId)) {
             problems.push({
                 questionId: answer.questionId,
-                reason: 'question answered twice',
+                reason: "question answered twice",
             });
             continue;
         }
@@ -37,7 +37,7 @@ export function findAnswerProblems(
                 problems.push({
                     questionId: answer.questionId,
                     choiceId,
-                    reason: 'choice not in this question',
+                    reason: "choice not in this question",
                 });
             }
         }
@@ -81,5 +81,5 @@ export function computeScore(
             selectedByQuestion.get(question.questionId) ?? [],
         );
     }
-    return Math.round((points / questions.length) * MAX_SCORE);
+    return Math.round(points * 100) / 100;
 }

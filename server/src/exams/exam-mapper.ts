@@ -9,6 +9,7 @@ export function toExamSummary(row: RowDataPacket): ExamSummary {
         version: row.version,
         title: row.title,
         passThreshold: row.pass_threshold,
+        maxScore: row.max_score
     };
 }
 

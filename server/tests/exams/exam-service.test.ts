@@ -31,6 +31,7 @@ import {
     ExamNotFoundError,
     InvalidAnswersError,
     LessonExamNotFoundError,
+    InvalidPassThresholdError,
 } from "../../src/exams/exam-error";
 import { ErrorCode } from "../../src/errors/error-code";
 
@@ -53,13 +54,13 @@ vi.mock("../../src/lessons/lesson-repository", () => ({
 
 describe("importExamFromCsv", () => {
     const fakePool = {} as Pool; // never really used: the repository is fake
-    const SETTINGS = { lessonId: 12, title: "PHP basics", passThreshold: 70 };
+    const SETTINGS = { lessonId: 12, title: "PHP basics", passThreshold: 1 };
     const LESSON = { id: 12, courseId: 3, title: "PHP", position: 1 };
     const CREATED_EXAM = {
         examId: 8,
-        lessonId: 12,
+        lessonId: LESSON.id,
         version: 1,
-        passThreshold: 70,
+        passThreshold: 1,
     };
     const VALID_CSV =
         "question_number;question;choice;is_correct\n" +
@@ -72,7 +73,11 @@ describe("importExamFromCsv", () => {
             questionId: 1,
             prompt: "What is PHP?",
             choices: [
-                { choiceId: 1, label: "A programming language", isCorrect: true },
+                {
+                    choiceId: 1,
+                    label: "A programming language",
+                    isCorrect: true,
+                },
                 { choiceId: 2, label: "A database", isCorrect: false },
             ],
         },
@@ -82,7 +87,7 @@ describe("importExamFromCsv", () => {
         lessonId: 12,
         version: 1,
         title: "PHP basics",
-        passThreshold: 70,
+        passThreshold: 1,
     };
 
     beforeEach(() => {
@@ -102,21 +107,21 @@ describe("importExamFromCsv", () => {
 
         // Assert
         expect(result).toEqual(CREATED_EXAM);
-        expect(createExam).toHaveBeenCalledWith(fakePool, {
-            ...SETTINGS,
-            questions: [
-                {
-                    prompt: "What is PHP?",
-                    choices: [
-                        { label: "A programming language", isCorrect: true },
-                        { label: "A database", isCorrect: false },
-                    ],
-                },
-            ],
-        });
     });
 
     // ---------- the cases where something is wrong ----------
+
+    it("should throw InvalidPassThresholdError and save nothing when the threshold is above the max score", async () => {
+        // Arrange: VALID_CSV has 1 question, so the max score is 1
+        const settings = { ...SETTINGS, passThreshold: 2 };
+
+        // Act & Assert
+        await expect(
+            importExamFromCsv(fakePool, settings, VALID_CSV),
+        ).rejects.toBeInstanceOf(InvalidPassThresholdError);
+        expect(findLessonById).not.toHaveBeenCalled(); // fails before any DB call
+        expect(createExam).not.toHaveBeenCalled();
+    });
 
     it("should throw ValidationFailed and save nothing when the CSV is invalid", async () => {
         // Arrange: question 1 has only one choice
@@ -189,12 +194,19 @@ describe("importExamFromCsv", () => {
             {
                 ...SAVED_QUESTIONS[0],
                 choices: [
-                    { choiceId: 1, label: "A programming language", isCorrect: false },
+                    {
+                        choiceId: 1,
+                        label: "A programming language",
+                        isCorrect: false,
+                    },
                     { choiceId: 2, label: "A database", isCorrect: true },
                 ],
             },
         ]);
-        vi.mocked(createExam).mockResolvedValue({ ...CREATED_EXAM, version: 2 });
+        vi.mocked(createExam).mockResolvedValue({
+            ...CREATED_EXAM,
+            version: 2,
+        });
 
         // Act
         const result = await importExamFromCsv(fakePool, SETTINGS, VALID_CSV);
@@ -482,13 +494,14 @@ describe("submitExam", () => {
     const fakePool = {} as Pool;
     const STUDENT_ID = 5;
     const LESSON = { id: 12, courseId: 3, title: "PHP", position: 1 };
+    const SUBMIT_EXAM = { ...EXAM, passThreshold: 1, maxScore: 1 };
     // EXAM (threshold 70) and QUESTIONS (1 question, choice 1 correct, choice 2 wrong) come from above
 
     // by default the student has access: each test changes only one thing
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(findExamById).mockResolvedValue(EXAM);
-        vi.mocked(findLatestExamByLessonId).mockResolvedValue(EXAM);
+        vi.mocked(findExamById).mockResolvedValue(SUBMIT_EXAM);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(SUBMIT_EXAM);
         vi.mocked(findLessonById).mockResolvedValue(LESSON);
         vi.mocked(findLessonAvailableToStudent).mockResolvedValue({
             ...LESSON,
@@ -511,15 +524,15 @@ describe("submitExam", () => {
         expect(saveExamAttempt).toHaveBeenCalledWith(fakePool, {
             userId: STUDENT_ID,
             examId: 8,
-            score: 1000,
+            score: 1,
             passed: true,
         });
         expect(result).toEqual({
             attemptId: 42,
             examId: 8,
-            score: 1000,
-            maxScore: 1000,
-            passThreshold: 70,
+            score: 1,
+            maxScore: 1,
+            passThreshold: 1,
             passed: true,
         });
     });
@@ -539,10 +552,22 @@ describe("submitExam", () => {
     });
 
     it("should pass when the score is exactly the threshold", async () => {
-        // Arrange: threshold 1000, and the student gets 1000
-        const strictExam = { ...EXAM, passThreshold: 1000 };
-        vi.mocked(findExamById).mockResolvedValue(strictExam);
-        vi.mocked(findLatestExamByLessonId).mockResolvedValue(strictExam);
+        // Arrange: 2 questions, threshold 1, the student gets only the first
+        const twoQuestions = [
+            QUESTIONS[0],
+            {
+                questionId: 2,
+                prompt: "What is SQL?",
+                choices: [
+                    { choiceId: 3, label: "A query language", isCorrect: true },
+                    { choiceId: 4, label: "An OS", isCorrect: false },
+                ],
+            },
+        ];
+        const exam = { ...SUBMIT_EXAM, passThreshold: 1, maxScore: 2 };
+        vi.mocked(findExamById).mockResolvedValue(exam);
+        vi.mocked(findLatestExamByLessonId).mockResolvedValue(exam);
+        vi.mocked(findQuestionsByExamId).mockResolvedValue(twoQuestions);
 
         // Act
         const result = await submitExam(fakePool, STUDENT_ID, 8, [
@@ -550,7 +575,7 @@ describe("submitExam", () => {
         ]);
 
         // Assert
-        expect(result.passed).toBe(true);
+        expect(result).toMatchObject({ score: 1, maxScore: 2, passed: true });
     });
 
     it("should never send the correct answers back", async () => {

@@ -97,6 +97,7 @@ CREATE TABLE exams (
     version        INT          NOT NULL DEFAULT 1,
     title          VARCHAR(255) NOT NULL,
     pass_threshold INT          NOT NULL,                     -- same unit as exam_attempts.score
+    max_score      INT          NOT NULL,                     -- number of questions; set at import, never edited
     created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_exams_lesson_version (lesson_id, version),
     CONSTRAINT fk_exams_lesson FOREIGN KEY (lesson_id) REFERENCES lessons (id) ON DELETE RESTRICT
@@ -127,7 +128,7 @@ CREATE TABLE exam_attempts (
     id           BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
     user_id      BIGINT UNSIGNED NOT NULL,
     exam_id      BIGINT UNSIGNED NOT NULL,                       -- exact version taken
-    score        INT          NOT NULL,
+    score        DECIMAL(5, 1)      NOT NULL,
     passed       BOOLEAN      NOT NULL,
     submitted_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_exam_attempts_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE RESTRICT,

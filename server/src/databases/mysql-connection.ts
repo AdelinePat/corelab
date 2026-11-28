@@ -10,6 +10,7 @@ export function createMysqlPool(config: MysqlConfig): Pool {
         password: config.password,
         database: config.database,
         waitForConnections: true,
+        decimalNumbers: true,
         connectionLimit: 10,
         timezone: "Z",
     });
