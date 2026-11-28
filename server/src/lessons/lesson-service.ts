@@ -4,7 +4,8 @@ import {
     findLessonById,
     saveNewLesson,
     updateLessonInDb,
-    findLessonAvailableToStudent
+    findLessonAvailableToStudent,
+    getLessonByCourseIdAndTitle,
 } from "./lesson-repository";
 import { isLessonUnlockedForStudent } from "./lesson-unlock";
 import type {
@@ -16,7 +17,6 @@ import type {
     LessonMetadata,
 } from "./lesson-types";
 import type { LessonContent } from "./lessons-content/lesson-content-types";
-
 import {
     saveNewLessonContent,
     deleteLessonContent,
@@ -162,7 +162,7 @@ export async function updateLessonContent(
     const normalized = normalizeLessonContent(draft); // drop / trim / collapse
     if (normalized.length === 0) throw new EmptyLessonContentError();
     const valid = parseLessonContent(normalized); // strict: safe URLs, min(1), spans
-    
+
     const expectedUpdatedAt = body.updatedAt ? new Date(body.updatedAt) : null;
     return await updateMongoLesson(db, lessonId, valid, expectedUpdatedAt); // normalized, so the editor can resync
 }

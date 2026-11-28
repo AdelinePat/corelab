@@ -2,8 +2,25 @@ import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import type { NewLesson, Lesson, LessonMetadata } from "./lesson-types";
 import { CourseNotFoundError } from "../courses/course-error";
-import { hasNoReference } from "../databases/mysql-error-helper";
+import {
+    hasNoReference,
+    isDuplicateEntry,
+} from "../databases/mysql-error-helper";
 import { toLesson, toLessonMetadata } from "./lesson-mapper";
+import { AlreadyExistsLessonError } from "./lesson-error";
+
+export async function getLessonByCourseIdAndTitle(
+    db: Queryable,
+    courseId: number,
+    title: string,
+): Promise<Lesson | null> {
+    const sql =
+        "SELECT id, course_id, title, `position` FROM lessons " +
+        "WHERE course_id = ? AND title = ? AND deleted_at IS NULL";
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, title]);
+
+    return rows.length > 0 ? toLesson(rows[0]) : null;
+}
 
 export async function findLessonById(
     db: Queryable,
@@ -31,6 +48,11 @@ export async function saveNewLesson(
     } catch (error) {
         if (hasNoReference(error)) {
             throw new CourseNotFoundError(lesson.courseId, { cause: error });
+        }
+        if (isDuplicateEntry(error)) {
+            throw new AlreadyExistsLessonError(lesson, {
+                cause: error,
+            });
         }
         throw error;
     }
@@ -147,9 +169,9 @@ export async function findPreviousLessonId(
     position: number,
 ): Promise<number | null> {
     const sql =
-        'SELECT id FROM lessons ' +
-        'WHERE course_id = ? AND `position` < ? AND deleted_at IS NULL ' +
-        'ORDER BY `position` DESC, id DESC LIMIT 1';
+        "SELECT id FROM lessons " +
+        "WHERE course_id = ? AND `position` < ? AND deleted_at IS NULL " +
+        "ORDER BY `position` DESC, id DESC LIMIT 1";
     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId, position]);
 
     return rows.length > 0 ? rows[0].id : null;
