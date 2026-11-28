@@ -23,6 +23,7 @@ import {
     ExamNotFoundError,
     InvalidAnswersError,
     LessonExamNotFoundError,
+    InvalidPassThresholdError,
 } from "./exam-error";
 import { hasSameQuestions } from "./exam-comparison";
 import type {
@@ -51,6 +52,12 @@ export async function importExamFromCsv(
             "The CSV file is invalid",
             { details: result.errors },
         );
+    }
+
+    // Reject inconsistent passing threshold
+    const maxScore = result.items.length;
+    if (settings.passThreshold > maxScore) {
+        throw new InvalidPassThresholdError(settings.passThreshold, maxScore);
     }
 
     // 2. the lesson must exist and must not be deleted
@@ -202,7 +209,7 @@ export async function submitExam(
         attemptId,
         examId,
         score,
-        maxScore: MAX_SCORE,
+        maxScore: exam.maxScore,
         passThreshold: exam.passThreshold,
         passed,
     };

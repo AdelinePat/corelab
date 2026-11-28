@@ -30,6 +30,7 @@ export const CreatedExamSchema = z.strictObject({
     lessonId: z.number().int(),
     version: z.number().int(),
     passThreshold: z.number().int().min(0).max(1000),
+    // maxScore: z.number().int().min(1).max(1000).nullable(),        // an exam has at least 1 question
 });
 export type CreatedExam = z.infer<typeof CreatedExamSchema>;
 
@@ -39,6 +40,7 @@ export const ExamSummarySchema = z.strictObject({
     version: z.number().int(),
     title: z.string(),
     passThreshold: z.number().int().min(0).max(1000),
+    maxScore: z.number().int().min(1).max(1000),        // an exam has at least 1 question
 });
 export type ExamSummary = z.infer<typeof ExamSummarySchema>;
 

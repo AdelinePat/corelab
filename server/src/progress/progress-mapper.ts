@@ -30,11 +30,11 @@ export function toCourseLessonProgress(
             position: row.position,
             passed: Boolean(row.passed), // MySQL stores booleans as 0 / 1, NULL without attempt
             attemptCount,
-            bestScore: attemptCount > 0 ? row.best_score : null,
+            bestScore: attemptCount > 0 ? Number(row.best_score) : null,
             latestAttempt:
                 attemptCount > 0
                     ? {
-                          score: row.latest_score,
+                          score: Number(row.latest_score),
                           passed: Boolean(row.latest_passed),
                           submittedAt: row.latest_submitted_at,
                       }

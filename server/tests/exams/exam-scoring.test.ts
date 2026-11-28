@@ -3,7 +3,6 @@ import {
     scoreQuestion,
     computeScore,
     findAnswerProblems,
-    MAX_SCORE,
 } from "../../src/exams/exam-scoring";
 import type { ExamQuestion } from "../../src/exams/exam-types";
 
@@ -39,26 +38,27 @@ describe("scoreQuestion", () => {
         ["only a wrong choice", [3], 0],
         ["nothing", [], 0],
         ["the same correct choice twice", [1, 1], 0.5],
-    ])("should give the right points when the student ticks %s", (_name, ticked, points) => {
-        expect(scoreQuestion(TWO_CORRECT, ticked)).toBe(points);
-    });
+    ])(
+        "should give the right points when the student ticks %s",
+        (_name, ticked, points) => {
+            expect(scoreQuestion(TWO_CORRECT, ticked)).toBe(points);
+        },
+    );
 });
 
 describe("computeScore", () => {
     it("should give the maximum score when every answer is right", () => {
-        const score = computeScore(
-            [TWO_CORRECT, ONE_CORRECT],
-            [
-                { questionId: 1, choiceIds: [1, 2] },
-                { questionId: 2, choiceIds: [5] },
-            ],
-        );
+        const questions = [TWO_CORRECT, ONE_CORRECT];
+        const score = computeScore(questions, [
+            { questionId: 1, choiceIds: [1, 2] },
+            { questionId: 2, choiceIds: [5] },
+        ]);
 
-        expect(score).toBe(MAX_SCORE);
+        expect(score).toBe(questions.length); // 1 point per question
     });
 
-    it("should add the points of each question then bring them back to 1000", () => {
-        // 0.5 + 1 = 1.5 points out of 2 questions -> 750
+    it("should add the points of each question", () => {
+        // 0.5 + 1 = 1.5 points
         const score = computeScore(
             [TWO_CORRECT, ONE_CORRECT],
             [
@@ -67,28 +67,37 @@ describe("computeScore", () => {
             ],
         );
 
-        expect(score).toBe(750);
+        expect(score).toBe(1.5);
     });
 
     it("should give 0 to a question the student did not answer", () => {
-        // only question 2 is answered: 1 point out of 2 -> 500
+        // only question 2 is answered: 1 point
         const score = computeScore(
             [TWO_CORRECT, ONE_CORRECT],
             [{ questionId: 2, choiceIds: [5] }],
         );
 
-        expect(score).toBe(500);
+        expect(score).toBe(1);
     });
 
-    it("should round the score to a whole number", () => {
-        // 1 point out of 3 questions -> 333.33... -> 333
-        const third: ExamQuestion = { ...ONE_CORRECT, questionId: 3 };
+    it("should round the score to 2 decimals", () => {
+        // 3 correct choices, the student ticks 1: 1/3 point = 0.333... -> 0.33
+        const THREE_CORRECT: ExamQuestion = {
+            questionId: 3,
+            prompt: "Which are databases?",
+            choices: [
+                { choiceId: 7, label: "MySQL", isCorrect: true },
+                { choiceId: 8, label: "PostgreSQL", isCorrect: true },
+                { choiceId: 9, label: "SQLite", isCorrect: true },
+                { choiceId: 10, label: "PHP", isCorrect: false },
+            ],
+        };
         const score = computeScore(
-            [TWO_CORRECT, ONE_CORRECT, third],
-            [{ questionId: 2, choiceIds: [5] }],
+            [THREE_CORRECT],
+            [{ questionId: 3, choiceIds: [7] }],
         );
 
-        expect(score).toBe(333);
+        expect(score).toBe(0.33);
     });
 
     it("should give 0 when the exam has no question", () => {
@@ -119,7 +128,11 @@ describe("findAnswerProblems", () => {
         expect(
             findAnswerProblems(QUESTIONS, [{ questionId: 1, choiceIds: [5] }]),
         ).toEqual([
-            { questionId: 1, choiceId: 5, reason: "choice not in this question" },
+            {
+                questionId: 1,
+                choiceId: 5,
+                reason: "choice not in this question",
+            },
         ]);
     });
 

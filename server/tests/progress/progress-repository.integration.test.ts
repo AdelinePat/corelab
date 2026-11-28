@@ -95,7 +95,7 @@ async function createLesson(
 
 async function addExam(lessonId: number, version = 1): Promise<number> {
     const [result] = await connection.execute<ResultSetHeader>(
-        "INSERT INTO exams (lesson_id, version, title, pass_threshold) VALUES (?, ?, 'exam', 50)",
+        "INSERT INTO exams (lesson_id, version, title, pass_threshold, max_score) VALUES (?, ?, 'exam', 50, 100)",
         [lessonId, version],
     );
     return result.insertId;

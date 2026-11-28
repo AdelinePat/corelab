@@ -196,6 +196,7 @@ describe("findExamById", () => {
             examId: created.examId,
             lessonId,
             version: 1,
+            maxScore: 2,
             title: "PHP basics",
             passThreshold: 70,
         });

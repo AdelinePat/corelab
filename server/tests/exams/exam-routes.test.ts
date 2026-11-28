@@ -433,6 +433,7 @@ describe("PUT /api/exams/:examId", () => {
         version: 1,
         title: "PHP basics",
         passThreshold: 85,
+        maxScore: 100,
     };
 
     beforeEach(async () => {
@@ -578,6 +579,7 @@ describe("GET /api/exams/:examId and GET /api/me/exams/:examId", () => {
         version: 1,
         title: "PHP basics",
         passThreshold: 70,
+        maxScore: 100,
     };
     const ADMIN_EXAM = {
         ...EXAM,
@@ -864,7 +866,11 @@ describe("POST /api/me/exams/:examId/submit", () => {
 
     it("should send an exam.failed notification to the student when the exam is failed", async () => {
         // Arrange
-        vi.mocked(submitExam).mockResolvedValue({ ...RESULT, score: 400, passed: false });
+        vi.mocked(submitExam).mockResolvedValue({
+            ...RESULT,
+            score: 400,
+            passed: false,
+        });
         const sendSpy = vi.spyOn(notificationHub, "sendToUser");
 
         // Act
@@ -1019,7 +1025,8 @@ describe("GET /api/lessons/:lessonId/exam and GET /api/me/lessons/:lessonId/exam
         lessonId: 12,
         version: 2,
         title: "PHP basics",
-        passThreshold: 700,
+        passThreshold: 7,
+        maxScore: 10,
     };
     const ADMIN_EXAM = {
         ...EXAM,
@@ -1249,6 +1256,7 @@ describe("GET /api/exams", () => {
             courseId: 3,
             lessonTitle: "PHP",
             questionCount: 10,
+            maxScore: 10,
             isCurrent: true,
             createdAt: new Date("2026-11-20T10:00:00.000Z"),
         },
@@ -1301,7 +1309,10 @@ describe("GET /api/exams", () => {
         vi.mocked(listExams).mockResolvedValue(LIST);
 
         // Act
-        const response = await listRequest("/api/exams?lessonId=12", adminToken);
+        const response = await listRequest(
+            "/api/exams?lessonId=12",
+            adminToken,
+        );
 
         // Assert
         expect(listExams).toHaveBeenCalledWith(expect.anything(), 12);
@@ -1312,7 +1323,10 @@ describe("GET /api/exams", () => {
         "should answer 400 for the query %s",
         async (query) => {
             // Act
-            const response = await listRequest(`/api/exams?${query}`, adminToken);
+            const response = await listRequest(
+                `/api/exams?${query}`,
+                adminToken,
+            );
 
             // Assert
             expect(response.statusCode).toBe(400);
@@ -1322,10 +1336,15 @@ describe("GET /api/exams", () => {
 
     it("should answer 404 when the lesson does not exist", async () => {
         // Arrange
-        vi.mocked(listExams).mockRejectedValue(new ExamLessonNotFoundError(999));
+        vi.mocked(listExams).mockRejectedValue(
+            new ExamLessonNotFoundError(999),
+        );
 
         // Act
-        const response = await listRequest("/api/exams?lessonId=999", adminToken);
+        const response = await listRequest(
+            "/api/exams?lessonId=999",
+            adminToken,
+        );
 
         // Assert
         expect(response.statusCode).toBe(404);

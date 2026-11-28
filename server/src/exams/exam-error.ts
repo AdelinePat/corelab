@@ -36,6 +36,15 @@ export class InvalidAnswersError extends RamError {
     }
 }
 
+export class InvalidPassThresholdError extends RamError {
+    constructor(passThreshold: number, maxScore: number, options?: RamErrorOptions) {
+        super(ErrorCode.ValidationFailed, `Passthreshold '${passThreshold}' cannot be greater than max score ; ${maxScore} of the exam`, 
+            options
+        );
+    }
+}
+
+
 // RAM-80: the imported file is exactly the current version, nothing to save
 export class DuplicateExamError extends RamError {
     constructor(
