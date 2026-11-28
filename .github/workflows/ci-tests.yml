@@ -25,16 +25,7 @@ jobs:
             MYSQL_USER: app
             MYSQL_PASSWORD: ci-app-pass
         steps:
-            - name: Diagnostics
-              continue-on-error: true
-              run: |
-                  set +e
-                  uname -a
-                  cat /etc/os-release
-                  id
-                  git --version
-                  docker version
-                  docker compose version
+            - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v5
             - run: docker compose up -d --build --wait server
             - run: docker compose exec -T server npm run typecheck
@@ -51,23 +42,8 @@ jobs:
             run:
                 working-directory: client
         steps:
-            - name: Diagnostics
-              continue-on-error: true
-              run: |
-                  set +e
-                  uname -a
-                  cat /etc/os-release
-                  id
-                  git --version
-                  docker version
-                  docker compose version
             - uses: actions/checkout@v5
-            - uses: actions/setup-node@v5
-              with:
-                  node-version: lts/*
-                  cache: npm
-                  cache-dependency-path: client/package-lock.json
-            - run: npm ci
-            - run: npm run lint
-            - run: npm test
-            - run: npm run build
+            - run: docker build -f Dockerfile -t client-ci ./client
+            - run: docker run --rm client-ci npm run lint
+            - run: docker run --rm client-ci npm test
+            - run: docker run --rm client-ci npm run build
