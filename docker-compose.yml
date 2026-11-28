@@ -54,10 +54,6 @@ services:
     environment:
       CLIENT_PORT: ${CLIENT_PORT}
       SERVER_PORT: ${SERVER_PORT}
-    volumes:
-      - type: bind
-        source: ./client
-        target: /app
     command: ["npm", "run", "dev"]
 
   server:
@@ -76,10 +72,6 @@ services:
       MONGO_USER: ${MONGO_USER}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
-    volumes:
-      - type: bind
-        source: ./server
-        target: /app
     depends_on:
       mongo-db:
         condition: service_healthy

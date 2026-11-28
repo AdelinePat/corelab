@@ -34,3 +34,6 @@ services:
             - type: bind
               source: ./server
               target: /app
+networks:
+    default:
+        name: corelab-network

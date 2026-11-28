@@ -46,11 +46,9 @@ jobs:
         steps:
             - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v5
-            - run: docker compose up -d --build --wait --no-deps client
-            - run: docker compose exec -T client npm run lint
-            - run: docker compose exec -T client npm test
-            - run: docker compose exec -T client npm run build
-            - if: failure()
-              run: docker compose logs
+            - run: docker compose build client
+            - run: docker compose run --rm -T --no-deps client npm run lint
+            - run: docker compose run --rm -T --no-deps client npm test
+            - run: docker compose run --rm -T --no-deps client npm run build
             - if: always()
               run: docker compose down -v
