@@ -8,6 +8,8 @@ services:
       MONGO_USER: ${MONGO_USER}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
+    ports:
+      - "27017:27017"
     volumes:
       - type: volume
         source: lessons-data
@@ -30,6 +32,8 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3306:3306"
     volumes:
       - type: volume
         source: mysql-data

@@ -1,0 +1,50 @@
+name: Shared tests
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+jobs:
+    server:
+        runs-on: ubuntu-latest
+        # dummy values, the databases only live for this job
+        env:
+            SERVER_PORT: 3000
+            CLIENT_PORT: 5173
+            JWT_SECRET: ci-only-secret
+            MONGO_INITDB_ROOT_USERNAME: root
+            MONGO_INITDB_ROOT_PASSWORD: ci-root-pass
+            MONGO_USER: app
+            MONGO_PASSWORD: ci-app-pass
+            MONGO_DB_LESSONS: lessons
+            MYSQL_ROOT_PASSWORD: ci-root-pass
+            MYSQL_DATABASE: app
+            MYSQL_USER: app
+            MYSQL_PASSWORD: ci-app-pass
+        steps:
+            - uses: actions/checkout@v5
+            - run: docker compose up -d --build --wait server
+            - run: docker compose exec -T server npm run typecheck
+            - run: docker compose exec -T server npm run test
+            - run: docker compose exec -T server npm run test:integration
+            - if: failure()
+              run: docker compose logs
+
+    client:
+        runs-on: ubuntu-latest
+        defaults:
+            run:
+                working-directory: client
+        steps:
+            - uses: actions/checkout@v5
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: lts/*
+                  cache: npm
+                  cache-dependency-path: client/package-lock.json
+            - run: npm ci
+            - run: npm run lint
+            - run: npm test
+            - run: npm run build
