@@ -2,6 +2,8 @@ import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import type { NewCourse, Course, CourseWithActiveFlag } from "./course-types";
 import { toCourse, toCourseWithActiveFlag } from "./course-mapper";
+import { isDuplicateEntry } from "../databases/mysql-error-helper";
+import { AlreadyExistsCourseError } from "./course-error";
 
 export async function findCourseById(
     db: Queryable,
@@ -67,9 +69,15 @@ export async function saveNewCourse(
 ): Promise<number> {
     const sql = "INSERT INTO courses (title, `description`) VALUES (?, ?)";
     const values = [course.title, course.description];
-
-    const [result] = await db.execute<ResultSetHeader>(sql, values);
-    return result.insertId;
+    try {
+        const [result] = await db.execute<ResultSetHeader>(sql, values);
+        return result.insertId;
+    } catch (error) {
+        if (isDuplicateEntry(error)) {
+            throw new AlreadyExistsCourseError(course.title, { cause: error });
+        }
+        throw error;
+    }
 }
 
 export async function softDeleteCourse(

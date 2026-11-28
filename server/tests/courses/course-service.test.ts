@@ -47,6 +47,7 @@ import {
     CourseNotAssignedError,
     CourseProblemCode,
     InvalidCourseError,
+    AlreadyExistsCourseError,
 } from "../../src/courses/course-error";
 
 import {
@@ -555,6 +556,16 @@ describe("createCourse", () => {
         // Act & Assert
         await expect(createCourse(pool, newCourse)).rejects.toThrow(error);
     });
+
+    it("should propagate AlreadyExistsCourseError raised by the repository", async () => {
+        // Arrange
+        const newCourse = buildNewCourse();
+        const error = new AlreadyExistsCourseError(newCourse.title);
+        vi.mocked(saveNewCourse).mockRejectedValue(error);
+
+        // Act & Assert
+        await expect(createCourse(pool, newCourse)).rejects.toBe(error);
+    });
 });
 
 describe("listStudentCourses", () => {
@@ -586,6 +597,7 @@ describe("listStudentCourses", () => {
         expect(findCoursesByClassId).toHaveBeenCalledWith(pool, classId);
     });
 });
+
 describe("adminListCourseLessons", () => {
     const classId = 10;
 
