@@ -1,0 +1,15 @@
+name: Tests
+
+concurrency:
+    group: tests-${{ github.ref }}
+    cancel-in-progress: true
+
+on:
+    push:
+        branches: [preprod, main]
+    pull_request:
+        branches: [preprod, main]
+
+jobs:
+    tests:
+        uses: ./.github/workflows/ci-tests.yml

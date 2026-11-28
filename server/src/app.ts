@@ -26,6 +26,8 @@ import {
 } from "@fastify/type-provider-zod";
 import { registerNotificationRoutes } from "./notifications/notification-routes";
 import { MAX_TOKEN_LENGTH } from "./notifications/notification-constants";
+import fastifyStatic from "@fastify/static";
+import path from "node:path";
 
 export const MAX_UPLOAD_BYTES = 1_000_000;
 
@@ -86,7 +88,19 @@ async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
     registerProgressRoutes(api, pool);
     registerNotificationRoutes(api);
 }
+function registerFrontStatic(app: FastifyInstance) {
+    app.register(fastifyStatic, {
+        root: path.join(import.meta.dirname, "../public"),
+    });
 
+    // React Router handles URLs like /lessons/3 in the browser,
+    // so unknown non-API URLs must return index.html
+    app.setNotFoundHandler((req, reply) => {
+        if (req.url.startsWith("/api"))
+            return reply.code(404).send({ error: "Not found" });
+        return reply.sendFile("index.html");
+    });
+}
 export function buildApp(
     pool: Pool,
     mongoDb: Db,
@@ -115,6 +129,7 @@ export function buildApp(
     registerSwagger(app);
     errorHandler(app);
     app.register(async (api) => {
+        registerFrontStatic(api)
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
         registerRoutes(api, pool, mongoDb);

@@ -1,0 +1,33 @@
+# ---- Stage 1: build the client (React) ----
+FROM node:lts-alpine3.24@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS client-build
+WORKDIR /client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci
+COPY client/ ./
+RUN npm run build
+# output: /client/dist
+
+# ---- Stage 2: build the server (Fastify) ----
+FROM node:lts-alpine3.24@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS server-build
+WORKDIR /server
+COPY server/package.json server/package-lock.json ./
+RUN npm ci
+COPY server/ ./
+RUN npm run build
+# output: /server/dist/server.js
+
+# ---- Stage 3: final image ----
+FROM node:lts-alpine3.24@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+WORKDIR /app
+
+# only runtime dependencies (your esbuild keeps packages external)
+COPY server/package.json server/package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY --from=server-build /server/dist ./dist
+COPY --from=client-build /client/dist ./public
+
+USER node
+EXPOSE 3000
+CMD ["node", "dist/server.js"]
