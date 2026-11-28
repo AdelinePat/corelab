@@ -1,0 +1,36 @@
+# Dev-only conveniences, loaded automatically by `docker compose up`.
+# CI ignores this file.
+services:
+    mongo-db:
+        ports:
+            - "27017:27017"
+
+    sql-db:
+        ports:
+            - "3306:3306"
+        volumes:
+            - type: bind
+              source: ./seed.sql
+              target: /docker-entrypoint-initdb.d/02-seed.sql
+              read_only: true
+            - type: bind
+              source: ./queries.sql
+              target: /queries.sql
+              bind:
+                  create_host_path: false
+
+    client:
+        ports:
+            - "${CLIENT_PORT}:${CLIENT_PORT}"
+        volumes:
+            - type: bind
+              source: ./client
+              target: /app
+
+    server:
+        ports:
+            - "${SERVER_PORT}:${SERVER_PORT}"
+        volumes:
+            - type: bind
+              source: ./server
+              target: /app

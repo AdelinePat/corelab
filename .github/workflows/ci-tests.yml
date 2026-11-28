@@ -6,24 +6,27 @@ on:
 permissions:
     contents: read
 
+# shared by both jobs, dummy values only
+env:
+    COMPOSE_FILE: docker-compose.yml # ignore the dev override
+    SERVER_PORT: 3000
+    CLIENT_PORT: 5173
+    JWT_SECRET: ci-only-secret
+    MONGO_INITDB_ROOT_USERNAME: root
+    MONGO_INITDB_ROOT_PASSWORD: ci-root-pass
+    MONGO_USER: app
+    MONGO_PASSWORD: ci-app-pass
+    MONGO_DB_LESSONS: lessons
+    MYSQL_ROOT_PASSWORD: ci-root-pass
+    MYSQL_DATABASE: app
+    MYSQL_USER: app
+    MYSQL_PASSWORD: ci-app-pass
+
 jobs:
     server:
         runs-on: self-hosted
-        # dummy values, the databases only live for this job
         env:
-            COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}
-            SERVER_PORT: 3000
-            CLIENT_PORT: 5173
-            JWT_SECRET: ci-only-secret
-            MONGO_INITDB_ROOT_USERNAME: root
-            MONGO_INITDB_ROOT_PASSWORD: ci-root-pass
-            MONGO_USER: app
-            MONGO_PASSWORD: ci-app-pass
-            MONGO_DB_LESSONS: lessons
-            MYSQL_ROOT_PASSWORD: ci-root-pass
-            MYSQL_DATABASE: app
-            MYSQL_USER: app
-            MYSQL_PASSWORD: ci-app-pass
+            COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-server
         steps:
             - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v5
@@ -38,12 +41,16 @@ jobs:
 
     client:
         runs-on: self-hosted
-        defaults:
-            run:
-                working-directory: client
+        env:
+            COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-client
         steps:
+            - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v5
-            - run: docker build -f Dockerfile -t client-ci ./client
-            - run: docker run --rm client-ci npm run lint
-            - run: docker run --rm client-ci npm test
-            - run: docker run --rm client-ci npm run build
+            - run: docker compose up -d --build --wait --no-deps client
+            - run: docker compose exec -T client npm run lint
+            - run: docker compose exec -T client npm test
+            - run: docker compose exec -T client npm run build
+            - if: failure()
+              run: docker compose logs
+            - if: always()
+              run: docker compose down -v

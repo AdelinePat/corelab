@@ -8,8 +8,6 @@ services:
       MONGO_USER: ${MONGO_USER}
       MONGO_PASSWORD: ${MONGO_PASSWORD}
       MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
-    ports:
-      - "27017:27017"
     volumes:
       - type: volume
         source: lessons-data
@@ -24,6 +22,7 @@ services:
       timeout: 3s
       retries: 20
       start_period: 20s
+
   sql-db:
     image: mysql:9.7.2-oraclelinux9@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
     restart: unless-stopped
@@ -32,8 +31,6 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
-    ports:
-      - "3306:3306"
     volumes:
       - type: volume
         source: mysql-data
@@ -41,21 +38,13 @@ services:
       - type: bind
         source: ./init.sql
         target: /docker-entrypoint-initdb.d/01-init.sql
-      - type: bind
-        source: ./seed.sql
-        target: /docker-entrypoint-initdb.d/02-seed.sql
-        read_only: true
-      - type: bind
-        source: ./queries.sql
-        target: /queries.sql
-        bind:
-          create_host_path: false
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 3s
       retries: 20
       start_period: 20s
+
   client:
     build:
       context: ./client
@@ -69,9 +58,8 @@ services:
       - type: bind
         source: ./client
         target: /app
-    ports:
-      - "${CLIENT_PORT}:${CLIENT_PORT}"
     command: ["npm", "run", "dev"]
+
   server:
     build:
       context: ./server
@@ -92,15 +80,12 @@ services:
       - type: bind
         source: ./server
         target: /app
-    ports:
-      - "${SERVER_PORT}:${SERVER_PORT}"
     depends_on:
       mongo-db:
         condition: service_healthy
       sql-db:
         condition: service_healthy
     command: ["npm", "run", "dev"]
-
 
 volumes:
   lessons-data:
