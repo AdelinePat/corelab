@@ -7,6 +7,7 @@ import {
     getClasses,
     getClassWithMembers,
     removeStudentsFromClass,
+    editClass,
 } from "../../src/classes/class-service";
 import { ErrorCode } from "../../src/errors/error-code";
 import { Role } from "../../src/users/user-types";
@@ -46,6 +47,7 @@ vi.mock("../../src/classes/class-service", () => ({
     getClasses: vi.fn(),
     getClassWithMembers: vi.fn(),
     removeStudentsFromClass: vi.fn(),
+    editClass: vi.fn(),
 }));
 
 vi.mock("../../src/courses/course-service", () => ({
@@ -999,6 +1001,113 @@ describe("GET /api/classes/:classId/courses/:courseId/lessons", () => {
             // Assert
             expect(response.statusCode).toBe(404);
             expect(response.json().code).toBe(ErrorCode.NotFound);
+        },
+    );
+});
+
+describe("PUT /api/classes/:classId", () => {
+    const classId = 1;
+    const newName = "renamed class";
+
+    function putClass(jwt: string, id: number | string, payload: object) {
+        return app.inject({
+            method: "PUT",
+            url: `/api/classes/${id}`,
+            headers: {
+                authorization: `Bearer ${jwt}`,
+                "content-type": "application/json",
+            },
+            payload,
+        });
+    }
+
+    it("should answer 200 with the updated class when the request is valid", async () => {
+        // Arrange
+        vi.mocked(editClass).mockResolvedValue({ id: classId, name: newName });
+
+        // Act
+        const response = await putClass(token, classId, { name: newName });
+
+        // Assert
+        expect(editClass).toHaveBeenCalledWith(expect.anything(), {
+            id: classId, // a number, not "1": proves the param was coerced
+            name: newName,
+        });
+        expect(response.statusCode).toBe(200);
+        expect(response.json()).toEqual({ id: classId, name: newName });
+    });
+
+    it("should answer 403 when a student tries to edit a class", async () => {
+        const response = await putClass(studentToken, classId, {
+            name: newName,
+        });
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.Forbidden);
+        expect(editClass).not.toHaveBeenCalled();
+    });
+
+    it("should answer PasswordChangeRequired before checking the role when the password was not changed yet", async () => {
+        const response = await putClass(studentTokenFlagged, classId, {
+            name: newName,
+        });
+
+        expect(response.statusCode).toBe(403);
+        expect(response.json().code).toBe(ErrorCode.PasswordChangeRequired);
+        expect(editClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { name: "no name", id: classId, body: {} },
+        { name: "an empty name", id: classId, body: { name: "" } },
+        {
+            name: "a name over 255 characters",
+            id: classId,
+            body: { name: "a".repeat(256) },
+        },
+        {
+            name: "an unknown property",
+            id: classId,
+            body: { name: newName, extra: 1 },
+        },
+        {
+            name: "a class id that is not a number",
+            id: "abc",
+            body: { name: newName },
+        },
+        { name: "a class id of zero", id: 0, body: { name: newName } },
+    ])("should answer 400 when the request has $name", async ({ id, body }) => {
+        const response = await putClass(token, id, body);
+
+        expect(response.statusCode).toBe(400);
+        expect(editClass).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        {
+            error: new ClassNotFoundError(classId),
+            status: 404,
+            code: ErrorCode.NotFound,
+        },
+        {
+            error: new ClassAlreadyExistsError(newName),
+            status: 409,
+            code: ErrorCode.Conflict,
+        },
+        {
+            error: new InvalidClassNameError(),
+            status: 422,
+            code: ErrorCode.ValidationFailed,
+        },
+    ])(
+        "should answer $status when the service throws $error.name",
+        async ({ error, status, code }) => {
+            vi.mocked(editClass).mockRejectedValue(error);
+
+            const response = await putClass(token, classId, { name: newName });
+
+            expect(response.statusCode).toBe(status);
+            expect(response.json().code).toBe(code);
         },
     );
 });

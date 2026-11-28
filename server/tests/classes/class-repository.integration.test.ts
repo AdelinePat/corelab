@@ -15,6 +15,7 @@ import {
     saveNewClass,
     findClassById,
     findAllClasses,
+    editClassInDb
 } from "../../src/classes/class-repository";
 import { ClassAlreadyExistsError } from "../../src/classes/class-error";
 import { loadSeedIds, withoutSeed } from "../helpers/seed";
@@ -164,5 +165,78 @@ describe("findAllClasses", () => {
 
         // Assert
         expect(classrooms).toEqual([]);
+    });
+});
+
+describe("editClassInDb", () => {
+    it("should update the name and return true when the class exists", async () => {
+        // Arrange
+        const id = await saveNewClass(connection, buildNewClass());
+
+        // Act
+        const updated = await editClassInDb(connection, {
+            id,
+            name: "Renamed class",
+        });
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT id, name FROM classes WHERE id = ?",
+            [id],
+        );
+
+        // Assert
+        expect(updated).toBe(true);
+        expect(rows[0].name).toBe("Renamed class");
+    });
+
+    it("should return false when the id is unknown", async () => {
+        // Act
+        const updated = await editClassInDb(connection, {
+            id: INEXISTANT_ID,
+            name: "Whatever",
+        });
+
+        // Assert
+        expect(updated).toBe(false);
+    });
+
+    it("should return true when the name is unchanged", async () => {
+        // Arrange (documents the CLIENT_FOUND_ROWS behaviour I mentioned earlier)
+        const newClass = buildNewClass();
+        const id = await saveNewClass(connection, newClass);
+
+        // Act
+        const updated = await editClassInDb(connection, {
+            id,
+            name: newClass.name,
+        });
+
+        // Assert
+        expect(updated).toBe(true);
+    });
+
+    it("should not touch the other classes", async () => {
+        // Arrange
+        const id = await saveNewClass(connection, buildNewClass());
+        const otherId = await saveNewClass(connection, { name: "Other" });
+
+        // Act
+        await editClassInDb(connection, { id, name: "Renamed class" });
+
+        // Assert
+        expect(await findClassById(connection, otherId)).toEqual({
+            id: otherId,
+            name: "Other",
+        });
+    });
+
+    it("should throw ClassAlreadyExistsError when another class already has that name", async () => {
+        // Arrange
+        await saveNewClass(connection, { name: "Taken name" });
+        const id = await saveNewClass(connection, { name: "My class" });
+
+        // Act & assert
+        await expect(
+            editClassInDb(connection, { id, name: "taken NAME" }),
+        ).rejects.toBeInstanceOf(ClassAlreadyExistsError);
     });
 });

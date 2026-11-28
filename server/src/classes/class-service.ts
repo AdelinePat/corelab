@@ -9,6 +9,7 @@ import {
     findClassById,
     findAllClasses,
     saveNewClass,
+    editClassInDb,
 } from "./class-repository";
 import type { Pool } from "mysql2/promise";
 import type { ClassRoom, ClassRoomAndMembers } from "./class-types";
@@ -20,6 +21,13 @@ import {
     removeMembersFromClass,
     findClassIdsByUserIds,
 } from "./class-member-repository";
+
+function normalizeClassName(className: string): string {
+    const name = className.trim().replace(/\s+/g, " ");
+    if (name.length === 0 || name.length > 255)
+        throw new InvalidClassNameError();
+    return name;
+}
 
 async function checkClassExist(pool: Pool, classId: number): Promise<void> {
     const classroom = await findClassById(pool, classId);
@@ -45,15 +53,26 @@ export async function createClass(
     pool: Pool,
     rawClassName: string,
 ): Promise<ClassRoom> {
-    const className = rawClassName.trim();
-    const newClass = { name: className.replace(/\s+/g, " ") };
+    const newClassName = normalizeClassName(rawClassName);
 
-    if (newClass.name.length === 0 || newClass.name.length > 255)
-        throw new InvalidClassNameError();
+    const newClass = { name: newClassName };
 
     const id = await saveNewClass(pool, newClass);
 
     return { id, name: newClass.name };
+}
+
+export async function editClass(
+    pool: Pool,
+    classRoom: ClassRoom,
+): Promise<ClassRoom> {
+    const newClassName = normalizeClassName(classRoom.name);
+
+    const result = await editClassInDb(pool, {
+        id: classRoom.id,
+        name: newClassName,
+    });
+    return { id: classRoom.id, name: newClassName };
 }
 
 function findProblem(

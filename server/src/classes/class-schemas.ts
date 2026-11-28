@@ -25,7 +25,7 @@ export const idArrayBodySchema = (property: "userIds" | "courseIds") =>
 
 // Classroom schemas
 export const NewClassRoomSchema = z.strictObject({
-    name: z.string().min(1),
+    name: z.string().trim().min(1).max(255),
 });
 
 export const ClassRoomSchema = NewClassRoomSchema.extend({

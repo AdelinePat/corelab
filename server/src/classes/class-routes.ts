@@ -6,6 +6,7 @@ import {
     getClassWithMembers,
     getClasses,
     removeStudentsFromClass,
+    editClass,
 } from "./class-service";
 import {
     authenticate,
@@ -22,6 +23,7 @@ import {
     setLessonReleaseSchema,
     getCoursesByClassSchema,
     getLessonFromClassAndCourseSchema,
+    updateClassSchema,
 } from "./class-route-schemas";
 import {
     assignCoursesToClass,
@@ -48,6 +50,26 @@ function createClassRoute(app: FastifyInstance, pool: Pool) {
         async (request, reply) => {
             const classroom = await createClass(pool, request.body.name);
             return reply.code(201).send(classroom);
+        },
+    );
+}
+
+function editClassRoute(app: FastifyInstance, pool: Pool) {
+    app.put<{ Params: { classId: number }; Body: { name: string } }>(
+        "/api/classes/:classId",
+        {
+            schema: updateClassSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const classId = request.params.classId;
+            const name = request.body.name;
+            const classroom = await editClass(pool, { id: classId, name });
+            return reply.code(200).send(classroom);
         },
     );
 }
@@ -263,4 +285,5 @@ export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     getCoursesByClassRoute(app, pool);
     getLessonByCourseAndClassRoute(app, pool);
     setLessonReleaseRoute(app, pool);
+    editClassRoute(app, pool);
 }

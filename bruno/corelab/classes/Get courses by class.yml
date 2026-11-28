@@ -1,7 +1,7 @@
 info:
   name: Get courses by class
   type: http
-  seq: 8
+  seq: 9
 
 http:
   method: GET

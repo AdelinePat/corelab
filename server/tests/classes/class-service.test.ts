@@ -5,6 +5,7 @@ import {
     getClasses,
     getClassWithMembers,
     removeStudentsFromClass,
+    editClass,
 } from "../../src/classes/class-service";
 import type { Pool } from "mysql2/promise";
 import { vi } from "vitest";
@@ -12,6 +13,7 @@ import {
     findClassById,
     saveNewClass,
     findAllClasses,
+    editClassInDb,
 } from "../../src/classes/class-repository";
 import {
     InvalidClassNameError,
@@ -36,6 +38,7 @@ vi.mock("../../src/classes/class-repository", () => ({
     saveNewClass: vi.fn(),
     findClassById: vi.fn(),
     findAllClasses: vi.fn(),
+    editClassInDb: vi.fn(),
 }));
 
 vi.mock("../../src/users/user-repository", () => ({
@@ -419,5 +422,83 @@ describe("removeStudentsFromClass", () => {
             removeStudentsFromClass(pool, classId, [1, 2]),
         ).rejects.toBeInstanceOf(ClassNotFoundError);
         expect(removeMembersFromClass).not.toHaveBeenCalled();
+    });
+});
+
+describe("editClass", () => {
+    const classId = 1;
+
+    it("should trim and collapse whitespaces", async () => {
+        // Arrange
+        vi.mocked(editClassInDb).mockResolvedValue(true);
+
+        // Act
+        const classroom = await editClass(pool, {
+            id: classId,
+            name: "name   with\t whitespaces  ",
+        });
+
+        // Assert
+        expect(editClassInDb).toHaveBeenCalledWith(pool, {
+            id: classId,
+            name: "name with whitespaces",
+        });
+        expect(classroom).toEqual({
+            id: classId,
+            name: "name with whitespaces",
+        });
+    });
+
+    it.each(["", "   "])(
+        "should throw InvalidClassNameError when the name is empty or whitespace only, value: %s",
+        async (name) => {
+            await expect(
+                editClass(pool, { id: classId, name }),
+            ).rejects.toBeInstanceOf(InvalidClassNameError);
+            expect(editClassInDb).not.toHaveBeenCalled();
+        },
+    );
+
+    it("should throw InvalidClassNameError when the name is over 255 characters", async () => {
+        await expect(
+            editClass(pool, { id: classId, name: "a".repeat(256) }),
+        ).rejects.toBeInstanceOf(InvalidClassNameError);
+        expect(editClassInDb).not.toHaveBeenCalled();
+    });
+
+    it("should accept a name of 255 characters", async () => {
+        // Arrange
+        const name = "a".repeat(255);
+        vi.mocked(editClassInDb).mockResolvedValue(true);
+
+        // Act
+        const classroom = await editClass(pool, { id: classId, name });
+
+        // Assert
+        expect(classroom).toEqual({ id: classId, name });
+    });
+
+    it("should throw ClassNotFoundError when no class was updated", async () => {
+        // Arrange
+        vi.mocked(editClassInDb).mockRejectedValue(
+            new ClassNotFoundError(classId),
+        );
+
+        // Act & Assert
+        await expect(
+            editClass(pool, { id: classId, name: "Some name" }),
+        ).rejects.toBeInstanceOf(ClassNotFoundError);
+    });
+
+    it("should propagate ClassAlreadyExistsError when the name is taken", async () => {
+        // Arrange
+        vi.mocked(editClassInDb).mockRejectedValue(
+            new ClassAlreadyExistsError("Some name"),
+        );
+
+        // Act & Assert
+        await expect(
+            editClass(pool, { id: classId, name: "Some name" }),
+        ).rejects.toBeInstanceOf(ClassAlreadyExistsError);
     });
 });

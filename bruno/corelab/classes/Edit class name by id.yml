@@ -1,0 +1,22 @@
+info:
+  name: Edit class name by id
+  type: http
+  seq: 2
+
+http:
+  method: PUT
+  url: "{{baseUrl}}/{{classeUrl}}/{{classId}}"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "B3 Log"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

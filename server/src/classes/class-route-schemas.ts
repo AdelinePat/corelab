@@ -20,6 +20,21 @@ import { CourseSchema } from "../courses/course-types";
 import { nullableISOStringDateSchema } from "../api-documentation/route-schemas";
 
 const tag = "Classes";
+
+export const updateClassSchema = routeSchema({
+    tags: [tag],
+    summary: "Edit a class",
+    description: "Edit an existing classroom.",
+    roles: [Role.Admin],
+    params: classIdParamsSchema,
+    body: NewClassRoomSchema,
+    response: {
+        200: ClassRoomSchema,
+        400: ErrorResponseSchema,
+        404: ErrorResponseSchema,
+    },
+});
+
 export const createClassSchema = routeSchema({
     tags: [tag],
     summary: "Create a class",
@@ -88,7 +103,7 @@ export const setLessonReleaseSchema = routeSchema({
     roles: [Role.Admin],
     params: classAndLessonIdParamsSchema,
     body: z.strictObject({
-        availableFrom: nullableISOStringDateSchema()
+        availableFrom: nullableISOStringDateSchema(),
     }),
     response: {
         200: LessonReleaseSchema,

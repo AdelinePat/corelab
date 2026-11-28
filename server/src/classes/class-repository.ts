@@ -1,4 +1,4 @@
-import type { RowDataPacket, ResultSetHeader } from "mysql2/promise";
+import type { RowDataPacket, ResultSetHeader, Query } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import type { NewClassRoom, ClassRoom } from "./class-types";
 import { ClassAlreadyExistsError, ClassesNotFoundError } from "./class-error";
@@ -46,5 +46,23 @@ export async function saveNewClass(
         if (isDuplicateEntry(error))
             throw new ClassAlreadyExistsError(currentClass.name);
         throw error;
+    }
+}
+
+export async function editClassInDb(
+    db: Queryable,
+    classRoom: ClassRoom,
+): Promise<boolean> {
+    const sql = "UPDATE classes SET name = ? WHERE id = ?";
+    try {
+        const [result] = await db.execute<ResultSetHeader>(sql, [
+            classRoom.name,
+            classRoom.id,
+        ]);
+        return result.affectedRows > 0;
+    } catch (e) {
+        if ((e as { code?: string }).code === "ER_DUP_ENTRY")
+            throw new ClassAlreadyExistsError(classRoom.name);
+        throw e;
     }
 }
