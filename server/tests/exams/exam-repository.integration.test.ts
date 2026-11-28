@@ -32,6 +32,7 @@ import {
 } from "../../src/exams/exam-repository";
 import { ExamLessonNotFoundError } from "../../src/exams/exam-error";
 import type { NewExam } from "../../src/exams/exam-types";
+import { randomUUID } from "crypto";
 
 let pool: Pool;
 let connection: PoolConnection;
@@ -63,7 +64,7 @@ afterEach(async () => {
 // an exam needs a lesson, and a lesson needs a course
 async function createLesson(): Promise<number> {
     const courseId = await saveNewCourse(connection, {
-        title: "Some random course",
+        title:  `Some random course ${randomUUID()}`,
         description: "trust me you'll learn something",
     });
     return saveNewLesson(connection, {

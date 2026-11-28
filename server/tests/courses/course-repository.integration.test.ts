@@ -18,8 +18,9 @@ import {
     findActiveCoursesByIds,
     findAllCoursesByIds,
 } from "../../src/courses/course-repository";
-
 import { loadSeedIds, withoutSeed } from "../helpers/seed";
+import { AlreadyExistsCourseError } from "../../src/courses/course-error";
+import { buildNewCourse } from "../helpers/course-fixtures";
 
 let seedIds: Set<number>;
 
@@ -51,12 +52,6 @@ afterEach(async () => {
     connection.release(); // give the connection back to the pool
 });
 
-function buildNewCourse(): NewCourse {
-    return {
-        title: "Some random course",
-        description: "trust me you'll learn something",
-    };
-}
 
 describe("saveNewCourse", () => {
     it("should insert the course when the new course is valid", async () => {
@@ -84,7 +79,54 @@ describe("saveNewCourse", () => {
             description: newCourse.description,
         });
     });
+
+    it("should insert a course with a null description", async () => {
+        const id = await saveNewCourse(connection, {
+            ...buildNewCourse(),
+            description: null,
+        });
+
+        const [rows] = await connection.execute<RowDataPacket[]>(
+            "SELECT description FROM courses WHERE id = ?",
+            [id],
+        );
+        expect(rows[0].description).toBeNull();
+    });
+
+    it("should throw AlreadyExistsCourseError when an active course has the same title", async () => {
+        const newCourse = buildNewCourse();
+        await saveNewCourse(connection, newCourse);
+
+        await expect(saveNewCourse(connection, newCourse)).rejects.toThrow(
+            AlreadyExistsCourseError,
+        );
+    });
+
+    it("should throw AlreadyExistsCourseError when an archived course has the same title", async () => {
+        const newCourse = buildNewCourse();
+        const id = await saveNewCourse(connection, newCourse);
+        await connection.execute(
+            "UPDATE courses SET deleted_at = UTC_TIMESTAMP() WHERE id = ?",
+            [id],
+        );
+
+        await expect(saveNewCourse(connection, newCourse)).rejects.toThrow(
+            AlreadyExistsCourseError,
+        );
+    });
+
+    it("should keep the original driver error as the cause", async () => {
+        const newCourse = buildNewCourse();
+        await saveNewCourse(connection, newCourse);
+
+        const error = await saveNewCourse(connection, newCourse).catch(
+            (e) => e,
+        );
+
+        expect((error.cause as { code?: string }).code).toBe("ER_DUP_ENTRY");
+    });
 });
+
 
 describe("findCourseById", () => {
     it("should return the course when it exists", async () => {
@@ -159,7 +201,10 @@ describe("findAllActiveCourses", () => {
 
     it("should return empty array when no active courses exist", async () => {
         // Act
-        const courses = withoutSeed(await findAllActiveCourses(connection), seedIds);
+        const courses = withoutSeed(
+            await findAllActiveCourses(connection),
+            seedIds,
+        );
 
         // Assert
         expect(courses).toEqual([]);

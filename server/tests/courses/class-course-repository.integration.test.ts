@@ -28,10 +28,12 @@ import {
 import { CoursesNotFoundError } from "../../src/courses/course-error";
 import { randomUUID } from "crypto";
 import { saveNewLesson } from "../../src/lessons/lesson-repository";
+import { buildNewCourse } from "../helpers/course-fixtures";
+import { buildNewLesson } from "../helpers/lesson-fixtures";
+import { buildNewClass } from "../helpers/class-fixtures";
 
 let pool: Pool;
 let connection: PoolConnection;
-let positionCounter = 1;
 
 beforeAll(() => {
     const result = readMysqlConfig(process.env);
@@ -58,27 +60,6 @@ afterEach(async () => {
 });
 
 const INEXISTANT_ID = 999_999_999;
-
-function buildNewCourse(): NewCourse {
-    return {
-        title: "Any course title",
-        description: "Whatever course description",
-    };
-}
-
-function buildNewClass(): NewClassRoom {
-    return {
-        name: "Any class name",
-    };
-}
-
-function buildNewLesson(courseId: number): NewLesson {
-    return {
-        courseId: courseId,
-        title: `lesson title:${randomUUID()}`,
-        position: positionCounter++,
-    };
-}
 
 describe("assignCoursesToClassInDb", () => {
     it("should add courses to a class", async () => {

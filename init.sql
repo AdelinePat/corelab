@@ -51,7 +51,7 @@ CREATE TABLE class_members (
 
 CREATE TABLE courses (
     id          BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
-    title       VARCHAR(255) NOT NULL,
+    title       VARCHAR(255) UNIQUE NOT NULL,
     description TEXT         NULL,
     deleted_at  DATETIME     NULL                           -- NULL = active
 );
@@ -71,6 +71,7 @@ CREATE TABLE lessons (
     `position` INT          NOT NULL,                         -- order in the course, kept consistent by code
     deleted_at DATETIME     NULL,                             -- NULL = active
     updated_at DATETIME     NOT NULL default NOW(),
+    CONSTRAINT uq_lessons_course_title UNIQUE (course_id, title),
     CONSTRAINT fk_lessons_course FOREIGN KEY (course_id) REFERENCES courses (id) ON DELETE RESTRICT
 );
 

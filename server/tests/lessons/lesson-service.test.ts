@@ -38,7 +38,7 @@ import {
     LessonContentConflictError,
     UnsupportedLessonSchemaVersionError,
 } from "../../src/lessons/lessons-content/lesson-content-error";
-import { FailToUpdateLessonDocument } from "../../src/lessons/lesson-error";
+import { FailToUpdateLessonDocument, AlreadyExistsLessonError } from "../../src/lessons/lesson-error";
 import { isLessonUnlockedForStudent } from "../../src/lessons/lesson-unlock";
 
 vi.mock("../../src/lessons/lesson-repository", () => ({
@@ -311,6 +311,33 @@ describe("createLesson", () => {
         );
         expect(saveNewLesson).not.toHaveBeenCalled();
         expect(conn.release).toHaveBeenCalledOnce();
+    });
+    
+    describe.each([
+        [
+            "CourseNotFoundError",
+            () => new CourseNotFoundError(lesson.courseId),
+            CourseNotFoundError,
+        ],
+        [
+            "AlreadyExistsLessonError",
+            () => new AlreadyExistsLessonError(lesson),
+            AlreadyExistsLessonError,
+        ],
+    ])("when the sql insert fails with %s", (_name, makeError, ErrorClass) => {
+        beforeEach(() => {
+            vi.mocked(saveNewLesson).mockRejectedValue(makeError());
+        });
+
+        // your two existing tests, with ErrorClass instead of CourseNotFoundError
+        it("should propagate the error without touching mongo", async () => {
+            await expect(
+                createLesson(pool, db, lesson, content),
+            ).rejects.toBeInstanceOf(ErrorClass);
+            expect(saveNewLessonContent).not.toHaveBeenCalled();
+            expect(conn.commit).not.toHaveBeenCalled();
+        });
+        // ...rollback/release test unchanged
     });
 });
 

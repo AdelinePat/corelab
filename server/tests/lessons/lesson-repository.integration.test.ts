@@ -4,7 +4,7 @@ import type {
     RowDataPacket,
     ResultSetHeader,
 } from "mysql2/promise";
-import type { NewLesson, Lesson } from "../../src/lessons/lesson-types";
+import type { Lesson } from "../../src/lessons/lesson-types";
 import {
     describe,
     it,
@@ -24,23 +24,19 @@ import {
     updateLessonInDb,
     findLessonAvailableToStudent,
     softDeleteLessonInDb,
-    findPreviousLessonId
+    findPreviousLessonId,
 } from "../../src/lessons/lesson-repository";
 import { saveNewCourse } from "../../src/courses/course-repository";
 import { CourseNotFoundError } from "../../src/courses/course-error";
-import type { NewCourse } from "../../src/courses/course-types";
-
+import { randomUUID } from "crypto";
+import { buildNewCourse } from "../helpers/course-fixtures";
+import { buildNewLesson, buildLesson } from "../helpers/lesson-fixtures";
+import { AlreadyExistsLessonError } from "../../src/lessons/lesson-error";
 
 let pool: Pool;
 let connection: PoolConnection;
 const newCourse = buildNewCourse();
-
-export function buildNewCourse(): NewCourse {
-    return {
-        title: "Some random course",
-        description: "trust me you'll learn something",
-    };
-}
+const INEXISTANT_ID = 999_999_999;
 
 beforeAll(() => {
     const result = readMysqlConfig(process.env);
@@ -65,14 +61,6 @@ afterEach(async () => {
     await connection.rollback(); // undo everything the test did
     connection.release(); // give the connection back to the pool
 });
-
-function buildNewLesson(courseId: number): NewLesson {
-    return {
-        courseId: courseId,
-        title: "Definitely learn something",
-        position: 1,
-    };
-}
 
 describe("saveNewLesson", () => {
     it("should insert the lesson when the new lesson is valid", async () => {
@@ -119,6 +107,52 @@ describe("saveNewLesson", () => {
         );
 
         expect(rows).toHaveLength(0);
+    });
+
+    it("should throw AlreadyExistsLessonError when the course already has a lesson with that title", async () => {
+        const courseId = await saveNewCourse(connection, buildNewCourse());
+        const newLesson = buildNewLesson(courseId);
+        await saveNewLesson(connection, newLesson);
+
+        await expect(
+            saveNewLesson(connection, { ...newLesson, position: 99 }),
+        ).rejects.toBeInstanceOf(AlreadyExistsLessonError);
+    });
+
+    it("should allow the same title in two different courses", async () => {
+        const courseA = await saveNewCourse(connection, buildNewCourse());
+        const courseB = await saveNewCourse(connection, buildNewCourse());
+        const lesson = buildNewLesson(courseA);
+
+        await saveNewLesson(connection, lesson);
+
+        await expect(
+            saveNewLesson(connection, { ...lesson, courseId: courseB }),
+        ).resolves.toBeTypeOf("number");
+    });
+
+    it("should throw AlreadyExistsLessonError when an archived lesson has the same title", async () => {
+        const courseId = await saveNewCourse(connection, buildNewCourse());
+        const lesson = buildNewLesson(courseId);
+        const id = await saveNewLesson(connection, lesson);
+        await connection.execute(
+            "UPDATE lessons SET deleted_at = UTC_TIMESTAMP() WHERE id = ?",
+            [id],
+        );
+
+        await expect(saveNewLesson(connection, lesson)).rejects.toBeInstanceOf(
+            AlreadyExistsLessonError,
+        );
+    });
+
+    it("should keep the driver error as the cause of AlreadyExistsLessonError", async () => {
+        const courseId = await saveNewCourse(connection, buildNewCourse());
+        const lesson = buildNewLesson(courseId);
+        await saveNewLesson(connection, lesson);
+
+        const error = await saveNewLesson(connection, lesson).catch((e) => e);
+
+        expect((error.cause as { code?: string }).code).toBe("ER_DUP_ENTRY");
     });
 });
 
@@ -209,15 +243,6 @@ describe("hardDeleteLesson", () => {
 });
 
 describe("updateLessonInDb", () => {
-    function buildLesson(id: number, courseId: number): Lesson {
-        return {
-            id,
-            courseId,
-            title: "Definitely learn something",
-            position: 1,
-        };
-    }
-
     it("should update the lesson when the lesson exists", async () => {
         // Arrange
         const createdCourseId = await saveNewCourse(connection, newCourse);
@@ -268,11 +293,12 @@ describe("updateLessonInDb", () => {
     it("should throw CourseNotFoundError when the new course does not exist", async () => {
         // Arrange
         const courseId = await saveNewCourse(connection, newCourse);
-        const id = await saveNewLesson(connection, buildNewLesson(courseId));
+        const newLesson = buildNewLesson(courseId)
+        const id = await saveNewLesson(connection, newLesson);
 
         const updatedLesson: Lesson = {
             id,
-            courseId: 0,
+            courseId: INEXISTANT_ID,
             title: "Updated lesson title",
             position: 2,
         };
@@ -284,8 +310,7 @@ describe("updateLessonInDb", () => {
 
         // Verify that the original lesson remains unchanged
         const result = await findLessonById(connection, id);
-
-        expect(result).toEqual(buildLesson(id, courseId));
+        expect(result).toEqual({id, ...newLesson});
     });
 
     it("should return null when the lesson does not exist", async () => {
@@ -418,7 +443,7 @@ describe("findLessonAvailableToStudent", () => {
     ): Promise<number> {
         const id = await insert(
             "INSERT INTO courses (title, deleted_at) VALUES (?, ?)",
-            ["Course", deletedAt],
+            [`Course-${unique()}`, deletedAt],
         );
         created.courses.push(id);
         return id;
@@ -799,8 +824,14 @@ describe("softDeleteLessonInDb", () => {
     it("should only archive the requested lesson", async () => {
         // Arrange
         const courseId = await saveNewCourse(connection, newCourse);
-        const archivedId = await saveNewLesson(connection, buildNewLesson(courseId));
-        const keptId = await saveNewLesson(connection, buildNewLesson(courseId));
+        const archivedId = await saveNewLesson(
+            connection,
+            buildNewLesson(courseId),
+        );
+        const keptId = await saveNewLesson(
+            connection,
+            buildNewLesson(courseId),
+        );
 
         // Act
         await softDeleteLessonInDb(connection, archivedId);
@@ -827,12 +858,11 @@ describe("softDeleteLessonInDb", () => {
     });
 });
 
-
 describe("findPreviousLessonId", () => {
     // one course with three lessons at positions 1, 2 and 3
     async function createCourseWithThreeLessons() {
         const courseId = await saveNewCourse(connection, {
-            title: "Some random course",
+            title: `Some random course ${randomUUID()}`,
             description: "trust me you'll learn something",
         });
         const ids: number[] = [];

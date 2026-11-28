@@ -1,11 +1,12 @@
 import { Link, useParams } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { Spinner } from '@/components/Spinner'
-import { formatDate, formatScore } from '@/lib/format'
+import { formatDate, formatPoints } from '@/lib/format'
 import { useMyLessonExam } from '@/features/exams/use-exam'
 import { useMyCourse } from '@/features/courses/use-courses'
 import type { InlineNode, LessonBlock } from '@/types/lesson-content'
 import { Blocks } from './LessonContent'
+import { MarkAsReadBox } from './MarkAsReadBox'
 import { useMyLesson } from './use-lesson'
 
 function plainText(nodes: InlineNode[]): string {
@@ -72,13 +73,14 @@ export function LessonPage() {
 
         <aside className="w-full lg:w-72">
           <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 text-sm">
-            <h2 className="font-semibold">MCQ of this lesson</h2>
+            <h2 className="font-semibold">{exam.data ? 'MCQ of this lesson' : 'Your progress'}</h2>
             {exam.isPending ? (
               <p className="text-slate-600">Loading…</p>
             ) : exam.data ? (
               <>
                 <p className="text-slate-700">
-                  {exam.data.title} · {exam.data.questions.length} questions · pass at {formatScore(exam.data.passThreshold)}
+                  {exam.data.title} · {exam.data.questions.length} questions · pass with{' '}
+                  {formatPoints(exam.data.passThreshold, exam.data.maxScore)} correct answers
                 </p>
                 <Link
                   to={`/courses/${courseId}/lessons/${lessonId}/mcq`}
@@ -89,7 +91,7 @@ export function LessonPage() {
                 <p className="text-slate-600">Pass it to unlock the next lesson.</p>
               </>
             ) : (
-              <p className="text-slate-600">No MCQ for this lesson: nothing to pass.</p>
+              <MarkAsReadBox courseId={courseId} lessonId={lessonId} />
             )}
           </div>
         </aside>

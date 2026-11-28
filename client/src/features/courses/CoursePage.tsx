@@ -2,20 +2,24 @@ import { Link, useParams } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { ProgressBar } from '@/components/ProgressBar'
 import { Spinner } from '@/components/Spinner'
-import { formatDate, formatScore } from '@/lib/format'
+import { formatDate, formatPoints } from '@/lib/format'
 import { canOpen, computeLessonStatuses, type LessonWithStatus } from './lesson-status'
 import { LessonStatusBadge } from './LessonStatusBadge'
+import { completionText, computeCompletion } from './progress-text'
 import { useMyCourse, useMyCourseProgress } from './use-courses'
 
 function lessonDetail(lesson: LessonWithStatus): string {
   if (lesson.status === 'scheduled' && lesson.availableFrom) return `Opens on ${formatDate(lesson.availableFrom)}`
   if (lesson.status === 'locked') return 'Pass the MCQ of the lesson before to open it'
-  if (!lesson.progress) return 'No MCQ for this lesson'
-  if (lesson.progress.bestScore === null) return 'MCQ not taken yet'
-  return `Best MCQ score: ${formatScore(lesson.progress.bestScore)} · ${lesson.progress.attemptCount} attempt(s)`
+  if (!lesson.hasExam) {
+    return lesson.status === 'read' ? 'No MCQ · marked as read' : 'No MCQ · mark it as read once you are done'
+  }
+  if (!lesson.progress || lesson.progress.bestScore === null) return 'MCQ not taken yet'
+  const { bestScore, bestMaxScore, attemptCount } = lesson.progress
+  return `Best MCQ score: ${formatPoints(bestScore, bestMaxScore)} correct answers · ${attemptCount} attempt(s)`
 }
 
-const ACTION_LABEL = { passed: 'Review lesson', failed: 'Retry', available: 'Start lesson' } as const
+const ACTION_LABEL = { passed: 'Review lesson', read: 'Review lesson', failed: 'Retry', available: 'Start lesson' } as const
 
 // one course, lesson by lesson: GET /api/me/courses/:id + .../progress
 export function CoursePage() {
@@ -28,6 +32,7 @@ export function CoursePage() {
   if (progress.isError) return <ErrorState error={progress.error} />
 
   const lessons = computeLessonStatuses(course.data.lessons, progress.data.lessons)
+  const completion = computeCompletion(lessons) // every lesson counts, with an MCQ or not
 
   return (
     <section className="flex flex-col gap-6">
@@ -44,11 +49,9 @@ export function CoursePage() {
             <h1 className="text-2xl font-semibold">{course.data.title}</h1>
             {course.data.description && <p className="mt-1 text-slate-600">{course.data.description}</p>}
             <div className="mt-4">
-              <ProgressBar percent={progress.data.percent} label={`Progress in ${course.data.title}`} />
+              <ProgressBar percent={completion.percent} label={`Progress in ${course.data.title}`} />
             </div>
-            <p className="mt-2 text-sm text-slate-600">
-              {progress.data.percent ?? 0} % complete · {progress.data.passed} of {progress.data.total} lessons passed
-            </p>
+            <p className="mt-2 text-sm text-slate-600">{completionText(completion)}</p>
           </div>
 
           {lessons.length === 0 && (
@@ -95,6 +98,7 @@ export function CoursePage() {
               <li>Reach the threshold to unlock the next lesson.</li>
             </ol>
             <p className="mt-2 text-slate-600">You can retry an MCQ as many times as you want.</p>
+            <p className="mt-2 text-slate-600">A lesson without MCQ is completed when you mark it as read.</p>
           </div>
         </aside>
       </div>

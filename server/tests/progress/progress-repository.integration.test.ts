@@ -78,7 +78,7 @@ async function createClassWith(...userIds: number[]): Promise<number> {
     return classId;
 }
 
-async function createCourse(title = "Any course title"): Promise<number> {
+async function createCourse(title = `Any course title ${randomUUID()}`): Promise<number> {
     return await saveNewCourse(connection, { title, description: null });
 }
 
