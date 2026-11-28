@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { Button } from '@/components/Button'
-import { formatDateTime, formatScore } from '@/lib/format'
+import { formatDateTime, formatPoints } from '@/lib/format'
 import type { AppNotification, ConnectionStatus } from './notification-model'
 import { useNotifications } from './notifications-context'
 
@@ -31,7 +31,7 @@ function Line({ item }: { item: AppNotification }) {
         {passed ? 'PASSED' : 'FAILED'}
       </span>
       <p className="flex-1">
-        MCQ {passed ? 'passed' : 'not passed yet'}: {formatScore(item.score)} (threshold {formatScore(item.passThreshold)})
+        MCQ {passed ? 'passed' : 'not passed yet'}: {formatPoints(item.score, item.maxScore)} correct answers (threshold {item.passThreshold})
       </p>
     </>
   )

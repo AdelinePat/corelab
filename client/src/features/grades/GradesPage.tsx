@@ -2,7 +2,8 @@ import { Link } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { ProgressBar } from '@/components/ProgressBar'
 import { Spinner } from '@/components/Spinner'
-import { formatDate, formatScore } from '@/lib/format'
+import { formatDate, formatPoints } from '@/lib/format'
+import { lessonHasExam } from '@/features/courses/lesson-status'
 import { useMyCourseProgress, useMyProgress } from '@/features/courses/use-courses'
 import type { CourseProgressSummary, LessonProgress } from '@/types/student'
 
@@ -15,6 +16,10 @@ function statusOf(lesson: LessonProgress): { label: string; className: string } 
 // one course: GET /api/me/courses/:courseId/progress (only lessons that have an MCQ)
 function CourseGrades({ summary }: { summary: CourseProgressSummary }) {
   const progress = useMyCourseProgress(summary.courseId)
+  // this page is about MCQs: the lessons without MCQ are left out
+  const mcqLessons = (progress.data?.lessons ?? []).filter(lessonHasExam)
+  const passedCount = mcqLessons.filter((lesson) => lesson.passed).length
+  const percent = mcqLessons.length === 0 ? 0 : Math.round((passedCount * 100) / mcqLessons.length)
 
   return (
     <article className="rounded-lg border border-slate-200 bg-white p-5">
@@ -24,12 +29,16 @@ function CourseGrades({ summary }: { summary: CourseProgressSummary }) {
             {summary.title}
           </Link>
         </h2>
-        <span className="text-sm text-slate-600">
-          {summary.percent ?? 0} % · {summary.passed} of {summary.total} passed
-        </span>
-        <div className="w-full sm:ml-auto sm:w-48">
-          <ProgressBar percent={summary.percent} label={`Progress in ${summary.title}`} />
-        </div>
+        {mcqLessons.length > 0 && (
+          <>
+            <span className="text-sm text-slate-600">
+              {passedCount} of {mcqLessons.length} {mcqLessons.length === 1 ? 'MCQ' : 'MCQs'} passed
+            </span>
+            <div className="w-full sm:ml-auto sm:w-48">
+              <ProgressBar percent={percent} label={`MCQs passed in ${summary.title}`} />
+            </div>
+          </>
+        )}
       </div>
 
       {progress.isPending ? (
@@ -38,7 +47,7 @@ function CourseGrades({ summary }: { summary: CourseProgressSummary }) {
         <div className="mt-4">
           <ErrorState error={progress.error} />
         </div>
-      ) : progress.data.lessons.length === 0 ? (
+      ) : mcqLessons.length === 0 ? (
         <p className="mt-4 text-sm text-slate-600">No MCQ in this course yet.</p>
       ) : (
         <div className="mt-4 overflow-x-auto">
@@ -53,17 +62,17 @@ function CourseGrades({ summary }: { summary: CourseProgressSummary }) {
               </tr>
             </thead>
             <tbody>
-              {[...progress.data.lessons]
+              {[...mcqLessons]
                 .sort((a, b) => a.position - b.position)
                 .map((lesson) => {
                   const status = statusOf(lesson)
                   return (
                     <tr key={lesson.lessonId} className="border-b border-slate-200">
                       <td className="py-2 pr-4">{lesson.title}</td>
-                      <td className="py-2 pr-4 font-medium">{lesson.bestScore === null ? '—' : formatScore(lesson.bestScore)}</td>
+                      <td className="py-2 pr-4 font-medium">{lesson.bestScore === null ? '—' : formatPoints(lesson.bestScore, lesson.bestMaxScore)}</td>
                       <td className="py-2 pr-4">
                         {lesson.latestAttempt
-                          ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatScore(lesson.latestAttempt.score)}`
+                          ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatPoints(lesson.latestAttempt.score, lesson.latestAttempt.maxScore)}`
                           : '—'}
                       </td>
                       <td className="py-2 pr-4">{lesson.attemptCount}</td>
@@ -90,6 +99,7 @@ export function GradesPage() {
   if (progress.isPending) return <Spinner label="Loading your grades…" />
   if (progress.isError) return <ErrorState error={progress.error} />
 
+  // counted by the server: lessons completed (MCQ passed, or read when there is no MCQ)
   const passed = progress.data.reduce((sum, course) => sum + course.passed, 0)
   const total = progress.data.reduce((sum, course) => sum + course.total, 0)
 
@@ -97,7 +107,7 @@ export function GradesPage() {
     <section className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold">My grades</h1>
-        <p className="mt-1 text-slate-600">Your MCQ results, course by course. Scores are out of 1000.</p>
+        <p className="mt-1 text-slate-600">Your MCQ results, course by course. The score is the number of correct answers.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -105,7 +115,7 @@ export function GradesPage() {
           <p className="text-3xl font-semibold">
             {passed} / {total}
           </p>
-          <p className="text-sm text-slate-600">MCQs passed, all courses</p>
+          <p className="text-sm text-slate-600">Lessons completed, all courses</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-4">
           <p className="text-3xl font-semibold">{progress.data.length}</p>

@@ -4,7 +4,7 @@ import { Button } from '@/components/Button'
 import { ErrorState } from '@/components/ErrorState'
 import { FormError } from '@/components/FormError'
 import { Spinner } from '@/components/Spinner'
-import { formatScore } from '@/lib/format'
+import { formatPoints } from '@/lib/format'
 import { toFormError } from '@/features/auth/error-message'
 import { buildSubmission, countAnswered, toggleChoice, type Answers } from './mcq-answers'
 import { useMyLessonExam, useSubmitExam } from './use-exam'
@@ -68,7 +68,7 @@ export function McqPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-5 rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
           <div className="flex flex-wrap items-baseline gap-3">
             <h1 className="text-2xl font-semibold">{data.title}</h1>
-            <p className="ml-auto text-sm text-slate-600">Pass at {formatScore(data.passThreshold)}</p>
+            <p className="ml-auto text-sm text-slate-600">Pass with {formatPoints(data.passThreshold, data.maxScore)} correct answers</p>
           </div>
 
           {/* one button per question: shows where you are and what is answered */}

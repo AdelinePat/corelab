@@ -15,8 +15,8 @@ describe('parseServerMessage', () => {
       parseServerMessage('{"type":"lesson.available","lessonId":3,"courseId":1,"title":"Functions"}'),
     ).toEqual({ type: 'lesson.available', lessonId: 3, courseId: 1, title: 'Functions' })
     expect(
-      parseServerMessage('{"type":"exam.failed","examId":1,"score":400,"maxScore":1000,"passThreshold":700}'),
-    ).toMatchObject({ type: 'exam.failed', score: 400 })
+      parseServerMessage('{"type":"exam.failed","examId":1,"score":4,"maxScore":11,"passThreshold":7}'),
+    ).toMatchObject({ type: 'exam.failed', score: 4, maxScore: 11 })
   })
 
   it.each([

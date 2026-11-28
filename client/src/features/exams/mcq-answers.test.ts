@@ -7,7 +7,8 @@ const EXAM: StudentExam = {
   lessonId: 1,
   version: 1,
   title: 'PHP first steps',
-  passThreshold: 700,
+  passThreshold: 1,
+  maxScore: 2,
   questions: [
     { questionId: 10, prompt: 'Q1', choices: [{ choiceId: 1, label: 'A' }, { choiceId: 2, label: 'B' }] },
     { questionId: 20, prompt: 'Q2', choices: [{ choiceId: 3, label: 'C' }, { choiceId: 4, label: 'D' }] },
