@@ -25,6 +25,16 @@ jobs:
             MYSQL_USER: app
             MYSQL_PASSWORD: ci-app-pass
         steps:
+            - name: Diagnostics
+              continue-on-error: true
+              run: |
+                  set +e
+                  uname -a
+                  cat /etc/os-release
+                  id
+                  git --version
+                  docker version
+                  docker compose version
             - uses: actions/checkout@v5
             - run: docker compose up -d --build --wait server
             - run: docker compose exec -T server npm run typecheck
@@ -41,6 +51,16 @@ jobs:
             run:
                 working-directory: client
         steps:
+            - name: Diagnostics
+              continue-on-error: true
+              run: |
+                  set +e
+                  uname -a
+                  cat /etc/os-release
+                  id
+                  git --version
+                  docker version
+                  docker compose version
             - uses: actions/checkout@v5
             - uses: actions/setup-node@v5
               with:
