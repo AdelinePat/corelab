@@ -56,60 +56,80 @@ docker compose down -v
 ## Setup info
 
 Client and server share the same dockerfile, they get their own package.json and package-lock.json from the context provided by docker-compose.yml
+
 Every port is set through environment variables, make sure to create your own using `.env.template`
 `init.sql` and `mongo-db-init.js` run only once at the first container startup. To refresh everything you need to do `docker compose down -v` to delete volumes
 
+`docker-compose.yml` defines the services. `docker-compose.override.yml` adds dev-only
+things (published ports, source bind mounts, queries.sql) and is loaded automatically
+by `docker compose up`. CI uses only `docker-compose.yml`.
+
+`docker-compose.override.yml` adds dev-only things (published ports, source bind
+mounts, seed.sql, queries.sql) ...
+
 Install dependencies
+
 ```bash
 docker compose run --rm --no-deps <service> npm ci
 ```
 
 ### Install a new dependency
+
 #### Prod dependency
+
 Packages with compiled code (like argon2) must be built for the container’s OS, not yours.
 
 ```bash
 docker compose run --rm <service name> npm install <dependency name>
 ```
+
 #### Dev dependency
+
 ```bash
 docker compose exec <service> npm install --save-dev <dependency name>
 ```
 
-
 ### Run tests
+
 run tests on every save
+
 ```bash
 docker compose exec server npm run test:watch
 ```
 
 run tests once
+
 ```bash
 docker compose exec server npm run test
 ```
 
 run a test file
+
 ```bash
 docker compose exec <service> npm test -- --run src/path/to/test
 ```
 
 run unit test coverage
+
 ```bash
 docker compose exec <service> npm test:coverage
 ```
 
 run integration test coverage
+
 ```bash
 docker compose exec <service> npm test:integration:coverage
 ```
 
 run all tests coverage
 run unit test coverage
+
 ```bash
 docker compose exec <service> npm test:coverage:all
 ```
 
 ## Generate HTML schema from html parser
+
 ```bash
 docker compose exec server npx ts-to-zod src/html/html-parser-types.ts src/lessons/lesson-content-schema.zod.ts
 ```
