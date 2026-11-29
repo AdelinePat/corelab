@@ -27,7 +27,8 @@ export function ClassProgressPage() {
       <div>
         <h1 className="text-2xl font-semibold">Progress</h1>
         <p className="mt-1 text-slate-600">
-          MCQs passed by each student, course by course. Click a student to see the details lesson by lesson.
+          Lessons completed by each student, course by course (MCQ passed, or lesson read when it has no MCQ). Click a
+          student to see the details lesson by lesson.
         </p>
       </div>
 
