@@ -1,7 +1,7 @@
 name: baseUrl
 variables:
   - name: baseUrl
-    value: http://localhost:3000
+    value: http://127.0.0.1:3000
     description: base server url
   - name: courseUrl
     value: api/courses

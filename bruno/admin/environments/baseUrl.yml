@@ -18,21 +18,21 @@ variables:
   - name: courseId
     value:
       type: number
-      data: "1"
+      data: "333"
   - name: lessonId
     value:
       type: number
-      data: "3"
+      data: "297"
   - name: userIds
-    value: "[1,2,3,4,5,6,7,8,9,10,11,12]"
+    value: "[1,2]"
   - name: studentIds
-    value: "[2,3,4,5,6,7,8,9,10]"
+    value: "[2]"
   - name: adminIds
-    value: "[1,11,12]"
+    value: "[1]"
   - name: examId
     value:
       type: number
-      data: "2"
+      data: "139"
   - name: lessonContentUpdatedAt
     value: 2026-11-29T13:06:51.354Z
   - secret: true
