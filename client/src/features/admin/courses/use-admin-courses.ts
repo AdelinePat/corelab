@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as api from './courses-api'
-import type { AdminLesson, LessonFields } from './courses-api'
+import type { AdminLesson, LessonContentUpdate, LessonFields } from './courses-api'
 
 // ['admin', 'courses'] is also the key of the course list used on the class page:
 // a new course appears there too.
@@ -51,5 +51,15 @@ export function useUpdateLesson(courseId: number) {
   return useMutation({
     mutationFn: ({ lesson, fields }: { lesson: AdminLesson; fields: LessonFields }) => api.updateLesson(lesson, fields),
     onSuccess: reload,
+  })
+}
+
+// save the whole content of a lesson, then reload it: the server sends back a cleaned
+// version (trimmed texts, empty parts removed), and the preview must show that one
+export function useUpdateLessonContent(lessonId: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (update: LessonContentUpdate) => api.updateLessonContent(lessonId, update),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'lessons', lessonId] }),
   })
 }

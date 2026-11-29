@@ -53,3 +53,16 @@ export function updateLesson(lesson: AdminLesson, fields: LessonFields): Promise
 export function getLessonForAdmin(lessonId: number): Promise<LessonAndContent> {
   return apiRequest<LessonAndContent>(`/api/lessons/${lessonId}`)
 }
+
+// PUT /api/lessons/:lessonId/content: replaces ALL the content of the lesson.
+// updatedAt = the version the admin started from: if someone saved in between,
+// the server answers 409 instead of erasing their changes.
+export type LessonContentUpdate = {
+  schemaVersion: number
+  updatedAt: string | null
+  blocks: LessonAndContent['content']['blocks']
+}
+
+export function updateLessonContent(lessonId: number, update: LessonContentUpdate): Promise<unknown> {
+  return apiRequest<unknown>(`/api/lessons/${lessonId}/content`, { method: 'PUT', json: update })
+}
