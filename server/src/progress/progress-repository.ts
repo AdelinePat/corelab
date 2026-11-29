@@ -75,6 +75,7 @@ export async function findStudentCourseCounts(
 // courseId null = every course of the class, otherwise only that course.
 //
 // has_exam: the lesson has at least one exam
+// max_score: points of the current (highest) version of the exam, NULL without exam
 // read_at: when the student marked it as read (lessons without exam)
 // passed: any passed attempt, any version
 // bestScore: highest score over all attempts, all versions
@@ -91,6 +92,13 @@ export async function findLessonProgress(
                     l.title,
                     l.position,
                     EXISTS (SELECT 1 FROM exams e WHERE e.lesson_id = l.id) AS has_exam,
+                    (
+                        SELECT e.max_score
+                        FROM exams e
+                        WHERE e.lesson_id = l.id
+                        ORDER BY e.version DESC
+                        LIMIT 1
+                    ) AS max_score,
                     r.read_at,
                     s.attempt_count,
                     s.best_score,

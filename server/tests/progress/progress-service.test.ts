@@ -120,6 +120,7 @@ function buildLesson(
         hasExam: true,
         passed: false,
         readAt: null,
+        maxScore: 10,
         attemptCount: 0,
         bestScore: null,
         latestAttempt: null,

@@ -17,15 +17,7 @@ export type CourseProgressSummary = ApiResponse<'/api/me/progress', 'get'>[numbe
 type ApiCourseProgress = ApiResponse<'/api/me/courses/{courseId}/progress', 'get'>
 type ApiLessonProgress = ApiCourseProgress['lessons'][number]
 
-// Field the front is ready for but the server does not send yet (asked to Adeline).
-// Optional: the pages work without it. Once the server sends it,
-// it appears in api.ts and these lines can be removed.
-// (hasExam and readAt are sent by the server since "mark as read")
-type NotSentYet = {
-  maxScore?: number // points of the MCQ, to show "5.5/10" instead of "5.5"
-}
-
-export type LessonProgress = ApiLessonProgress & NotSentYet
+export type LessonProgress = ApiLessonProgress
 export type LatestAttempt = NonNullable<LessonProgress['latestAttempt']>
 export type CourseProgress = Omit<ApiCourseProgress, 'lessons'> & { lessons: LessonProgress[] }
 

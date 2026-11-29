@@ -99,13 +99,12 @@ export function StudentProgressPage() {
                               {lesson.title}
                               {!lesson.hasExam && <span className="ml-2 text-xs text-slate-500">(no MCQ)</span>}
                             </td>
-                            {/* the total of points is not in the progress yet (asked to Adeline): score only */}
                             <td className="py-2 pr-4 font-medium">
-                              {lesson.bestScore === null ? '—' : formatPoints(lesson.bestScore, null)}
+                              {lesson.bestScore === null ? '—' : formatPoints(lesson.bestScore, lesson.maxScore)}
                             </td>
                             <td className="py-2 pr-4">
                               {lesson.latestAttempt
-                                ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatPoints(lesson.latestAttempt.score, null)}`
+                                ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatPoints(lesson.latestAttempt.score, lesson.maxScore)}`
                                 : '—'}
                             </td>
                             <td className="py-2 pr-4">{lesson.attemptCount}</td>

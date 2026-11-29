@@ -1889,6 +1889,19 @@ export interface paths {
                         };
                     };
                 };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
             };
         };
         put?: never;
@@ -2661,6 +2674,19 @@ export interface paths {
                         };
                     };
                 };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
             };
         };
         post?: never;
@@ -3271,6 +3297,7 @@ export interface paths {
                                 passed: boolean;
                                 /** Format: date-time */
                                 readAt: string | null;
+                                maxScore: number | null;
                                 attemptCount: number;
                                 bestScore: number | null;
                                 latestAttempt: {
@@ -3500,6 +3527,7 @@ export interface paths {
                                     passed: boolean;
                                     /** Format: date-time */
                                     readAt: string | null;
+                                    maxScore: number | null;
                                     attemptCount: number;
                                     bestScore: number | null;
                                     latestAttempt: {
@@ -4768,6 +4796,7 @@ export interface components {
                 passed: boolean;
                 /** Format: date-time */
                 readAt: string | null;
+                maxScore: number | null;
                 attemptCount: number;
                 bestScore: number | null;
                 latestAttempt: {
@@ -4813,6 +4842,7 @@ export interface components {
                     passed: boolean;
                     /** Format: date-time */
                     readAt: string | null;
+                    maxScore: number | null;
                     attemptCount: number;
                     bestScore: number | null;
                     latestAttempt: {

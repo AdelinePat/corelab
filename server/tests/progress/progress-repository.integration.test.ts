@@ -632,6 +632,7 @@ describe("findLessonProgress", () => {
             hasExam: true,
             passed: false,
             readAt: null,
+            maxScore: 100, // addExam: max_score 100
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,
@@ -1018,6 +1019,7 @@ describe("findLessonProgress and mark as read", () => {
             hasExam: false,
             passed: false,
             readAt: null,
+            maxScore: null,
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,
@@ -1066,5 +1068,31 @@ describe("findLessonProgress and mark as read", () => {
 
         // Assert
         expect(lines[0].lesson).toMatchObject({ passed: false, readAt: null });
+    });
+});
+
+describe("findLessonProgress maxScore", () => {
+    it("should give the points of the current version of the exam", async () => {
+        // Arrange: v1 has 100 points, v2 (current) has 5
+        const userId = await createStudent();
+        const classId = await createClassWith(userId);
+        const courseId = await createCourse();
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId]),
+        );
+        const lessonId = await createLesson(courseId);
+        await addExam(lessonId, 1);
+        await connection.execute(
+            "INSERT INTO exams (lesson_id, version, title, pass_threshold, max_score) VALUES (?, 2, 'exam', 3, 5)",
+            [lessonId],
+        );
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson.maxScore).toBe(5);
     });
 });

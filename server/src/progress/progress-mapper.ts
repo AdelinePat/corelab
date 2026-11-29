@@ -35,6 +35,7 @@ export function toCourseLessonProgress(
             // without exam: done once marked as read
             passed: hasExam ? Boolean(row.passed) : readAt !== null,
             readAt: hasExam ? null : readAt,
+            maxScore: row.max_score === null ? null : Number(row.max_score), // NULL: no exam
             attemptCount,
             bestScore: attemptCount > 0 ? Number(row.best_score) : null,
             latestAttempt:

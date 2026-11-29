@@ -94,7 +94,12 @@ export async function changeExamPassThreshold(
     }
 
     checkPassThreshold(passThreshold, exam.maxScore);
-
+    
+     // the threshold cannot be above the points of the exam (1 point per question),
+    // otherwise nobody could ever pass it and the next lessons would stay locked
+    if (passThreshold > exam.maxScore) {
+        throw new InvalidPassThresholdError(passThreshold, exam.maxScore);
+    }
     // 2. save the new threshold and send back the updated exam
     await updateExamPassThreshold(pool, examId, passThreshold);
     return { ...exam, passThreshold };

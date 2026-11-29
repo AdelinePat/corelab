@@ -111,6 +111,7 @@ const courseProgress: CourseProgress = {
             hasExam: true,
             passed: true,
             readAt: null,
+            maxScore: 100,
             attemptCount: 2,
             bestScore: 80,
             latestAttempt: {
@@ -126,6 +127,7 @@ const courseProgress: CourseProgress = {
             hasExam: true,
             passed: false,
             readAt: null,
+            maxScore: 100,
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,
@@ -138,6 +140,7 @@ const courseProgress: CourseProgress = {
             hasExam: false,
             passed: true,
             readAt: new Date("2030-01-04T10:00:00Z"),
+            maxScore: null, // no exam: no points
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,

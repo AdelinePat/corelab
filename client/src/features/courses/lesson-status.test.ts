@@ -16,6 +16,7 @@ function progress(lessonId: number, passed: boolean, attemptCount: number): Less
     hasExam: true,
     passed,
     readAt: null,
+    maxScore: 10,
     attemptCount,
     bestScore: null,
     latestAttempt: null,
