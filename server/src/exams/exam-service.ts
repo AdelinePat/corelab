@@ -38,6 +38,11 @@ import type {
 } from "./exam-types";
 import { findAnswerProblems, computeScore, MAX_SCORE } from "./exam-scoring";
 
+function checkPassThreshold(passThreshold: number, maxScore: number) {
+    if (passThreshold > maxScore) {
+        throw new InvalidPassThresholdError(passThreshold, maxScore);
+    }
+}
 export async function importExamFromCsv(
     pool: Pool,
     settings: ExamSettings,
@@ -56,9 +61,7 @@ export async function importExamFromCsv(
 
     // Reject inconsistent passing threshold
     const maxScore = result.items.length;
-    if (settings.passThreshold > maxScore) {
-        throw new InvalidPassThresholdError(settings.passThreshold, maxScore);
-    }
+    checkPassThreshold(settings.passThreshold, maxScore);
 
     // 2. the lesson must exist and must not be deleted
     const lesson = await findLessonById(pool, settings.lessonId);
@@ -89,6 +92,8 @@ export async function changeExamPassThreshold(
     if (exam === null) {
         throw new ExamNotFoundError(examId);
     }
+
+    checkPassThreshold(passThreshold, exam.maxScore);
 
     // 2. save the new threshold and send back the updated exam
     await updateExamPassThreshold(pool, examId, passThreshold);
