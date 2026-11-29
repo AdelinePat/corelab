@@ -57,6 +57,7 @@ export const getStudentCourseByIdSchema = routeSchema({
     response: {
         200: CourseWithLessonsSchema,
         400: ErrorResponseSchema,
+        404: ErrorResponseSchema, // no class, unknown course, or course not assigned to the class
     },
 });
 

@@ -64,7 +64,6 @@ function getCourseByIdRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-// TODO: test this route
 function getStudentCourses(app: FastifyInstance, pool: Pool) {
     app.get(
         "/api/me/courses",
@@ -84,7 +83,6 @@ function getStudentCourses(app: FastifyInstance, pool: Pool) {
     );
 }
 
-// TODO: test this route
 function getStudentLessonByCourseId(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { courseId: number } }>(
         "/api/me/courses/:courseId",
