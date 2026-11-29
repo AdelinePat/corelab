@@ -21,6 +21,7 @@ export function useCourseLessons(courseId: number) {
     queryKey: ['admin', 'courses', courseId, 'lessons'],
     queryFn: () => api.listCourseLessons(courseId),
     retry: false, // the route may not exist yet: no need to ask twice
+    enabled: courseId > 0, // no course chosen yet (import form of the MCQs): no request
   })
 }
 

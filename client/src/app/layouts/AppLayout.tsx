@@ -14,6 +14,7 @@ const ADMIN_LINKS = [
   { to: '/admin/users', label: 'Manage users' },
   { to: '/admin/classes', label: 'Classes' },
   { to: '/admin/courses', label: 'Courses' },
+  { to: '/admin/mcqs', label: 'MCQs' },
 ]
 
 function linkClass({ isActive }: { isActive: boolean }) {
