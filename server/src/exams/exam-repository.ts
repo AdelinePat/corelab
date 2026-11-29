@@ -1,6 +1,6 @@
-import type { Pool, ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import { type Queryable } from "../databases/mysql-connection";
-import { hasNoReference } from "../databases/mysql-error-helper";
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import { type Queryable } from '../databases/mysql-connection';
+import { hasNoReference } from '../databases/mysql-error-helper';
 import type {
     CreatedExam,
     ExamQuestion,
@@ -9,9 +9,9 @@ import type {
     NewChoice,
     NewExam,
     NewExamAttempt,
-} from "./exam-types";
-import { ExamLessonNotFoundError } from "./exam-error";
-import { toExamListItem, toExamQuestions, toExamSummary } from "./exam-mapper";
+} from './exam-types';
+import { ExamLessonNotFoundError } from './exam-error';
+import { toExamListItem, toExamQuestions, toExamSummary } from './exam-mapper';
 
 // highest version already saved for this lesson, 0 when the lesson has no exam yet
 export async function findLatestExamVersion(
@@ -19,7 +19,7 @@ export async function findLatestExamVersion(
     lessonId: number,
 ): Promise<number> {
     const sql =
-        "SELECT MAX(version) AS latest_version FROM exams WHERE lesson_id = ?";
+        'SELECT MAX(version) AS latest_version FROM exams WHERE lesson_id = ?';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [lessonId]);
 
     return rows[0]?.latest_version ?? 0;
@@ -31,8 +31,8 @@ export async function saveNewExam(
     version: number,
 ): Promise<number> {
     const sql =
-        "INSERT INTO exams (lesson_id, version, title, pass_threshold, max_score) " +
-        "VALUES (?, ?, ?, ?, ?)";
+        'INSERT INTO exams (lesson_id, version, title, pass_threshold, max_score) ' +
+        'VALUES (?, ?, ?, ?, ?)';
     const values = [
         exam.lessonId,
         version,
@@ -57,7 +57,7 @@ export async function saveNewQuestion(
     examId: number,
     prompt: string,
 ): Promise<number> {
-    const sql = "INSERT INTO questions (exam_id, prompt) VALUES (?, ?)";
+    const sql = 'INSERT INTO questions (exam_id, prompt) VALUES (?, ?)';
     const [result] = await db.execute<ResultSetHeader>(sql, [examId, prompt]);
 
     return result.insertId;
@@ -69,7 +69,7 @@ export async function saveNewChoice(
     choice: NewChoice,
 ): Promise<number> {
     const sql =
-        "INSERT INTO choices (question_id, label, is_correct) VALUES (?, ?, ?)";
+        'INSERT INTO choices (question_id, label, is_correct) VALUES (?, ?, ?)';
     const values = [questionId, choice.label, choice.isCorrect];
     const [result] = await db.execute<ResultSetHeader>(sql, values);
 
@@ -116,7 +116,7 @@ export async function createExam(
             await conn.rollback();
         } catch (rollbackErr) {
             // Log rollback error, but don't mask the original error
-            console.error("Rollback failed:", rollbackErr);
+            console.error('Rollback failed:', rollbackErr);
         }
         throw err;
     } finally {
@@ -129,8 +129,8 @@ export async function findExamById(
     examId: number,
 ): Promise<ExamSummary | null> {
     const sql =
-        "SELECT id, lesson_id, version, title, pass_threshold, max_score FROM exams " +
-        "WHERE id = ?";
+        'SELECT id, lesson_id, version, title, pass_threshold, max_score FROM exams ' +
+        'WHERE id = ?';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [examId]);
 
     return rows.length > 0 ? toExamSummary(rows[0]) : null;
@@ -142,7 +142,7 @@ export async function updateExamPassThreshold(
     examId: number,
     passThreshold: number,
 ): Promise<void> {
-    const sql = "UPDATE exams SET pass_threshold = ? WHERE id = ?";
+    const sql = 'UPDATE exams SET pass_threshold = ? WHERE id = ?';
     await db.execute<ResultSetHeader>(sql, [passThreshold, examId]);
 }
 
@@ -152,12 +152,12 @@ export async function findQuestionsByExamId(
     examId: number,
 ): Promise<ExamQuestion[]> {
     const sql =
-        "SELECT q.id AS question_id, q.prompt, " +
-        "c.id AS choice_id, c.label, c.is_correct " +
-        "FROM questions q " +
-        "INNER JOIN choices c ON c.question_id = q.id " +
-        "WHERE q.exam_id = ? " +
-        "ORDER BY q.id, c.id";
+        'SELECT q.id AS question_id, q.prompt, ' +
+        'c.id AS choice_id, c.label, c.is_correct ' +
+        'FROM questions q ' +
+        'INNER JOIN choices c ON c.question_id = q.id ' +
+        'WHERE q.exam_id = ? ' +
+        'ORDER BY q.id, c.id';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [examId]);
 
     return toExamQuestions(rows);
@@ -169,8 +169,8 @@ export async function findLatestExamByLessonId(
     lessonId: number,
 ): Promise<ExamSummary | null> {
     const sql =
-        "SELECT id, lesson_id, version, title, pass_threshold, max_score FROM exams " +
-        "WHERE lesson_id = ? ORDER BY version DESC LIMIT 1";
+        'SELECT id, lesson_id, version, title, pass_threshold, max_score FROM exams ' +
+        'WHERE lesson_id = ? ORDER BY version DESC LIMIT 1';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [lessonId]);
 
     return rows.length > 0 ? toExamSummary(rows[0]) : null;
@@ -183,10 +183,10 @@ export async function hasPassedLessonExam(
     lessonId: number,
 ): Promise<boolean> {
     const sql =
-        "SELECT 1 FROM exam_attempts a " +
-        "INNER JOIN exams e ON e.id = a.exam_id " +
-        "WHERE a.user_id = ? AND e.lesson_id = ? AND a.passed = TRUE " +
-        "LIMIT 1";
+        'SELECT 1 FROM exam_attempts a ' +
+        'INNER JOIN exams e ON e.id = a.exam_id ' +
+        'WHERE a.user_id = ? AND e.lesson_id = ? AND a.passed = TRUE ' +
+        'LIMIT 1';
     const [rows] = await db.execute<RowDataPacket[]>(sql, [userId, lessonId]);
 
     return rows.length > 0;
@@ -198,8 +198,8 @@ export async function saveExamAttempt(
     attempt: NewExamAttempt,
 ): Promise<number> {
     const sql =
-        "INSERT INTO exam_attempts (user_id, exam_id, score, passed) " +
-        "VALUES (?, ?, ?, ?)";
+        'INSERT INTO exam_attempts (user_id, exam_id, score, passed) ' +
+        'VALUES (?, ?, ?, ?)';
     const values = [
         attempt.userId,
         attempt.examId,
@@ -218,17 +218,17 @@ export async function findExams(
     db: Queryable,
     lessonId: number | null,
 ): Promise<ExamListItem[]> {
-    const lessonFilter = lessonId === null ? "" : "AND e.lesson_id = ? ";
+    const lessonFilter = lessonId === null ? '' : 'AND e.lesson_id = ? ';
     const sql =
-        "SELECT e.id, e.lesson_id, e.version, e.title, e.pass_threshold, e.created_at, " +
-        "l.course_id, l.title AS lesson_title, " +
-        "(SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count, " +
-        "e.version = (SELECT MAX(e2.version) FROM exams e2 WHERE e2.lesson_id = e.lesson_id) AS is_current " +
-        "FROM exams e " +
-        "INNER JOIN lessons l ON l.id = e.lesson_id " +
-        "WHERE l.deleted_at IS NULL " +
+        'SELECT e.id, e.lesson_id, e.version, e.title, e.pass_threshold, e.max_score, e.created_at, ' +
+        'l.course_id, l.title AS lesson_title, ' +
+        '(SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count, ' +
+        'e.version = (SELECT MAX(e2.version) FROM exams e2 WHERE e2.lesson_id = e.lesson_id) AS is_current ' +
+        'FROM exams e ' +
+        'INNER JOIN lessons l ON l.id = e.lesson_id ' +
+        'WHERE l.deleted_at IS NULL ' +
         lessonFilter +
-        "ORDER BY l.course_id, l.`position`, e.lesson_id, e.version DESC";
+        'ORDER BY l.course_id, l.`position`, e.lesson_id, e.version DESC';
     const params = lessonId === null ? [] : [lessonId];
     const [rows] = await db.execute<RowDataPacket[]>(sql, params);
 
