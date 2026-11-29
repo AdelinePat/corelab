@@ -8,7 +8,7 @@ import { McqPage } from '@/features/exams/McqPage'
 import { McqResultPage } from '@/features/exams/McqResultPage'
 import { GradesPage } from '@/features/grades/GradesPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
-import { AdminHomePage } from '@/features/admin/AdminHomePage'
+import { AdminDashboardPage } from '@/features/admin/dashboard/AdminDashboardPage'
 import { UsersPage } from '@/features/admin/users/UsersPage'
 import { ClassListPage } from '@/features/admin/classes/ClassListPage'
 import { ClassPage } from '@/features/admin/classes/ClassPage'
@@ -52,7 +52,7 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole role="admin" />,
             children: [
-              { path: '/admin', element: <AdminHomePage /> },
+              { path: '/admin', element: <AdminDashboardPage /> },
               { path: '/admin/users', element: <UsersPage /> },
               { path: '/admin/classes', element: <ClassListPage /> },
               { path: '/admin/classes/:classId', element: <ClassPage /> },
