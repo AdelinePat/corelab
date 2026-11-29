@@ -59,6 +59,9 @@ function ClassName({ classRoom }: { classRoom: ClassWithMembers }) {
         <Button variant="secondary" onClick={startEditing}>
           Rename
         </Button>
+        <Link to={`/admin/progress?classId=${classRoom.id}`} className="text-sm text-primary underline">
+          See the progress
+        </Link>
       </div>
     )
   }

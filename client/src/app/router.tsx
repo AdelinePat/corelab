@@ -15,6 +15,8 @@ import { ClassPage } from '@/features/admin/classes/ClassPage'
 import { CoursesPage } from '@/features/admin/courses/CoursesPage'
 import { CourseAdminPage } from '@/features/admin/courses/CourseAdminPage'
 import { McqsPage } from '@/features/admin/mcqs/McqsPage'
+import { ClassProgressPage } from '@/features/admin/progress/ClassProgressPage'
+import { StudentProgressPage } from '@/features/admin/progress/StudentProgressPage'
 import { AppLayout } from './layouts/AppLayout'
 import { HomeRedirect, PublicOnly, RequireAuth, RequireRole } from './guards'
 import { NotFoundPage } from './NotFoundPage'
@@ -56,6 +58,8 @@ export const router = createBrowserRouter([
               { path: '/admin/courses', element: <CoursesPage /> },
               { path: '/admin/courses/:courseId', element: <CourseAdminPage /> },
               { path: '/admin/mcqs', element: <McqsPage /> },
+              { path: '/admin/progress', element: <ClassProgressPage /> },
+              { path: '/admin/students/:userId', element: <StudentProgressPage /> },
             ],
           },
         ],
