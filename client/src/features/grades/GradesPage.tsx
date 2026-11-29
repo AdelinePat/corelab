@@ -69,10 +69,10 @@ function CourseGrades({ summary }: { summary: CourseProgressSummary }) {
                   return (
                     <tr key={lesson.lessonId} className="border-b border-slate-200">
                       <td className="py-2 pr-4">{lesson.title}</td>
-                      <td className="py-2 pr-4 font-medium">{lesson.bestScore === null ? '—' : formatPoints(lesson.bestScore, lesson.bestMaxScore)}</td>
+                      <td className="py-2 pr-4 font-medium">{lesson.bestScore === null ? '—' : formatPoints(lesson.bestScore, lesson.maxScore)}</td>
                       <td className="py-2 pr-4">
                         {lesson.latestAttempt
-                          ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatPoints(lesson.latestAttempt.score, lesson.latestAttempt.maxScore)}`
+                          ? `${formatDate(lesson.latestAttempt.submittedAt)} · ${formatPoints(lesson.latestAttempt.score, lesson.maxScore)}`
                           : '—'}
                       </td>
                       <td className="py-2 pr-4">{lesson.attemptCount}</td>
@@ -107,7 +107,7 @@ export function GradesPage() {
     <section className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold">My grades</h1>
-        <p className="mt-1 text-slate-600">Your MCQ results, course by course. The score is the number of correct answers.</p>
+        <p className="mt-1 text-slate-600">Your MCQ results, course by course. 1 point per question.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

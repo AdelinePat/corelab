@@ -1,6 +1,7 @@
-// Scores = number of correct answers: 1 per correct choice of the MCQ, so the
-// total (maxScore) changes from one MCQ to another. "9/11" = 9 correct answers out of 11.
-// maxScore can be missing while the server does not send it yet: then only the score.
+// Scores are in points: 1 point per question, part of the point when a question
+// has several correct answers (so 9.5 is possible). maxScore = number of questions.
+// "9.5/10" = 9.5 points out of 10. When maxScore is missing (the progress does
+// not send it yet), only the score is shown.
 export function formatPoints(score: number, maxScore: number | null | undefined): string {
   return maxScore == null ? String(score) : `${score}/${maxScore}`
 }
