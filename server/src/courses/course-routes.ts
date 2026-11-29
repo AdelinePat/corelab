@@ -12,6 +12,7 @@ import {
     listAllActiveCourses,
     studentListCourseLessons,
     listStudentCourses,
+    listCourseLessons,
 } from "./course-service";
 import type { NewCourse } from "./course-types";
 import type { NewCourseRequest } from "./course-schemas";
@@ -21,6 +22,7 @@ import {
     getStudentCourseByIdSchema,
     getStudentCoursesSchema,
     createCourseSchema,
+    getCourseLessonsSchema,
 } from "./course-route-schemas";
 import { CourseSchema, CourseWithLessonsSchema } from "./course-types";
 import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
@@ -107,6 +109,27 @@ function getStudentLessonByCourseId(app: FastifyInstance, pool: Pool) {
     );
 }
 
+function getCourseLessonsRoute(app: FastifyInstance, pool: Pool) {
+    app.get<{ Params: { courseId: number } }>(
+        "/api/courses/:courseId/lessons",
+        {
+            schema: getCourseLessonsSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const lessons = await listCourseLessons(
+                pool,
+                request.params.courseId,
+            );
+            return reply.code(200).send(lessons);
+        },
+    );
+}
+
 function createCourseRoute(app: FastifyInstance, pool: Pool) {
     app.post<{ Body: NewCourseRequest }>(
         "/api/courses",
@@ -142,6 +165,7 @@ export function registerCourseRoutes(app: FastifyInstance, pool: Pool) {
 
     getCoursesRoute(app, pool);
     getCourseByIdRoute(app, pool);
+    getCourseLessonsRoute(app, pool);
     createCourseRoute(app, pool);
     getStudentCourses(app, pool);
     getStudentLessonByCourseId(app, pool);

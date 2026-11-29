@@ -36,8 +36,15 @@ import {
     findClassById,
     findClassIdByUserId,
 } from "../classes/class-member-repository";
-import type { LessonMetadata, LessonRelease } from "../lessons/lesson-types";
-import { findLessonById } from "../lessons/lesson-repository";
+import type {
+    Lesson,
+    LessonMetadata,
+    LessonRelease,
+} from "../lessons/lesson-types";
+import {
+    findLessonById,
+    listLessonSummariesByCourse,
+} from "../lessons/lesson-repository";
 import { LessonNotFoundError } from "../lessons/lesson-error";
 
 async function checkClassExist(pool: Pool, classId: number): Promise<void> {
@@ -198,6 +205,17 @@ export async function adminListCourseLessons(
     await checkClassExist(pool, classId);
     await checkCourseExist(pool, courseId);
     return await getLessonMetadata(pool, courseId, classId);
+}
+
+// admin: every lesson of a course, without class (so no release date).
+// Same idea as studentListCourseLessons: the course must exist (404 otherwise),
+// then its lessons that are not archived, in their order.
+export async function listCourseLessons(
+    pool: Pool,
+    courseId: number,
+): Promise<Lesson[]> {
+    await checkCourseExist(pool, courseId);
+    return await listLessonSummariesByCourse(pool, courseId);
 }
 
 export async function studentListCourseLessons(
