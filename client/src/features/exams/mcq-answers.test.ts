@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { StudentExam } from '@/types/student'
-import { buildSubmission, countAnswered, toggleChoice } from './mcq-answers'
+import { answerRecap, buildSubmission, countAnswered, toggleChoice } from './mcq-answers'
 
 const EXAM: StudentExam = {
   examId: 1,
@@ -46,5 +46,18 @@ describe('buildSubmission', () => {
       { questionId: 10, choiceIds: [2] },
       { questionId: 20, choiceIds: [] },
     ])
+  })
+})
+
+describe('answerRecap', () => {
+  it('should list every question in order, answered or not, with the number of ticks', () => {
+    expect(answerRecap(EXAM, { 20: [3, 4] })).toEqual([
+      { index: 0, prompt: 'Q1', answered: false, tickedCount: 0 },
+      { index: 1, prompt: 'Q2', answered: true, tickedCount: 2 },
+    ])
+  })
+
+  it('should count a question whose ticks were all removed as not answered', () => {
+    expect(answerRecap(EXAM, { 10: [] })[0].answered).toBe(false)
   })
 })

@@ -167,7 +167,7 @@ export async function getStudentProgress(
         firstname,
         lastname,
         classId,
-        // a course without countable lesson is still listed (0 / 0)
+        // a course without lesson is still listed (0 / 0)
         courses: courses.map((course) =>
             buildCourseProgress(course, lessonsByCourse.get(course.id) ?? []),
         ),

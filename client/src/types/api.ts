@@ -398,12 +398,21 @@ export interface paths {
             requestBody?: never;
             responses: {
                 /** @description Default Response */
-                204: {
+                200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": null;
+                        "application/json": {
+                            id: number;
+                            lastname: string;
+                            firstname: string;
+                            /** Format: email */
+                            email: string;
+                            /** @enum {string} */
+                            role: "student" | "admin";
+                            isActive: boolean;
+                        }[];
                     };
                 };
                 /** @description Default Response */
@@ -1221,8 +1230,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List lessons in a class course
-         * @description Returns the lessons of a course available to a classroom.
+         * Get lessons of a course for a class
+         * @description Returns the lessons of a course assigned to a classroom, with their release date for this classroom.
          */
         get: {
             parameters: {
@@ -1632,6 +1641,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/courses/{courseId}/lessons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the lessons of a course
+         * @description Every lesson of a course that is not archived, sorted by position. No class needed (so no release date).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    courseId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            courseId: number;
+                            title: string;
+                            position: number;
+                            id: number;
+                        }[];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/courses": {
         parameters: {
             query?: never;
@@ -1771,6 +1878,19 @@ export interface paths {
                 };
                 /** @description Default Response */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2554,6 +2674,19 @@ export interface paths {
                         };
                     };
                 };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
             };
         };
         post?: never;
@@ -3160,7 +3293,11 @@ export interface paths {
                                 lessonId: number;
                                 title: string;
                                 position: number;
+                                hasExam: boolean;
                                 passed: boolean;
+                                /** Format: date-time */
+                                readAt: string | null;
+                                maxScore: number | null;
                                 attemptCount: number;
                                 bestScore: number | null;
                                 latestAttempt: {
@@ -3386,7 +3523,11 @@ export interface paths {
                                     lessonId: number;
                                     title: string;
                                     position: number;
+                                    hasExam: boolean;
                                     passed: boolean;
+                                    /** Format: date-time */
+                                    readAt: string | null;
+                                    maxScore: number | null;
                                     attemptCount: number;
                                     bestScore: number | null;
                                     latestAttempt: {
@@ -3456,6 +3597,116 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/lessons/{lessonId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a lesson as read
+         * @description Marks a lesson without exam as read for the authenticated student. Marking it again keeps the first date. A lesson with an exam is done by passing its exam (422).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    lessonId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            lessonId: number;
+                            /** Format: date-time */
+                            readAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4541,7 +4792,11 @@ export interface components {
                 lessonId: number;
                 title: string;
                 position: number;
+                hasExam: boolean;
                 passed: boolean;
+                /** Format: date-time */
+                readAt: string | null;
+                maxScore: number | null;
                 attemptCount: number;
                 bestScore: number | null;
                 latestAttempt: {
@@ -4583,7 +4838,11 @@ export interface components {
                     lessonId: number;
                     title: string;
                     position: number;
+                    hasExam: boolean;
                     passed: boolean;
+                    /** Format: date-time */
+                    readAt: string | null;
+                    maxScore: number | null;
                     attemptCount: number;
                     bestScore: number | null;
                     latestAttempt: {

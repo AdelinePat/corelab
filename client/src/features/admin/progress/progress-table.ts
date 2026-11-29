@@ -13,7 +13,7 @@ export function courseColumns(students: StudentSummary[]): CourseColumn[] {
 
 export type Total = { passed: number; total: number; percent: number | null }
 
-// all courses together: steps passed out of steps with an MCQ (null % when there is none)
+// all courses together: lessons completed out of all lessons (null % when there is none)
 export function totalOf(courses: Pick<CourseCount, 'passed' | 'total'>[]): Total {
   const passed = courses.reduce((sum, course) => sum + course.passed, 0)
   const total = courses.reduce((sum, course) => sum + course.total, 0)

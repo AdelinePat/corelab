@@ -25,6 +25,7 @@ import {
     findLessonAvailableToStudent,
     softDeleteLessonInDb,
     findPreviousLessonId,
+    listLessonSummariesByCourse,
 } from "../../src/lessons/lesson-repository";
 import { saveNewCourse } from "../../src/courses/course-repository";
 import { CourseNotFoundError } from "../../src/courses/course-error";
@@ -910,5 +911,72 @@ describe("findPreviousLessonId", () => {
 
         // Assert
         expect(previous).toBe(ids[0]);
+    });
+});
+
+describe("listLessonSummariesByCourse", () => {
+    async function createCourse(): Promise<number> {
+        return saveNewCourse(connection, {
+            title: `Some random course ${randomUUID()}`,
+            description: null,
+        });
+    }
+
+    it("should return the lessons of the course sorted by position", async () => {
+        // Arrange: saved in the wrong order on purpose
+        const courseId = await createCourse();
+        const third = await saveNewLesson(connection, { courseId, title: "Third", position: 3 });
+        const first = await saveNewLesson(connection, { courseId, title: "First", position: 1 });
+        const second = await saveNewLesson(connection, { courseId, title: "Second", position: 2 });
+
+        // Act
+        const lessons = await listLessonSummariesByCourse(connection, courseId);
+
+        // Assert
+        expect(lessons).toEqual([
+            { id: first, courseId, title: "First", position: 1 },
+            { id: second, courseId, title: "Second", position: 2 },
+            { id: third, courseId, title: "Third", position: 3 },
+        ]);
+    });
+
+    it("should put the oldest lesson first when two lessons have the same position", async () => {
+        // Arrange
+        const courseId = await createCourse();
+        const older = await saveNewLesson(connection, { courseId, title: "Older", position: 1 });
+        const newer = await saveNewLesson(connection, { courseId, title: "Newer", position: 1 });
+
+        // Act
+        const lessons = await listLessonSummariesByCourse(connection, courseId);
+
+        // Assert
+        expect(lessons.map((lesson) => lesson.id)).toEqual([older, newer]);
+    });
+
+    it("should leave out the archived lessons", async () => {
+        // Arrange
+        const courseId = await createCourse();
+        const kept = await saveNewLesson(connection, { courseId, title: "Kept", position: 1 });
+        const archived = await saveNewLesson(connection, { courseId, title: "Archived", position: 2 });
+        await softDeleteLessonInDb(connection, archived);
+
+        // Act
+        const lessons = await listLessonSummariesByCourse(connection, courseId);
+
+        // Assert
+        expect(lessons.map((lesson) => lesson.id)).toEqual([kept]);
+    });
+
+    it("should not return the lessons of another course", async () => {
+        // Arrange
+        const courseId = await createCourse();
+        const otherCourseId = await createCourse();
+        await saveNewLesson(connection, { courseId: otherCourseId, title: "Elsewhere", position: 1 });
+
+        // Act
+        const lessons = await listLessonSummariesByCourse(connection, courseId);
+
+        // Assert
+        expect(lessons).toEqual([]);
     });
 });
