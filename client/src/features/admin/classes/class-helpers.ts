@@ -51,3 +51,20 @@ export function fromLocalInput(value: string): string | null {
   const date = new Date(value) // a date without "Z" is read in the local time zone
   return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
+
+// tick / untick one id. Returns a NEW array: React only sees a change if the array is new
+export function toggleId(ids: number[], id: number): number[] {
+  return ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]
+}
+
+// "Select all" ticked when everything is already selected → untick all, otherwise tick all
+export function toggleAll(selected: number[], allIds: number[]): number[] {
+  const everythingSelected = allIds.length > 0 && allIds.every((id) => selected.includes(id))
+  return everythingSelected ? [] : [...allIds]
+}
+
+// after a reload, keep only the ticked ids that are still in the list
+// (a student removed in another tab must not stay "selected")
+export function keepExisting(selected: number[], allIds: number[]): number[] {
+  return selected.filter((id) => allIds.includes(id))
+}

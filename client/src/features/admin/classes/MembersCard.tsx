@@ -6,25 +6,45 @@ import { useUsers } from '@/features/admin/users/use-users'
 import { filterUsers, sortUsers } from '@/features/admin/users/user-list'
 import type { ClassWithMembers } from '@/types/admin'
 import { addMembers, removeMembers } from './classes-api'
-import { memberProblemLines, studentsNotInClass } from './class-helpers'
+import { keepExisting, memberProblemLines, studentsNotInClass, toggleAll, toggleId } from './class-helpers'
 import { useClassChange } from './use-classes'
 
-// the students of a class: remove one, or tick several and add them
+// the students of a class: tick several to remove them, or tick several to add them
 export function MembersCard({ classRoom }: { classRoom: ClassWithMembers }) {
   const classId = classRoom.id
   const students = useUsers('student')
   const add = useClassChange(classId, (userIds: number[]) => addMembers(classId, userIds))
-  const remove = useClassChange(classId, (userId: number) => removeMembers(classId, [userId]))
+  const remove = useClassChange(classId, (userIds: number[]) => removeMembers(classId, userIds))
 
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<number[]>([])
+  // the members ticked for removal, and whether we are on the "Are you sure?" step
+  const [toRemoveRaw, setToRemove] = useState<number[]>([])
+  const [confirming, setConfirming] = useState(false)
+
+  const memberIds = classRoom.students.map((member) => member.id)
+  const toRemove = keepExisting(toRemoveRaw, memberIds)
+  const allTicked = memberIds.length > 0 && toRemove.length === memberIds.length
 
   const candidates = sortUsers(filterUsers(studentsNotInClass(students.data ?? [], classRoom.students), search))
   const problems = add.isError ? memberProblemLines(add.error, students.data ?? []) : []
 
   function toggle(userId: number) {
-    // a NEW array each time: React sees the change
-    setSelected((previous) => (previous.includes(userId) ? previous.filter((id) => id !== userId) : [...previous, userId]))
+    setSelected((previous) => toggleId(previous, userId))
+  }
+
+  function toggleMember(userId: number) {
+    setConfirming(false)
+    setToRemove((previous) => toggleId(keepExisting(previous, memberIds), userId))
+  }
+
+  function onRemove() {
+    remove.mutate(toRemove, {
+      onSuccess: () => {
+        setToRemove([])
+        setConfirming(false)
+      },
+    })
   }
 
   function onAdd() {
@@ -40,29 +60,71 @@ export function MembersCard({ classRoom }: { classRoom: ClassWithMembers }) {
       {classRoom.students.length === 0 ? (
         <p className="text-slate-600">No student in this class yet.</p>
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
-          {classRoom.students.map((member) => (
-            <li key={member.id} className="flex flex-wrap items-center gap-3 p-3">
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {member.lastname} {member.firstname}
-                  {!member.isActive && (
-                    <span className="ml-2 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs">Archived</span>
-                  )}
-                </p>
-                <p className="text-slate-600">{member.email}</p>
-              </div>
-              <Button
-                variant="secondary"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(member.id)}
-                aria-label={`Remove ${member.firstname} ${member.lastname} from the class`}
-              >
-                Remove
+        <>
+          <label className="flex items-center gap-3 self-start">
+            <input
+              type="checkbox"
+              checked={allTicked}
+              onChange={() => {
+                setConfirming(false)
+                setToRemove(toggleAll(toRemove, memberIds))
+              }}
+              className="h-4 w-4 accent-primary"
+            />
+            Select all
+          </label>
+          <ul className="max-h-80 divide-y divide-slate-200 overflow-y-auto rounded-md border border-slate-200">
+            {classRoom.students.map((member) => (
+              <li key={member.id}>
+                <label className="flex cursor-pointer items-center gap-3 p-3 hover:bg-slate-50">
+                  <input
+                    type="checkbox"
+                    checked={toRemove.includes(member.id)}
+                    onChange={() => toggleMember(member.id)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">
+                      {member.lastname} {member.firstname}
+                      {!member.isActive && (
+                        <span className="ml-2 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs">
+                          Archived
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-slate-600">{member.email}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          {confirming ? (
+            // second step: removing students is not undone by a click
+            <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-300 bg-red-50 p-3">
+              <span className="flex-1">
+                Remove {toRemove.length} student{toRemove.length > 1 ? 's' : ''} from {classRoom.name}? Their results are
+                kept.
+              </span>
+              <Button onClick={onRemove} disabled={remove.isPending}>
+                {remove.isPending ? 'Removing…' : 'Yes, remove'}
               </Button>
-            </li>
-          ))}
-        </ul>
+              <Button variant="secondary" onClick={() => setConfirming(false)}>
+                Cancel
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="secondary"
+              onClick={() => setConfirming(true)}
+              disabled={toRemove.length === 0}
+              className="self-start"
+            >
+              {toRemove.length === 0
+                ? 'Remove students'
+                : `Remove ${toRemove.length} student${toRemove.length > 1 ? 's' : ''}`}
+            </Button>
+          )}
+        </>
       )}
       {remove.isError && <FormError {...toFormError(remove.error)} />}
 
