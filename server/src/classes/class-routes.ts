@@ -22,7 +22,7 @@ import {
     getClassesSchema,
     setLessonReleaseSchema,
     getCoursesByClassSchema,
-    getLessonFromClassAndCourseSchema,
+    getLessonsOfCourseForClassSchema,
     updateClassSchema,
 } from "./class-route-schemas";
 import {
@@ -209,11 +209,11 @@ function getCoursesByClassRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-function getLessonByCourseAndClassRoute(app: FastifyInstance, pool: Pool) {
+function getLessonsOfCourseForClassRoute(app: FastifyInstance, pool: Pool) {
     app.get<{ Params: { classId: number; courseId: number } }>(
         "/api/classes/:classId/courses/:courseId/lessons",
         {
-            schema: getLessonFromClassAndCourseSchema,
+            schema: getLessonsOfCourseForClassSchema,
             onRequest: [
                 authenticate,
                 requirePasswordChanged,
@@ -283,7 +283,7 @@ export function registerClassRoutes(app: FastifyInstance, pool: Pool) {
     assignCoursesToClassRoute(app, pool);
     deleteCoursesFromClassRoute(app, pool);
     getCoursesByClassRoute(app, pool);
-    getLessonByCourseAndClassRoute(app, pool);
+    getLessonsOfCourseForClassRoute(app, pool);
     setLessonReleaseRoute(app, pool);
     editClassRoute(app, pool);
 }

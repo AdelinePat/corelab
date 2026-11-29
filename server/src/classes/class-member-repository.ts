@@ -81,7 +81,6 @@ export async function findUsersByClassId(
     return rows.map(toUserWithActiveFlag);
 }
 
-// TODO : test this method
 export async function findClassIdByUserId(
     db: Queryable,
     userId: number,
@@ -92,7 +91,6 @@ export async function findClassIdByUserId(
     return rows.length > 0 ? rows[0].class_id : null;
 }
 
-// TODO : test this method
 export async function findClassIdsByUserIds(
     db: Queryable,
     userIds: Set<number>,

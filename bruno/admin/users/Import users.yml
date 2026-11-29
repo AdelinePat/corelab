@@ -1,0 +1,57 @@
+info:
+  name: Import users
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/users/import"
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - fixtures/import-users.csv
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        function checkBodyResponse() {
+            test("Response is an array", () => {
+                expect(body).to.be.an("array");
+            });
+
+            test("Every user has a numeric ID", () => {
+                body.forEach(user => {
+                    expect(user).to.have.property("id");
+                    expect(user.id).to.be.a("number");
+                });
+            });
+        }
+
+        if (res.getStatus() === 201) {
+          const userIds = body.createdUsers.map(user => user.id);
+          const studentIds = userIds.slice(0, 8);
+          const adminIds = userIds.slice(8, 10);
+          bru.setEnvVar("userIds", JSON.stringify(userIds), {
+            persist: true
+          });
+          bru.setEnvVar("studentIds", JSON.stringify(studentIds), {
+            persist: true
+          });
+          bru.setEnvVar("adminIds", JSON.stringify(adminIds), {
+            persist: true
+          });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

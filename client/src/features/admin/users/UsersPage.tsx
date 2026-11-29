@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { Spinner } from '@/components/Spinner'
 import { ImportUsersCard } from './ImportUsersCard'
@@ -25,7 +26,9 @@ export function UsersPage() {
     <section className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-semibold">Manage users</h1>
-        <p className="mt-1 text-slate-600">Every account of Corelab. Add students and admins with a CSV file.</p>
+        <p className="mt-1 text-slate-600">
+          Every account of Corelab. Add students and admins with a CSV file. Click a student to see their progress.
+        </p>
       </div>
 
       <ImportUsersCard />
@@ -85,7 +88,20 @@ export function UsersPage() {
                 {shown.map((user) => (
                   <tr key={user.id} className="border-b border-slate-200">
                     <td className="py-2 pr-4 font-medium">
-                      {user.lastname} {user.firstname}
+                      {/* a student has a progress page: one click from the list */}
+                      {user.role === 'student' ? (
+                        <Link
+                          to={`/admin/students/${user.id}`}
+                          className="text-primary underline-offset-2 hover:underline"
+                          aria-label={`See the progress of ${user.firstname} ${user.lastname}`}
+                        >
+                          {user.lastname} {user.firstname}
+                        </Link>
+                      ) : (
+                        <>
+                          {user.lastname} {user.firstname}
+                        </>
+                      )}
                     </td>
                     <td className="py-2 pr-4">{user.email}</td>
                     <td className="py-2">

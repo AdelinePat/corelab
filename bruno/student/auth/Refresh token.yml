@@ -1,0 +1,35 @@
+info:
+  name: Refresh token
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{baseUrl}}/{{authUrl}}/refresh"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        console.log("Refresh status:", res.getStatus());
+        console.log("Refresh response:", body);
+
+        if (res.getStatus() === 200 && body?.accessToken) {
+          bru.setEnvVar("accessToken", body.accessToken, {
+            persist: true
+          });
+
+          console.log("Access token successfully updated.");
+        } else {
+          console.log("Failed to refresh access token.");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

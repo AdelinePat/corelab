@@ -80,6 +80,8 @@ export async function softDeleteLessonInDb(
     return result.affectedRows > 0;
 }
 
+// every lesson of a course that is not archived, in their order
+// (same position: the oldest lesson first, so the order never changes between two calls)
 export async function listLessonSummariesByCourse(
     db: Queryable,
     courseId: number,
@@ -87,7 +89,7 @@ export async function listLessonSummariesByCourse(
     const sql = `SELECT id, course_id, title, \`position\`
         FROM lessons 
         WHERE course_id = ? AND deleted_at IS NULL 
-        ORDER BY \`position\` ASC`;
+        ORDER BY \`position\` ASC, id ASC`;
     const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId]);
 
     return rows.map(toLesson);

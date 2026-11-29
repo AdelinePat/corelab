@@ -8,12 +8,13 @@ import { McqPage } from '@/features/exams/McqPage'
 import { McqResultPage } from '@/features/exams/McqResultPage'
 import { GradesPage } from '@/features/grades/GradesPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
-import { AdminHomePage } from '@/features/admin/AdminHomePage'
+import { AdminDashboardPage } from '@/features/admin/dashboard/AdminDashboardPage'
 import { UsersPage } from '@/features/admin/users/UsersPage'
 import { ClassListPage } from '@/features/admin/classes/ClassListPage'
 import { ClassPage } from '@/features/admin/classes/ClassPage'
 import { CoursesPage } from '@/features/admin/courses/CoursesPage'
 import { CourseAdminPage } from '@/features/admin/courses/CourseAdminPage'
+import { LessonAdminPage } from '@/features/admin/lessons/LessonAdminPage'
 import { McqsPage } from '@/features/admin/mcqs/McqsPage'
 import { ClassProgressPage } from '@/features/admin/progress/ClassProgressPage'
 import { StudentProgressPage } from '@/features/admin/progress/StudentProgressPage'
@@ -51,12 +52,13 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole role="admin" />,
             children: [
-              { path: '/admin', element: <AdminHomePage /> },
+              { path: '/admin', element: <AdminDashboardPage /> },
               { path: '/admin/users', element: <UsersPage /> },
               { path: '/admin/classes', element: <ClassListPage /> },
               { path: '/admin/classes/:classId', element: <ClassPage /> },
               { path: '/admin/courses', element: <CoursesPage /> },
               { path: '/admin/courses/:courseId', element: <CourseAdminPage /> },
+              { path: '/admin/courses/:courseId/lessons/:lessonId', element: <LessonAdminPage /> },
               { path: '/admin/mcqs', element: <McqsPage /> },
               { path: '/admin/progress', element: <ClassProgressPage /> },
               { path: '/admin/students/:userId', element: <StudentProgressPage /> },

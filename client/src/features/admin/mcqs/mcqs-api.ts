@@ -18,6 +18,14 @@ export function getMcq(examId: number): Promise<McqWithAnswers> {
   return apiRequest<McqWithAnswers>(`/api/exams/${examId}`)
 }
 
+// GET /api/lessons/:lessonId/exam → the current version of the lesson's MCQ, with the answers.
+// 404 = this lesson has no MCQ yet (not an error for the page)
+export type LessonMcq = ApiResponse<'/api/lessons/{lessonId}/exam', 'get'>
+
+export function getLessonMcq(lessonId: number): Promise<LessonMcq> {
+  return apiRequest<LessonMcq>(`/api/lessons/${lessonId}/exam`)
+}
+
 // POST /api/lessons/:lessonId/exam/import (multipart: title, passThreshold, file) → 201.
 // A new import on a lesson that has an MCQ creates a NEW version (the old attempts keep theirs).
 // 422: invalid CSV (details [{ line, message }]) or threshold above the number of questions.

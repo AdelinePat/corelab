@@ -122,6 +122,17 @@ async function createLessonWithExam(courseId: number) {
     return { lessonId, examId };
 }
 
+async function markAsRead(
+    userId: number,
+    lessonId: number,
+    readAt = new Date("2030-01-05T10:00:00Z"),
+) {
+    await connection.execute(
+        "INSERT INTO lesson_reads (user_id, lesson_id, read_at) VALUES (?, ?, ?)",
+        [userId, lessonId, readAt],
+    );
+}
+
 async function archive(table: "lessons" | "courses" | "users", id: number) {
     await connection.execute(
         `UPDATE ${table} SET deleted_at = NOW() WHERE id = ?`,
@@ -163,7 +174,7 @@ describe("findStudentCourseCounts", () => {
         ]);
     });
 
-    it("should only count the lessons that have an exam", async () => {
+    it("should count the lessons without exam too, passed once marked as read", async () => {
         // Arrange
         const userId = await createStudent();
         const classId = await createClassWith(userId);
@@ -173,15 +184,61 @@ describe("findStudentCourseCounts", () => {
             classId,
             new Set([courseId]),
         );
-        await createLessonWithExam(courseId);
-        await createLesson(courseId); // no exam: cannot be passed, so it does not count
+        await createLessonWithExam(courseId); // not passed
+        const read = await createLesson(courseId); // no exam, read
+        await createLesson(courseId); // no exam, not read
+        await markAsRead(userId, read);
 
         // Act
         const counts = await findStudentCourseCounts(connection, classId, null);
 
         // Assert
         expect(counts).toHaveLength(1);
-        expect(counts[0].total).toBe(1);
+        expect(counts[0]).toMatchObject({ passed: 1, total: 3 });
+    });
+
+    it("should not count a read when the lesson has an exam: only the exam counts", async () => {
+        // Arrange: read before an exam was added to the lesson
+        const userId = await createStudent();
+        const classId = await createClassWith(userId);
+        const courseId = await createCourse();
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId]),
+        );
+        const { lessonId } = await createLessonWithExam(courseId);
+        await markAsRead(userId, lessonId);
+
+        // Act
+        const counts = await findStudentCourseCounts(connection, classId, null);
+
+        // Assert
+        expect(counts[0]).toMatchObject({ passed: 0, total: 1 });
+    });
+
+    it("should count the reads of each student separately", async () => {
+        // Arrange
+        const me = await createStudent("A", "Me");
+        const other = await createStudent("B", "Other");
+        const classId = await createClassWith(me, other);
+        const courseId = await createCourse();
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId]),
+        );
+        const lessonId = await createLesson(courseId);
+        await markAsRead(other, lessonId);
+
+        // Act
+        const counts = await findStudentCourseCounts(connection, classId, null);
+
+        // Assert: ordered by lastname, A then B
+        expect(counts.map((c) => [c.userId, c.passed])).toEqual([
+            [me, 0],
+            [other, 1],
+        ]);
     });
 
     it("should not count an archived lesson, even when the student passed it", async () => {
@@ -361,13 +418,13 @@ describe("findStudentCourseCounts", () => {
         expect(counts[0].total).toBe(2);
     });
 
-    it("should still list a course without countable lessons, with 0 passed out of 0", async () => {
+    it("should still list a course without lessons with 0 out of 0, and count a lesson without exam", async () => {
         // Arrange
         const userId = await createStudent();
         const classId = await createClassWith(userId);
         const emptyCourse = await createCourse("Empty");
         const noExamCourse = await createCourse("No exam");
-        await createLesson(noExamCourse); // a lesson, but no exam
+        await createLesson(noExamCourse); // a lesson, but no exam: counted, not read
         await assignCoursesToClassInDb(
             connection,
             classId,
@@ -380,7 +437,7 @@ describe("findStudentCourseCounts", () => {
         // Assert
         expect(counts.map((c) => [c.courseId, c.passed, c.total])).toEqual([
             [emptyCourse, 0, 0],
-            [noExamCourse, 0, 0],
+            [noExamCourse, 0, 1],
         ]);
     });
 
@@ -572,7 +629,10 @@ describe("findLessonProgress", () => {
             lessonId,
             title: "Lesson one",
             position: expect.any(Number),
+            hasExam: true,
             passed: false,
+            readAt: null,
+            maxScore: 100, // addExam: max_score 100
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,
@@ -782,7 +842,7 @@ describe("findLessonProgress", () => {
         });
     });
 
-    it("should skip archived lessons and lessons without exam, and order by position", async () => {
+    it("should skip archived lessons, keep lessons without exam, and order by position", async () => {
         // Arrange
         const userId = await createStudent();
         const classId = await createClassWith(userId);
@@ -793,7 +853,7 @@ describe("findLessonProgress", () => {
             new Set([courseId]),
         );
         const first = await createLessonWithExam(courseId);
-        await createLesson(courseId); // no exam
+        const noExam = await createLesson(courseId); // no exam: listed too
         const archived = await createLessonWithExam(courseId);
         await archive("lessons", archived.lessonId);
         const last = await createLessonWithExam(courseId);
@@ -809,6 +869,7 @@ describe("findLessonProgress", () => {
         // Assert
         expect(lines.map((line) => line.lesson.lessonId)).toEqual([
             first.lessonId,
+            noExam,
             last.lessonId,
         ]);
     });
@@ -926,5 +987,112 @@ describe("findLessonProgress", () => {
 
         // Assert
         expect(lines).toEqual([]);
+    });
+});
+
+describe("findLessonProgress and mark as read", () => {
+    async function setup() {
+        const userId = await createStudent();
+        const classId = await createClassWith(userId);
+        const courseId = await createCourse();
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId]),
+        );
+        return { userId, classId, courseId };
+    }
+
+    it("should give a lesson without exam, not read yet, as not passed", async () => {
+        // Arrange
+        const { userId, classId, courseId } = await setup();
+        const lessonId = await createLesson(courseId, "Reading only");
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson).toEqual({
+            lessonId,
+            title: "Reading only",
+            position: expect.any(Number),
+            hasExam: false,
+            passed: false,
+            readAt: null,
+            maxScore: null,
+            attemptCount: 0,
+            bestScore: null,
+            latestAttempt: null,
+        });
+    });
+
+    it("should give a lesson without exam marked as read as passed, with the read date", async () => {
+        // Arrange
+        const { userId, classId, courseId } = await setup();
+        const lessonId = await createLesson(courseId);
+        await markAsRead(userId, lessonId, new Date("2030-01-05T10:00:00Z"));
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson).toMatchObject({
+            hasExam: false,
+            passed: true,
+            readAt: new Date("2030-01-05T10:00:00Z"),
+        });
+    });
+
+    it("should ignore a read on a lesson that has an exam", async () => {
+        // Arrange
+        const { userId, classId, courseId } = await setup();
+        const { lessonId } = await createLessonWithExam(courseId);
+        await markAsRead(userId, lessonId);
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson).toMatchObject({ hasExam: true, passed: false, readAt: null });
+    });
+
+    it("should ignore the reads of other students", async () => {
+        // Arrange
+        const { userId, classId, courseId } = await setup();
+        const other = await createStudent();
+        const lessonId = await createLesson(courseId);
+        await markAsRead(other, lessonId);
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson).toMatchObject({ passed: false, readAt: null });
+    });
+});
+
+describe("findLessonProgress maxScore", () => {
+    it("should give the points of the current version of the exam", async () => {
+        // Arrange: v1 has 100 points, v2 (current) has 5
+        const userId = await createStudent();
+        const classId = await createClassWith(userId);
+        const courseId = await createCourse();
+        await assignCoursesToClassInDb(
+            connection,
+            classId,
+            new Set([courseId]),
+        );
+        const lessonId = await createLesson(courseId);
+        await addExam(lessonId, 1);
+        await connection.execute(
+            "INSERT INTO exams (lesson_id, version, title, pass_threshold, max_score) VALUES (?, 2, 'exam', 3, 5)",
+            [lessonId],
+        );
+
+        // Act
+        const lines = await findLessonProgress(connection, userId, classId, courseId);
+
+        // Assert
+        expect(lines[0].lesson.maxScore).toBe(5);
     });
 });

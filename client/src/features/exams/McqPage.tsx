@@ -7,7 +7,7 @@ import { Spinner } from '@/components/Spinner'
 import { formatPoints } from '@/lib/format'
 import { toFormError } from '@/features/auth/error-message'
 import type { StudentExam } from '@/types/student'
-import { buildSubmission, countAnswered, toggleChoice, type Answers } from './mcq-answers'
+import { answerRecap, buildSubmission, countAnswered, toggleChoice, type Answers } from './mcq-answers'
 import { shuffleChoices } from './mcq-shuffle'
 import { useMyLessonExam, useSubmitExam } from './use-exam'
 
@@ -51,6 +51,7 @@ function McqForm({ exam, courseId, lessonId }: McqFormProps) {
   const answered = countAnswered(data, answers)
   const unanswered = questions.length - answered
   const ticked = answers[question.questionId] ?? []
+  const isLast = current === questions.length - 1
 
   function send() {
     submit.mutate(
@@ -131,16 +132,50 @@ function McqForm({ exam, courseId, lessonId }: McqFormProps) {
             })}
           </fieldset>
 
+          {/* last question: a recap of every answer before sending. One click goes back to a question */}
+          {isLast && (
+            <section aria-labelledby="recap-title" className="flex flex-col gap-2 rounded-md border border-slate-200 bg-slate-50 p-4 text-sm">
+              <h2 id="recap-title" className="font-semibold">
+                Before you submit · {answered} of {questions.length} answered
+              </h2>
+              <ol className="flex flex-col gap-1">
+                {answerRecap(data, answers).map((line) => (
+                  <li key={line.index}>
+                    <button
+                      type="button"
+                      onClick={() => setCurrent(line.index)}
+                      className="flex w-full items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-white"
+                    >
+                      <span className="w-8 text-slate-500">{line.index + 1}.</span>
+                      <span className="min-w-0 flex-1 truncate">{line.prompt}</span>
+                      {line.answered ? (
+                        <span className="font-medium text-emerald-800">
+                          ✓ Answered ({line.tickedCount} ticked)
+                        </span>
+                      ) : (
+                        <span className="font-medium text-orange-800">✗ Not answered</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {/* "Submit" only on the last question: before that, the student goes on with "Next" */}
           <div className="mt-2 flex flex-wrap gap-3">
             <Button variant="secondary" disabled={current === 0} onClick={() => setCurrent(current - 1)}>
               ← Previous
             </Button>
-            <Button variant="secondary" disabled={current === questions.length - 1} onClick={() => setCurrent(current + 1)}>
-              Next →
-            </Button>
-            <Button className="ml-auto" disabled={submit.isPending} onClick={onSubmitClick}>
-              {submit.isPending ? 'Sending…' : 'Submit my answers'}
-            </Button>
+            {isLast ? (
+              <Button className="ml-auto" disabled={submit.isPending} onClick={onSubmitClick}>
+                {submit.isPending ? 'Sending…' : 'Submit my answers'}
+              </Button>
+            ) : (
+              <Button className="ml-auto" onClick={() => setCurrent(current + 1)}>
+                Next →
+              </Button>
+            )}
           </div>
         </div>
 

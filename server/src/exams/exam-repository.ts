@@ -219,16 +219,29 @@ export async function findExams(
     lessonId: number | null,
 ): Promise<ExamListItem[]> {
     const lessonFilter = lessonId === null ? "" : "AND e.lesson_id = ? ";
-    const sql =
-        "SELECT e.id, e.lesson_id, e.version, e.title, e.pass_threshold, e.created_at, " +
-        "l.course_id, l.title AS lesson_title, " +
-        "(SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count, " +
-        "e.version = (SELECT MAX(e2.version) FROM exams e2 WHERE e2.lesson_id = e.lesson_id) AS is_current " +
-        "FROM exams e " +
-        "INNER JOIN lessons l ON l.id = e.lesson_id " +
-        "WHERE l.deleted_at IS NULL " +
-        lessonFilter +
-        "ORDER BY l.course_id, l.`position`, e.lesson_id, e.version DESC";
+
+    const sql = ` SELECT
+                    e.id,
+                    e.lesson_id,
+                    e.version,
+                    e.title,
+                    e.pass_threshold,
+                    e.max_score,
+                    e.created_at,
+                    l.course_id,
+                    l.title AS lesson_title,
+                    (SELECT COUNT(*)
+                        FROM questions q
+                        WHERE q.exam_id = e.id)
+                        AS question_count,
+                    e.version = (SELECT MAX(e2.version)
+                        FROM exams e2
+                        WHERE e2.lesson_id = e.lesson_id) AS is_current
+                    FROM exams e
+                    INNER JOIN lessons l
+                        ON l.id = e.lesson_id
+                    WHERE l.deleted_at IS NULL ${lessonFilter}
+                    ORDER BY l.course_id, l.\`position\`, e.lesson_id, e.version DESC`;
     const params = lessonId === null ? [] : [lessonId];
     const [rows] = await db.execute<RowDataPacket[]>(sql, params);
 

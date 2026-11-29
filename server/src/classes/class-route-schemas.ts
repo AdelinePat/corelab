@@ -123,10 +123,11 @@ export const getCoursesByClassSchema = routeSchema({
     },
 });
 
-export const getLessonFromClassAndCourseSchema = routeSchema({
+export const getLessonsOfCourseForClassSchema = routeSchema({
     tags: [tag],
-    summary: "List lessons in a class course",
-    description: "Returns the lessons of a course available to a classroom.",
+    summary: "Get lessons of a course for a class",
+    description:
+        "Returns the lessons of a course assigned to a classroom, with their release date for this classroom.",
     roles: [Role.Admin],
     params: classAndCourseIdParamsSchema,
     response: {

@@ -16,6 +16,7 @@ import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
+import { registerLessonReadRoutes } from "./progress/lesson-read-routes";
 import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import {
@@ -86,6 +87,7 @@ async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
     registerLessonRoutes(api, pool, mongoDb);
     registerExamRoutes(api, pool);
     registerProgressRoutes(api, pool);
+    registerLessonReadRoutes(api, pool);
     registerNotificationRoutes(api);
 }
 function registerFrontStatic(app: FastifyInstance) {

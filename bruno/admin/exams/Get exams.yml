@@ -1,0 +1,40 @@
+info:
+  name: Get exams
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/api/exams?lessonId={{lessonId}}"
+  params:
+    - name: lessonId
+      value: "{{lessonId}}"
+      type: query
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // Stores every class id, and the first one becomes the current classId.
+        // (The route answers 200, the old script waited for 201 and never ran.)
+        if (res.getStatus() === 200 && body.length > 1) {
+          const examIds = body.map(item => item.examId);
+
+          bru.setEnvVar("examIds", JSON.stringify(examIds), {
+            persist: true
+          });
+
+          bru.setEnvVar("examId", classIds[examIds.length -1], {
+            persist: true
+          });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

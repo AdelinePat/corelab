@@ -21,6 +21,8 @@ export function toCourseLessonProgress(
     row: RowDataPacket,
 ): CourseLessonProgress {
     const attemptCount = Number(row.attempt_count ?? 0); // NULL: no attempt at all
+    const hasExam = Boolean(row.has_exam); // EXISTS gives 0 / 1
+    const readAt: Date | null = row.read_at ?? null; // NULL: not marked as read
 
     return {
         courseId: row.course_id,
@@ -28,7 +30,12 @@ export function toCourseLessonProgress(
             lessonId: row.lesson_id,
             title: row.title,
             position: row.position,
-            passed: Boolean(row.passed), // MySQL stores booleans as 0 / 1, NULL without attempt
+            hasExam,
+            // with an exam: MySQL stores booleans as 0 / 1, NULL without attempt.
+            // without exam: done once marked as read
+            passed: hasExam ? Boolean(row.passed) : readAt !== null,
+            readAt: hasExam ? null : readAt,
+            maxScore: row.max_score === null ? null : Number(row.max_score), // NULL: no exam
             attemptCount,
             bestScore: attemptCount > 0 ? Number(row.best_score) : null,
             latestAttempt:

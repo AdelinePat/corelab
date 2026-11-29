@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { ApiError } from '@/lib/api-client'
 import type { AdminUser } from '@/types/admin'
-import { fromLocalInput, memberProblemLines, studentsNotInClass, toLocalInput } from './class-helpers'
+import {
+  fromLocalInput,
+  keepExisting,
+  memberProblemLines,
+  studentsNotInClass,
+  toggleAll,
+  toggleId,
+  toLocalInput,
+} from './class-helpers'
 
 function student(id: number, firstname: string): AdminUser {
   return { id, firstname, lastname: 'Doe', email: `${firstname}@x.fr`, role: 'student' }
@@ -47,5 +55,45 @@ describe('release date input', () => {
 
   it('should refuse a value that is not a date', () => {
     expect(fromLocalInput('not a date')).toBeNull()
+  })
+})
+
+describe('toggleId', () => {
+  it('should add an id that is not ticked yet', () => {
+    expect(toggleId([1, 2], 3)).toEqual([1, 2, 3])
+  })
+
+  it('should remove an id that is already ticked', () => {
+    expect(toggleId([1, 2, 3], 2)).toEqual([1, 3])
+  })
+
+  it('should return a new array (React needs it to see the change)', () => {
+    const ids = [1]
+    expect(toggleId(ids, 2)).not.toBe(ids)
+    expect(ids).toEqual([1])
+  })
+})
+
+describe('toggleAll', () => {
+  it('should tick everything when nothing is ticked', () => {
+    expect(toggleAll([], [1, 2, 3])).toEqual([1, 2, 3])
+  })
+
+  it('should tick everything when only some are ticked', () => {
+    expect(toggleAll([2], [1, 2, 3])).toEqual([1, 2, 3])
+  })
+
+  it('should untick everything when everything is ticked', () => {
+    expect(toggleAll([3, 1, 2], [1, 2, 3])).toEqual([])
+  })
+
+  it('should give an empty list when there is nothing to tick', () => {
+    expect(toggleAll([], [])).toEqual([])
+  })
+})
+
+describe('keepExisting', () => {
+  it('should drop the ticked ids that are no longer in the list', () => {
+    expect(keepExisting([1, 2, 5], [1, 2, 3])).toEqual([1, 2])
   })
 })

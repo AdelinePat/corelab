@@ -12,6 +12,7 @@ import {
     CourseSchema,
     CourseWithLessonsSchema,
 } from "./course-types";
+import { LessonSchema } from "../lessons/lesson-types";
 
 const tag = "Courses";
 
@@ -56,6 +57,7 @@ export const getStudentCourseByIdSchema = routeSchema({
     response: {
         200: CourseWithLessonsSchema,
         400: ErrorResponseSchema,
+        404: ErrorResponseSchema, // no class, unknown course, or course not assigned to the class
     },
 });
 
@@ -68,5 +70,19 @@ export const createCourseSchema = routeSchema({
     response: {
         201: CourseSchema,
         400: ErrorResponseSchema,
+    },
+});
+
+export const getCourseLessonsSchema = routeSchema({
+    tags: [tag],
+    summary: "List the lessons of a course",
+    description:
+        "Every lesson of a course that is not archived, sorted by position. No class needed (so no release date).",
+    roles: [Role.Admin],
+    params: CourseParamsSchema,
+    response: {
+        200: z.array(LessonSchema),
+        400: ErrorResponseSchema,
+        404: ErrorResponseSchema,
     },
 });

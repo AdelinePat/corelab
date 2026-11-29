@@ -1,5 +1,5 @@
-import type { RowDataPacket } from 'mysql2/promise';
-import type { ExamListItem, ExamQuestion, ExamSummary } from './exam-types';
+import type { RowDataPacket } from "mysql2/promise";
+import type { ExamListItem, ExamQuestion, ExamSummary } from "./exam-types";
 
 // database row (snake_case) -> object used in the code (camelCase)
 export function toExamSummary(row: RowDataPacket): ExamSummary {
@@ -9,7 +9,7 @@ export function toExamSummary(row: RowDataPacket): ExamSummary {
         version: row.version,
         title: row.title,
         passThreshold: row.pass_threshold,
-        maxScore: row.max_score
+        maxScore: Number(row.max_score),
     };
 }
 
@@ -47,4 +47,3 @@ export function toExamQuestions(rows: RowDataPacket[]): ExamQuestion[] {
 
     return [...questions.values()];
 }
-

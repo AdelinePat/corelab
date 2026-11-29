@@ -13,6 +13,7 @@ import {
     listStudentCourses,
     studentListCourseLessons,
     setLessonRelease,
+    listCourseLessons,
 } from "../../src/courses/course-service";
 
 import {
@@ -33,7 +34,10 @@ import {
     deleteLessonRelease,
 } from "../../src/courses/class-course-repository";
 
-import { findLessonById } from "../../src/lessons/lesson-repository";
+import {
+    findLessonById,
+    listLessonSummariesByCourse,
+} from "../../src/lessons/lesson-repository";
 import { LessonNotFoundError } from "../../src/lessons/lesson-error";
 
 import {
@@ -88,6 +92,7 @@ vi.mock("../../src/courses/class-course-repository", () => ({
 
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
+    listLessonSummariesByCourse: vi.fn(),
 }));
 
 vi.mock("../../src/classes/class-member-repository", () => ({
@@ -922,5 +927,55 @@ describe("setLessonRelease", () => {
         await expect(
             setLessonRelease(pool, classId, lessonId, releaseDate),
         ).rejects.toBe(error);
+    });
+});
+
+describe("listCourseLessons", () => {
+    it("should return the lessons of the course when the course exists", async () => {
+        // Arrange
+        const lessons: Lesson[] = [
+            { id: 1, courseId: 3, title: "First", position: 1 },
+            { id: 2, courseId: 3, title: "Second", position: 2 },
+        ];
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(3));
+        vi.mocked(listLessonSummariesByCourse).mockResolvedValue(lessons);
+
+        // Act
+        const result = await listCourseLessons(pool, 3);
+
+        // Assert
+        expect(listLessonSummariesByCourse).toHaveBeenCalledWith(pool, 3);
+        expect(result).toEqual(lessons);
+    });
+
+    it("should return an empty list for a course without lessons", async () => {
+        // Arrange
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(3));
+        vi.mocked(listLessonSummariesByCourse).mockResolvedValue([]);
+
+        // Act & Assert
+        await expect(listCourseLessons(pool, 3)).resolves.toEqual([]);
+    });
+
+    it("should throw CourseNotFoundError and not read the lessons when the course does not exist", async () => {
+        // Arrange
+        vi.mocked(findCourseById).mockResolvedValue(null);
+
+        // Act & Assert
+        await expect(listCourseLessons(pool, INEXISTANT_ID)).rejects.toBeInstanceOf(CourseNotFoundError);
+        expect(listLessonSummariesByCourse).not.toHaveBeenCalled();
+    });
+
+    it("should not need a class (no class lookup at all)", async () => {
+        // Arrange
+        vi.mocked(findCourseById).mockResolvedValue(buildCourse(3));
+        vi.mocked(listLessonSummariesByCourse).mockResolvedValue([]);
+
+        // Act
+        await listCourseLessons(pool, 3);
+
+        // Assert
+        expect(findClassById).not.toHaveBeenCalled();
+        expect(findClassIdByUserId).not.toHaveBeenCalled();
     });
 });
