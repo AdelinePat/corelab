@@ -9,6 +9,7 @@ import { McqResultPage } from '@/features/exams/McqResultPage'
 import { GradesPage } from '@/features/grades/GradesPage'
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { AdminHomePage } from '@/features/admin/AdminHomePage'
+import { UsersPage } from '@/features/admin/users/UsersPage'
 import { AppLayout } from './layouts/AppLayout'
 import { HomeRedirect, PublicOnly, RequireAuth, RequireRole } from './guards'
 import { NotFoundPage } from './NotFoundPage'
@@ -42,7 +43,10 @@ export const router = createBrowserRouter([
           },
           {
             element: <RequireRole role="admin" />,
-            children: [{ path: '/admin', element: <AdminHomePage /> }],
+            children: [
+              { path: '/admin', element: <AdminHomePage /> },
+              { path: '/admin/users', element: <UsersPage /> },
+            ],
           },
         ],
       },
