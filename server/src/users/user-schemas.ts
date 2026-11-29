@@ -4,7 +4,7 @@ import { z } from "zod";
 import { ErrorResponseSchema } from "../api-documentation/error-response-schema";
 import { bufferSchema } from "../api-documentation/route-schemas";
 import { UserSchema } from "./user-types";
-
+import { UserWithActiveFlagSchema } from "./user-types";
 const tag = "Users";
 
 export const importUsersBodySchema = z.strictObject({
@@ -25,7 +25,7 @@ export const listUsersSchema = routeSchema({
     roles: [Role.Admin],
     querystring: ListUsersQuerySchema,
     response: {
-        204: z.null(),
+        200: z.array(UserWithActiveFlagSchema),
         400: ErrorResponseSchema,
     },
 });
