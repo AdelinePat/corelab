@@ -51,6 +51,7 @@ function McqForm({ exam, courseId, lessonId }: McqFormProps) {
   const answered = countAnswered(data, answers)
   const unanswered = questions.length - answered
   const ticked = answers[question.questionId] ?? []
+  const isLast = current === questions.length - 1
 
   function send() {
     submit.mutate(
@@ -131,16 +132,20 @@ function McqForm({ exam, courseId, lessonId }: McqFormProps) {
             })}
           </fieldset>
 
+          {/* "Submit" only on the last question: before that, the student goes on with "Next" */}
           <div className="mt-2 flex flex-wrap gap-3">
             <Button variant="secondary" disabled={current === 0} onClick={() => setCurrent(current - 1)}>
               ← Previous
             </Button>
-            <Button variant="secondary" disabled={current === questions.length - 1} onClick={() => setCurrent(current + 1)}>
-              Next →
-            </Button>
-            <Button className="ml-auto" disabled={submit.isPending} onClick={onSubmitClick}>
-              {submit.isPending ? 'Sending…' : 'Submit my answers'}
-            </Button>
+            {isLast ? (
+              <Button className="ml-auto" disabled={submit.isPending} onClick={onSubmitClick}>
+                {submit.isPending ? 'Sending…' : 'Submit my answers'}
+              </Button>
+            ) : (
+              <Button className="ml-auto" onClick={() => setCurrent(current + 1)}>
+                Next →
+              </Button>
+            )}
           </div>
         </div>
 
