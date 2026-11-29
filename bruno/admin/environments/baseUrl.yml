@@ -1,0 +1,49 @@
+name: baseUrl
+variables:
+  - name: baseUrl
+    value: http://localhost:3000
+    description: base server url
+  - name: courseUrl
+    value: api/courses
+  - name: authUrl
+    value: api/auth
+  - name: classeUrl
+    value: api/classes
+  - name: lessonUrl
+    value: api/lessons
+  - name: classId
+    value:
+      type: number
+      data: "2"
+  - name: courseId
+    value:
+      type: number
+      data: "1"
+  - name: lessonId
+    value:
+      type: number
+      data: "3"
+  - name: userIds
+    value: "[1,2,3,4,5,6,7,8,9,10,11,12]"
+  - name: studentIds
+    value: "[2,3,4,5,6,7,8,9,10]"
+  - name: adminIds
+    value: "[1,11,12]"
+  - name: examId
+    value:
+      type: number
+      data: "2"
+  - name: lessonContentUpdatedAt
+    value: 2026-11-29T13:06:51.354Z
+  - secret: true
+    name: accessToken
+  - name: classIds
+    value: "[1,2]"
+  - name: studentId
+    value:
+      type: number
+      data: "2"
+  - name: adminId
+    value:
+      type: number
+      data: "1"
