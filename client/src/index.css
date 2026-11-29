@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Corelab palette: bg-primary, text-tangerine, border-jade... */
+@theme {
+  --color-primary: #0F6B78;   /* Ocean Teal: main colour, white text is fine on it */
+  --color-primary-dark: #0B525C;
+  --color-jade: #00A683;      /* white text only on large titles */
+  --color-citron: #EEE8A9;    /* dark text only */
+  --color-sky: #95E1EF;       /* accent 1, dark text only */
+  --color-tangerine: #FE8E3D; /* accent 2, dark text only */
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

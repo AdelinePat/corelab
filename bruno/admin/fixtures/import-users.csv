@@ -1,0 +1,11 @@
+lastname;firstname;email;dateOfBirth;role
+Martin;Lucas;lucas.martin@example.com;2003-04-15;student
+Bernard;Emma;emma.bernard@example.com;2004-08-22;student
+Dubois;Hugo;hugo.dubois@example.com;2002-11-09;student
+Thomas;Lea;lea.thomas@example.com;2005-01-30;student
+Robert;Nathan;nathan.robert@example.com;2003-06-17;student
+Petit;Louis;louis.petit@example.com;2002-09-25;student
+Durand;Manon;manon.durand@example.com;2005-12-03;student
+Moreau;Ines;ines.moreau@example.com;2004-05-28;student
+Leroy;Gabriel;gabriel.leroy@example.com;2003-07-19;admin
+Richard;Chloe;chloe.richard@example.com;2004-03-12;admin

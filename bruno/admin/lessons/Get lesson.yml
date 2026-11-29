@@ -1,0 +1,27 @@
+info:
+  name: Get lesson
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/{{lessonUrl}}/{{lessonId}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // Stores the content version: "Update lesson content" needs it to detect concurrent edits.
+        if (res.getStatus() === 200 && body.content.updatedAt) {
+          bru.setEnvVar("lessonContentUpdatedAt", body.content.updatedAt, { persist: true });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: true

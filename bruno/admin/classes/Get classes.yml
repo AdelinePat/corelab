@@ -1,0 +1,36 @@
+info:
+  name: Get classes
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/{{classeUrl}}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const body = res.getBody();
+
+        // Stores every class id, and the first one becomes the current classId.
+        // (The route answers 200, the old script waited for 201 and never ran.)
+        if (res.getStatus() === 200 && body.length > 0) {
+          const classIds = body.map(item => item.id);
+
+          bru.setEnvVar("classIds", JSON.stringify(classIds), {
+            persist: true
+          });
+
+          bru.setEnvVar("classId", classIds[classIds.length -1], {
+            persist: true
+          });
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

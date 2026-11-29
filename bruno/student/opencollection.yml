@@ -1,0 +1,52 @@
+opencollection: 1.0.0
+
+info:
+    name: corelab student
+config:
+    proxy:
+        inherit: true
+        config:
+            protocol: http
+            hostname: ""
+            port: ""
+            auth:
+                username: ""
+                password: ""
+            bypassProxy: ""
+
+request:
+    auth:
+        type: bearer
+        token: "{{accessToken}}"
+    scripts:
+        - type: before-request
+          code: |-
+              // Refreshes the access token when it is missing, expired, or expires within 30 seconds.
+              // Skips the auth requests themselves, otherwise they would call each other forever.
+              const name = req.getName();
+              if (name === "Login" || name === "Refresh token") return;
+
+              function secondsLeft(token) {
+                try {
+                  const payload = JSON.parse(
+                    Buffer.from(token.split(".")[1], "base64url").toString("utf8")
+                  );
+                  return payload.exp - Date.now() / 1000;
+                } catch {
+                  return -1; // not a valid JWT: treat as expired
+                }
+              }
+
+              const token = bru.getEnvVar("accessToken");
+
+              if (!token || secondsLeft(token) < 30) {
+                await bru.runRequest("auth/Refresh token"); // the request's path in the collection, e.g. "auth/Refresh token"
+                // the refreshed token is now in the environment; apply it to the request that is about to be sent
+                req.setHeader("Authorization", `Bearer ${bru.getEnvVar("accessToken")}`);
+              }
+bundled: false
+extensions:
+    bruno:
+        ignore:
+            - node_modules
+            - .git

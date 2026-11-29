@@ -1,0 +1,26 @@
+info:
+  name: Submit exam
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/api/me/exams/{{examId}}/submit"
+  body:
+    type: json
+    data: |-
+      {
+        "answers": [
+          { "questionId": 1, "choiceIds": [1] }
+        ]
+      }
+      // questionId and choiceIds come from "Get my exam".
+      // Choice ids must be unique inside one answer. Add one object per question.
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

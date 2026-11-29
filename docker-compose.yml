@@ -1,0 +1,84 @@
+services:
+  mongo-db:
+    image: mongo:9.0.4@sha256:dc28ed5a9d0fc616903c3f463bb1e53b92b49f441721b91926e87d90bf957ce8
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD}
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
+    volumes:
+      - type: volume
+        source: lessons-data
+        target: /data/db
+      - type: bind
+        source: ./mongo-db-init.js
+        target: /docker-entrypoint-initdb.d/mongo-init.js
+        read_only: true
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  sql-db:
+    image: mysql:9.7.2-oraclelinux9@sha256:e2fa358a74ac81148e7e27d9433e4c0ab62133de8ea4428b4f39a51a4ba7d07f
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - type: volume
+        source: mysql-data
+        target: /var/lib/mysql
+      - type: bind
+        source: ./init.sql
+        target: /docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  client:
+    build:
+      context: ./client
+      dockerfile: ../Dockerfile
+    depends_on:
+      - server
+    environment:
+      CLIENT_PORT: ${CLIENT_PORT}
+      SERVER_PORT: ${SERVER_PORT}
+    command: ["npm", "run", "dev"]
+
+  server:
+    build:
+      context: ./server
+      dockerfile: ../Dockerfile
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${SERVER_PORT}
+      JWT_SECRET: ${JWT_SECRET}
+      MYSQL_HOST: sql-db
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MONGO_HOST: mongo-db
+      MONGO_USER: ${MONGO_USER}
+      MONGO_PASSWORD: ${MONGO_PASSWORD}
+      MONGO_DB_LESSONS: ${MONGO_DB_LESSONS}
+    depends_on:
+      mongo-db:
+        condition: service_healthy
+      sql-db:
+        condition: service_healthy
+    command: ["npm", "run", "dev"]
+
+volumes:
+  lessons-data:
+  mysql-data:

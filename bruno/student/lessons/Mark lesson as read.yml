@@ -1,0 +1,16 @@
+info:
+    name: Mark lesson as read
+    type: http
+    seq: 2
+
+http:
+    method: POST
+    url: "{{baseUrl}}/api/me/lessons/{{lessonId}}/read"
+    auth: inherit
+
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: false

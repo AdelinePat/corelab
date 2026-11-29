@@ -1,0 +1,54 @@
+name: Shared tests
+
+on:
+    workflow_call:
+
+permissions:
+    contents: read
+
+# shared by both jobs, dummy values only
+env:
+    COMPOSE_FILE: docker-compose.yml # ignore the dev override
+    SERVER_PORT: 3000
+    CLIENT_PORT: 5173
+    JWT_SECRET: ci-only-secret
+    MONGO_INITDB_ROOT_USERNAME: root
+    MONGO_INITDB_ROOT_PASSWORD: ci-root-pass
+    MONGO_USER: app
+    MONGO_PASSWORD: ci-app-pass
+    MONGO_DB_LESSONS: lessons
+    MYSQL_ROOT_PASSWORD: ci-root-pass
+    MYSQL_DATABASE: app
+    MYSQL_USER: app
+    MYSQL_PASSWORD: ci-app-pass
+
+jobs:
+    server:
+        runs-on: self-hosted
+        env:
+            COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-server
+        steps:
+            - uses: docker/setup-compose-action@v1
+            - uses: actions/checkout@v5
+            - run: docker compose up -d --build --wait server
+            - run: docker compose exec -T server npm run typecheck
+            - run: docker compose exec -T server npm run test
+            - run: docker compose exec -T server npm run test:integration
+            - if: failure()
+              run: docker compose logs
+            - if: always()
+              run: docker compose down -v
+
+    client:
+        runs-on: self-hosted
+        env:
+            COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-client
+        steps:
+            - uses: docker/setup-compose-action@v1
+            - uses: actions/checkout@v5
+            - run: docker compose build client
+            - run: docker compose run --rm -T --no-deps client npm run lint
+            - run: docker compose run --rm -T --no-deps client npm test
+            - run: docker compose run --rm -T --no-deps client npm run build
+            - if: always()
+              run: docker compose down -v
