@@ -21,3 +21,13 @@ export function buildSubmission(exam: StudentExam, answers: Answers): SubmittedA
     choiceIds: answers[question.questionId] ?? [],
   }))
 }
+
+export type RecapLine = { index: number; prompt: string; answered: boolean; tickedCount: number }
+
+// the recap shown before sending: every question, in the order the student saw them
+export function answerRecap(exam: StudentExam, answers: Answers): RecapLine[] {
+  return exam.questions.map((question, index) => {
+    const tickedCount = (answers[question.questionId] ?? []).length
+    return { index, prompt: question.prompt, answered: tickedCount > 0, tickedCount }
+  })
+}
