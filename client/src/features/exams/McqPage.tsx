@@ -6,17 +6,38 @@ import { FormError } from '@/components/FormError'
 import { Spinner } from '@/components/Spinner'
 import { formatPoints } from '@/lib/format'
 import { toFormError } from '@/features/auth/error-message'
+import type { StudentExam } from '@/types/student'
 import { buildSubmission, countAnswered, toggleChoice, type Answers } from './mcq-answers'
+import { shuffleChoices } from './mcq-shuffle'
 import { useMyLessonExam, useSubmitExam } from './use-exam'
 
-// take the MCQ of a lesson, one question at a time
+// take the MCQ of a lesson: loads it, then shows the form
 export function McqPage() {
   const params = useParams()
   const courseId = Number(params.courseId)
   const lessonId = Number(params.lessonId)
-  const navigate = useNavigate()
   const exam = useMyLessonExam(lessonId)
+
+  if (exam.isPending) return <Spinner label="Loading the MCQ…" />
+  if (exam.isError) {
+    return <ErrorState error={exam.error} notFoundText="This lesson has no MCQ, or it is not open to you yet." />
+  }
+  // key: another MCQ version = a new form (new order, no ticks kept)
+  return <McqForm key={exam.data.examId} exam={exam.data} courseId={courseId} lessonId={lessonId} />
+}
+
+type McqFormProps = { exam: StudentExam; courseId: number; lessonId: number }
+
+// one question at a time
+function McqForm({ exam, courseId, lessonId }: McqFormProps) {
+  const navigate = useNavigate()
   const submit = useSubmitExam()
+
+  // The choices are mixed ONCE, when the form appears (the function given to
+  // useState runs only the first time). If the MCQ is loaded again in the
+  // background (a notification reloads the student data), the order does not
+  // move under the student's eyes. A new attempt = a new order.
+  const [data] = useState(() => shuffleChoices(exam))
 
   // the page's memory: which choices are ticked, which question is shown,
   // and whether the "unanswered questions" warning is open
@@ -24,12 +45,6 @@ export function McqPage() {
   const [current, setCurrent] = useState(0)
   const [confirming, setConfirming] = useState(false)
 
-  if (exam.isPending) return <Spinner label="Loading the MCQ…" />
-  if (exam.isError) {
-    return <ErrorState error={exam.error} notFoundText="This lesson has no MCQ, or it is not open to you yet." />
-  }
-
-  const data = exam.data // from here on the MCQ is loaded
   const { questions } = data
   if (questions.length === 0) return <p className="text-slate-600">This MCQ has no question yet.</p>
   const question = questions[current]
@@ -68,7 +83,7 @@ export function McqPage() {
         <div className="flex min-w-0 flex-1 flex-col gap-5 rounded-lg border border-slate-200 bg-white p-6 sm:p-8">
           <div className="flex flex-wrap items-baseline gap-3">
             <h1 className="text-2xl font-semibold">{data.title}</h1>
-            <p className="ml-auto text-sm text-slate-600">Pass with {formatPoints(data.passThreshold, data.maxScore)} correct answers</p>
+            <p className="ml-auto text-sm text-slate-600">Pass with {formatPoints(data.passThreshold, data.maxScore)} points</p>
           </div>
 
           {/* one button per question: shows where you are and what is answered */}
@@ -150,8 +165,8 @@ export function McqPage() {
           <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">
             <p className="font-semibold">How it is scored</p>
             <p className="mt-1">
-              Each question is worth the same. A correct ticked answer gives part of the point, but a wrong ticked answer
-              gives 0 for the whole question: tick only what you are sure of.
+              Each question is worth 1 point. A correct ticked answer gives part of the point, but a wrong ticked answer
+              gives 0 for the whole question: tick only what you are sure of. The answers are shown in a random order.
             </p>
           </div>
         </aside>

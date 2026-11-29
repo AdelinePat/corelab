@@ -15,8 +15,8 @@ function lessonDetail(lesson: LessonWithStatus): string {
     return lesson.status === 'read' ? 'No MCQ · marked as read' : 'No MCQ · mark it as read once you are done'
   }
   if (!lesson.progress || lesson.progress.bestScore === null) return 'MCQ not taken yet'
-  const { bestScore, bestMaxScore, attemptCount } = lesson.progress
-  return `Best MCQ score: ${formatPoints(bestScore, bestMaxScore)} correct answers · ${attemptCount} attempt(s)`
+  const { bestScore, maxScore, attemptCount } = lesson.progress
+  return `Best MCQ score: ${formatPoints(bestScore, maxScore)} points · ${attemptCount} attempt(s)`
 }
 
 const ACTION_LABEL = { passed: 'Review lesson', read: 'Review lesson', failed: 'Retry', available: 'Start lesson' } as const

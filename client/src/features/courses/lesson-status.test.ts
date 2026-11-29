@@ -9,7 +9,7 @@ function lesson(id: number, position: number, availableFrom: string | null = nul
 }
 
 function progress(lessonId: number, passed: boolean, attemptCount: number): LessonProgress {
-  return { lessonId, title: '', position: 0, passed, attemptCount, bestScore: null, bestMaxScore: null, latestAttempt: null }
+  return { lessonId, title: '', position: 0, passed, attemptCount, bestScore: null, latestAttempt: null }
 }
 
 // a lesson without MCQ, as the server sends it once "mark as read" is merged

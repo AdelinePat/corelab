@@ -80,7 +80,7 @@ export function LessonPage() {
               <>
                 <p className="text-slate-700">
                   {exam.data.title} · {exam.data.questions.length} questions · pass with{' '}
-                  {formatPoints(exam.data.passThreshold, exam.data.maxScore)} correct answers
+                  {formatPoints(exam.data.passThreshold, exam.data.maxScore)} points
                 </p>
                 <Link
                   to={`/courses/${courseId}/lessons/${lessonId}/mcq`}

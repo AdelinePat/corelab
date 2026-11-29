@@ -40,11 +40,11 @@ export function McqResultPage() {
         {result.score}
         <span className="text-2xl font-medium text-slate-500">/{result.maxScore}</span>
       </p>
-      <p className="-mt-3 text-sm text-slate-600">correct answers</p>
+      <p className="-mt-3 text-sm text-slate-600">points</p>
       <p className="text-slate-600">
         {result.passed
-          ? `Threshold: ${result.passThreshold} correct answers · You passed ${examTitle}.`
-          : `You need ${result.passThreshold} correct answers to unlock the next lesson.`}
+          ? `Threshold: ${result.passThreshold} points · You passed ${examTitle}.`
+          : `You need ${result.passThreshold} points out of ${result.maxScore} to unlock the next lesson.`}
       </p>
 
       {result.passed && nextLesson && (

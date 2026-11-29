@@ -31,7 +31,7 @@ function Line({ item }: { item: AppNotification }) {
         {passed ? 'PASSED' : 'FAILED'}
       </span>
       <p className="flex-1">
-        MCQ {passed ? 'passed' : 'not passed yet'}: {formatPoints(item.score, item.maxScore)} correct answers (threshold {item.passThreshold})
+        MCQ {passed ? 'passed' : 'not passed yet'}: {formatPoints(item.score, item.maxScore)} points (threshold {item.passThreshold})
       </p>
     </>
   )

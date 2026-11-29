@@ -34,7 +34,7 @@ export function CourseCard({ courseId, title }: CourseCardProps) {
         <p className="rounded-md border border-tangerine bg-tangerine/15 p-2 text-sm">
           <span className="font-semibold">Step failed:</span> {failed.title}
           {failed.progress?.bestScore != null && (
-            <> (best {formatPoints(failed.progress.bestScore, failed.progress.bestMaxScore)})</>
+            <> (best {formatPoints(failed.progress.bestScore, failed.progress.maxScore)})</>
           )}
         </p>
       ) : next ? (
