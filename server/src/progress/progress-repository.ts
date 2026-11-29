@@ -12,11 +12,12 @@ import {
 // passed / total per (student, course) for the students of a class.
 // userId null = every active student of the class, otherwise only that student.
 //
-// Counted lessons: not archived, in a not archived course, with at least one exam.
-// Passed: the student has a passed attempt on ANY version of the lesson's exam.
+// Counted lessons: not archived, in a not archived course (with or without exam).
+// Passed: lesson with an exam = a passed attempt on ANY version of its exam,
+//         lesson without exam = marked as read (lesson_reads).
 // Release dates are ignored on purpose (see progress-types.ts).
 //
-// LEFT JOINs: a course without countable lessons still gives a line (0 / 0),
+// LEFT JOINs: a course without lessons still gives a line (0 / 0),
 // and a student of a class without active course still gives ONE line with a
 // null course (the archived courses of a class never give a line).
 export async function findStudentCourseCounts(
@@ -38,6 +39,13 @@ export async function findStudentCourseCounts(
                             WHERE a.user_id = u.id
                                 AND e.lesson_id = l.id
                                 AND a.passed = TRUE
+                        ) OR (
+                            NOT EXISTS (SELECT 1 FROM exams e WHERE e.lesson_id = l.id)
+                            AND EXISTS (
+                                SELECT 1
+                                FROM lesson_reads r
+                                WHERE r.user_id = u.id AND r.lesson_id = l.id
+                            )
                         ) THEN 1 END) AS passed
                  FROM class_members cm
                     INNER JOIN users u
@@ -50,7 +58,6 @@ export async function findStudentCourseCounts(
                     LEFT JOIN lessons l
                         ON l.course_id = c.id
                         AND l.deleted_at IS NULL
-                        AND EXISTS (SELECT 1 FROM exams e WHERE e.lesson_id = l.id)
                  WHERE cm.class_id = ? AND (? IS NULL OR cm.user_id = ?)
                  GROUP BY u.id, u.firstname, u.lastname, c.id, c.title
                  ORDER BY u.lastname, u.firstname, u.id, c.id`;
@@ -67,6 +74,8 @@ export async function findStudentCourseCounts(
 // the same lessons as above, one line each, with the attempts of ONE student.
 // courseId null = every course of the class, otherwise only that course.
 //
+// has_exam: the lesson has at least one exam
+// read_at: when the student marked it as read (lessons without exam)
 // passed: any passed attempt, any version
 // bestScore: highest score over all attempts, all versions
 // latestAttempt: the most recent attempt (ties on the date: the highest id)
@@ -81,6 +90,8 @@ export async function findLessonProgress(
                     l.id AS lesson_id,
                     l.title,
                     l.position,
+                    EXISTS (SELECT 1 FROM exams e WHERE e.lesson_id = l.id) AS has_exam,
+                    r.read_at,
                     s.attempt_count,
                     s.best_score,
                     s.passed,
@@ -112,12 +123,14 @@ export async function findLessonProgress(
                             ORDER BY a2.submitted_at DESC, a2.id DESC
                             LIMIT 1
                         )
+                    LEFT JOIN lesson_reads r
+                        ON r.lesson_id = l.id AND r.user_id = ?
                  WHERE cc.class_id = ?
                     AND (? IS NULL OR c.id = ?)
-                    AND EXISTS (SELECT 1 FROM exams e WHERE e.lesson_id = l.id)
                  ORDER BY c.id, l.position, l.id`;
 
     const [rows] = await db.execute<RowDataPacket[]>(sql, [
+        userId,
         userId,
         userId,
         classId,

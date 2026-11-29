@@ -108,7 +108,9 @@ const courseProgress: CourseProgress = {
             lessonId: 11,
             title: "Lesson 1",
             position: 1,
+            hasExam: true,
             passed: true,
+            readAt: null,
             attemptCount: 2,
             bestScore: 80,
             latestAttempt: {
@@ -121,7 +123,21 @@ const courseProgress: CourseProgress = {
             lessonId: 12,
             title: "Lesson 2",
             position: 2,
+            hasExam: true,
             passed: false,
+            readAt: null,
+            attemptCount: 0,
+            bestScore: null,
+            latestAttempt: null,
+        },
+        {
+            // a lesson without exam, marked as read
+            lessonId: 13,
+            title: "Lesson 3",
+            position: 3,
+            hasExam: false,
+            passed: true,
+            readAt: new Date("2030-01-04T10:00:00Z"),
             attemptCount: 0,
             bestScore: null,
             latestAttempt: null,
@@ -142,6 +158,7 @@ const courseProgressJson = {
             },
         },
         courseProgress.lessons[1],
+        { ...courseProgress.lessons[2], readAt: "2030-01-04T10:00:00.000Z" },
     ],
 };
 

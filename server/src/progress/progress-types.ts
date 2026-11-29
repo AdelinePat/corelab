@@ -25,11 +25,15 @@ export const LatestAttemptSchema = z.strictObject({
 
 export type LatestAttempt = z.infer<typeof LatestAttemptSchema>;
 
+// passed: lesson with an exam = a passed attempt on any version,
+//         lesson without exam = marked as read (readAt not null)
 export const LessonProgressSchema = z.strictObject({
     lessonId: z.number().int(),
     title: z.string(),
     position: z.number().int(),
+    hasExam: z.boolean(),
     passed: z.boolean(),
+    readAt: z.date().nullable(), // only for a lesson without exam, null = not read yet
     attemptCount: z.number().int().min(0),
     bestScore: z.number().nullable(),
     latestAttempt: LatestAttemptSchema.nullable(),

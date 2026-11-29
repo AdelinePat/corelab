@@ -3267,7 +3267,10 @@ export interface paths {
                                 lessonId: number;
                                 title: string;
                                 position: number;
+                                hasExam: boolean;
                                 passed: boolean;
+                                /** Format: date-time */
+                                readAt: string | null;
                                 attemptCount: number;
                                 bestScore: number | null;
                                 latestAttempt: {
@@ -3493,7 +3496,10 @@ export interface paths {
                                     lessonId: number;
                                     title: string;
                                     position: number;
+                                    hasExam: boolean;
                                     passed: boolean;
+                                    /** Format: date-time */
+                                    readAt: string | null;
                                     attemptCount: number;
                                     bestScore: number | null;
                                     latestAttempt: {
@@ -3563,6 +3569,116 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/lessons/{lessonId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a lesson as read
+         * @description Marks a lesson without exam as read for the authenticated student. Marking it again keeps the first date. A lesson with an exam is done by passing its exam (422).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    lessonId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            lessonId: number;
+                            /** Format: date-time */
+                            readAt: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -4648,7 +4764,10 @@ export interface components {
                 lessonId: number;
                 title: string;
                 position: number;
+                hasExam: boolean;
                 passed: boolean;
+                /** Format: date-time */
+                readAt: string | null;
                 attemptCount: number;
                 bestScore: number | null;
                 latestAttempt: {
@@ -4690,7 +4809,10 @@ export interface components {
                     lessonId: number;
                     title: string;
                     position: number;
+                    hasExam: boolean;
                     passed: boolean;
+                    /** Format: date-time */
+                    readAt: string | null;
                     attemptCount: number;
                     bestScore: number | null;
                     latestAttempt: {

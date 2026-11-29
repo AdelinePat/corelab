@@ -9,10 +9,20 @@ function lesson(id: number, position: number, availableFrom: string | null = nul
 }
 
 function progress(lessonId: number, passed: boolean, attemptCount: number): LessonProgress {
-  return { lessonId, title: '', position: 0, passed, attemptCount, bestScore: null, latestAttempt: null }
+  return {
+    lessonId,
+    title: '',
+    position: 0,
+    hasExam: true,
+    passed,
+    readAt: null,
+    attemptCount,
+    bestScore: null,
+    latestAttempt: null,
+  }
 }
 
-// a lesson without MCQ, as the server sends it once "mark as read" is merged
+// a lesson without MCQ, as the server sends it
 function noExam(lessonId: number, readAt: string | null = null): LessonProgress {
   return { ...progress(lessonId, false, 0), hasExam: false, readAt }
 }
@@ -82,9 +92,8 @@ describe('lessonHasExam', () => {
     expect(lessonHasExam(noExam(1))).toBe(false)
   })
 
-  it('should say yes for a line without hasExam (old server) or with hasExam true', () => {
+  it('should say yes for a line with hasExam true', () => {
     expect(lessonHasExam(progress(1, false, 0))).toBe(true)
-    expect(lessonHasExam({ ...progress(1, false, 0), hasExam: true })).toBe(true)
   })
 })
 

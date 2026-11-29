@@ -135,6 +135,18 @@ CREATE TABLE exam_attempts (
     CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE RESTRICT
 );
 
+-- A student marked a lesson WITHOUT exam as read ("mark as read").
+-- A lesson with an exam is done when its exam is passed, it never gets a row here.
+-- One row per (student, lesson): the first read counts, marking again changes nothing.
+CREATE TABLE lesson_reads (
+    user_id   BIGINT UNSIGNED NOT NULL,
+    lesson_id BIGINT UNSIGNED NOT NULL,
+    read_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, lesson_id),
+    CONSTRAINT fk_lesson_reads_user   FOREIGN KEY (user_id)   REFERENCES users (id)   ON DELETE RESTRICT,
+    CONSTRAINT fk_lesson_reads_lesson FOREIGN KEY (lesson_id) REFERENCES lessons (id) ON DELETE RESTRICT
+);
+
 -- ---------------------------------------------------------------------
 -- refresh token
 -- stored for a longer period of time than access token

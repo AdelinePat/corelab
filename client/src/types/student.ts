@@ -17,12 +17,11 @@ export type CourseProgressSummary = ApiResponse<'/api/me/progress', 'get'>[numbe
 type ApiCourseProgress = ApiResponse<'/api/me/courses/{courseId}/progress', 'get'>
 type ApiLessonProgress = ApiCourseProgress['lessons'][number]
 
-// Fields the front is ready for but the server does not send yet (asked to Adeline).
-// They are optional: the pages work without them. Once the server sends them,
-// they appear in api.ts and these lines can be removed.
+// Field the front is ready for but the server does not send yet (asked to Adeline).
+// Optional: the pages work without it. Once the server sends it,
+// it appears in api.ts and these lines can be removed.
+// (hasExam and readAt are sent by the server since "mark as read")
 type NotSentYet = {
-  hasExam?: boolean // false = no MCQ: the student marks the lesson as read
-  readAt?: string | null // when the student marked it as read
   maxScore?: number // points of the MCQ, to show "5.5/10" instead of "5.5"
 }
 
