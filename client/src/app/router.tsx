@@ -12,6 +12,8 @@ import { AdminHomePage } from '@/features/admin/AdminHomePage'
 import { UsersPage } from '@/features/admin/users/UsersPage'
 import { ClassListPage } from '@/features/admin/classes/ClassListPage'
 import { ClassPage } from '@/features/admin/classes/ClassPage'
+import { CoursesPage } from '@/features/admin/courses/CoursesPage'
+import { CourseAdminPage } from '@/features/admin/courses/CourseAdminPage'
 import { AppLayout } from './layouts/AppLayout'
 import { HomeRedirect, PublicOnly, RequireAuth, RequireRole } from './guards'
 import { NotFoundPage } from './NotFoundPage'
@@ -50,6 +52,8 @@ export const router = createBrowserRouter([
               { path: '/admin/users', element: <UsersPage /> },
               { path: '/admin/classes', element: <ClassListPage /> },
               { path: '/admin/classes/:classId', element: <ClassPage /> },
+              { path: '/admin/courses', element: <CoursesPage /> },
+              { path: '/admin/courses/:courseId', element: <CourseAdminPage /> },
             ],
           },
         ],
