@@ -9,3 +9,10 @@ export type AdminUser = components['schemas']['User']
 
 // one problem found in an imported CSV file (422 details): the line and what is wrong
 export type ImportProblem = { line: number; message: string }
+
+// GET /api/classes, POST /api/classes, PUT /api/classes/:classId
+export type ClassRoom = components['schemas']['ClassRoom']
+
+// GET /api/classes/:classId → the class and its students (isActive false = archived account)
+export type ClassWithMembers = components['schemas']['ClassRoomAndMembers']
+export type ClassMember = ClassWithMembers['students'][number]
