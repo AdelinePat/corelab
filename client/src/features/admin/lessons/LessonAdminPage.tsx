@@ -5,6 +5,7 @@ import { ErrorState } from '@/components/ErrorState'
 import { Spinner } from '@/components/Spinner'
 import { EditLessonForm } from '../courses/EditLessonForm'
 import { LessonPreview } from '../courses/LessonPreview'
+import { LessonContentEditor } from '../lesson-editor/LessonContentEditor'
 import { useCourse, useCourseLessons } from '../courses/use-admin-courses'
 import { ImportMcqForm } from '../mcqs/ImportMcqForm'
 import { McqQuestionList } from '../mcqs/McqQuestionList'
@@ -22,6 +23,7 @@ export function LessonAdminPage() {
   const course = useCourse(courseId)
   const lessons = useCourseLessons(courseId)
   const [editing, setEditing] = useState(false)
+  const [editingContent, setEditingContent] = useState(false)
 
   if (course.isPending || lessons.isPending) return <Spinner label="Loading the lesson…" />
   if (course.isError) return <ErrorState error={course.error} notFoundText="This course does not exist." />
@@ -61,20 +63,33 @@ export function LessonAdminPage() {
               <span className="text-slate-500">{lesson.position}.</span> {lesson.title}
             </h1>
             <Button variant="secondary" onClick={() => setEditing(true)}>
-              Edit the lesson
+              Edit title &amp; position
             </Button>
           </div>
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+      {editingContent ? (
+        // full width while editing: the MCQ comes back when the admin saves or cancels
         <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 text-sm">
-          <h2 className="text-lg font-semibold">Content</h2>
-          <p className="text-slate-600">What the students see.</p>
-          <LessonPreview lessonId={lessonId} />
+          <h2 className="text-lg font-semibold">Edit the content</h2>
+          <LessonContentEditor lessonId={lessonId} onDone={() => setEditingContent(false)} />
         </section>
-        <McqSection lessonId={lessonId} lessonTitle={lesson.title} />
-      </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-[3fr_2fr]">
+          <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="flex-1 text-lg font-semibold">Content</h2>
+              <Button variant="secondary" onClick={() => setEditingContent(true)}>
+                Edit the content
+              </Button>
+            </div>
+            <p className="text-slate-600">What the students see.</p>
+            <LessonPreview lessonId={lessonId} />
+          </section>
+          <McqSection lessonId={lessonId} lessonTitle={lesson.title} />
+        </div>
+      )}
     </section>
   )
 }
