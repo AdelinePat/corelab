@@ -113,6 +113,10 @@ flowchart LR
     RP --> G[(MongoDB)]
 ```
 
+#### Server architecture
+
+![Server architecture](docs/architecture/server-architecture-diagram.png)
+
 ### Client
 
 ```
@@ -123,6 +127,10 @@ client/src/
   lib/                   API client, query client, helpers
   types/                 shared types
 ```
+
+#### Client architecture
+
+![Client architecture](docs/architecture/client-architecture-diagram.png)
 
 ### Design notes
 
