@@ -91,7 +91,7 @@ async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db, mai
     registerLessonRoutes(api, pool, mongoDb);
     registerLessonDuplicateRoutes(api, pool, mongoDb);
     registerLessonDraftRoutes(api, pool, mongoDb);
-    registerExamRoutes(api, pool);
+    registerExamRoutes(api, pool, mail);
     registerExamHistoryRoutes(api, pool);
     registerProgressRoutes(api, pool);
     registerLessonReadRoutes(api, pool);
@@ -116,8 +116,8 @@ export function buildApp(
     pool: Pool,
     mongoDb: Db,
     config: Pick<RamConfig, "jwt">,
-    mail: MailContext = NO_MAIL,
     logger = true,
+    mail: MailContext = NO_MAIL,
 ) {
     const app = Fastify({
         logger,
