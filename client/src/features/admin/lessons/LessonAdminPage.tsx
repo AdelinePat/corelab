@@ -6,6 +6,7 @@ import { Spinner } from '@/components/Spinner'
 import { EditLessonForm } from '../courses/EditLessonForm'
 import { LessonPreview } from '../courses/LessonPreview'
 import { LessonContentEditor } from '../lesson-editor/LessonContentEditor'
+import { useLessonDraft } from '../lesson-editor/use-lesson-draft'
 import { useCourse, useCourseLessons } from '../courses/use-admin-courses'
 import { ImportMcqForm } from '../mcqs/ImportMcqForm'
 import { McqQuestionList } from '../mcqs/McqQuestionList'
@@ -23,6 +24,7 @@ export function LessonAdminPage() {
   const lessonId = Number(params.lessonId)
   const course = useCourse(courseId)
   const lessons = useCourseLessons(courseId)
+  const draft = useLessonDraft(lessonId) // only to say "a draft is waiting": the editor loads it itself
   const [editing, setEditing] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [editingContent, setEditingContent] = useState(false)
@@ -87,10 +89,15 @@ export function LessonAdminPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="flex-1 text-lg font-semibold">Content</h2>
               <Button variant="secondary" onClick={() => setEditingContent(true)}>
-                Edit the content
+                {draft.data ? 'Continue the draft' : 'Edit the content'}
               </Button>
             </div>
             <p className="text-slate-600">What the students see.</p>
+            {draft.data && (
+              <p className="rounded-md bg-sky/20 px-3 py-2 text-slate-800">
+                A draft with unpublished changes is waiting: the students do not see it yet.
+              </p>
+            )}
             <LessonPreview lessonId={lessonId} />
           </section>
           <McqSection lessonId={lessonId} lessonTitle={lesson.title} />
