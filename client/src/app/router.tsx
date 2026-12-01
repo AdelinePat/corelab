@@ -1,5 +1,7 @@
 import { createBrowserRouter } from 'react-router'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { CourseListPage } from '@/features/courses/CourseListPage'
 import { CoursePage } from '@/features/courses/CoursePage'
@@ -28,8 +30,13 @@ import { NotFoundPage } from './NotFoundPage'
 export const router = createBrowserRouter([
   {
     element: <PublicOnly />,
-    children: [{ path: '/login', element: <LoginPage /> }],
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+    ],
   },
+  // the email link: open to everybody, logged in or not (it starts its own session)
+  { path: '/set-password', element: <SetPasswordPage /> },
   {
     element: <RequireAuth />, // everything below needs a logged-in user
     children: [

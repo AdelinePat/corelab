@@ -10,6 +10,7 @@ export type AuthContextValue = {
   user: AuthUser | null
   login: (email: string, password: string) => Promise<AuthUser>
   changePassword: (currentPassword: string, newPassword: string) => Promise<AuthUser>
+  setPassword: (token: string, newPassword: string) => Promise<AuthUser> // with the link of an email
   logout: () => Promise<void>
 }
 

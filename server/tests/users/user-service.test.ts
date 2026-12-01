@@ -16,12 +16,20 @@ import argon2 from "argon2";
 import { Role } from "../../src/users/user-types";
 import RamError from "../../src/errors/ram-error";
 import { UsersDoesNotExistError } from "../../src/users/user-error";
+import { sendPasswordLink } from "../../src/auth/password-link-service";
+import { InviteStatus, PasswordTokenPurpose } from "../../src/auth/password-token-types";
+import { FakeMailer } from "../helpers/fake-mailer";
 
 vi.mock("../../src/users/user-repository", () => ({
     createUsers: vi.fn(),
     findUserById: vi.fn(),
     findUsers: vi.fn(),
 }));
+vi.mock("../../src/auth/password-link-service", () => ({
+    sendPasswordLink: vi.fn(),
+}));
+
+const mail = new FakeMailer().context(); // the link sender is mocked: nothing is really sent
 
 describe("importUsersFromCsv", () => {
     const mandatoryHeader = "lastname;firstname;email;dateOfBirth";
@@ -38,6 +46,7 @@ describe("importUsersFromCsv", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(sendPasswordLink).mockResolvedValue(InviteStatus.Sent);
     });
 
     it("should throw ValidationFailed with the row errors when the CSV is invalid", async () => {
@@ -46,7 +55,7 @@ describe("importUsersFromCsv", () => {
         const fakePool = {} as Pool; // never reached: the service stops before the DB
 
         // Act & Assert
-        await expect(importUsersFromCsv(fakePool, csv)).rejects.toMatchObject({
+        await expect(importUsersFromCsv(fakePool, csv, mail)).rejects.toMatchObject({
             code: ErrorCode.ValidationFailed,
             details: expect.any(Array),
         });
@@ -57,33 +66,78 @@ describe("importUsersFromCsv", () => {
         vi.mocked(createUsers).mockResolvedValue(VALID_CREATED_USERS);
 
         // Act
-        const result = await importUsersFromCsv({} as Pool, VALID_CSV);
+        const result = await importUsersFromCsv({} as Pool, VALID_CSV, mail);
 
         // Assert
         expect(result).toEqual({
             importedCount: 2,
             createdUsers: VALID_CREATED_USERS,
+            invites: [
+                { userId: 1, email: "alice@example.com", status: InviteStatus.Sent },
+                { userId: 2, email: "bob@example.com", status: InviteStatus.Sent },
+            ],
         });
     });
 
-    it("should hash the password when building the records", async () => {
+    it("should give every user a random password that nobody can guess", async () => {
         // Arrange
         vi.mocked(createUsers).mockResolvedValue([]);
 
         // Act
-        await importUsersFromCsv({} as Pool, VALID_CSV);
+        await importUsersFromCsv({} as Pool, VALID_CSV, mail);
         const records = vi.mocked(createUsers).mock.calls[0][1];
 
         // Assert
         expect(records).toHaveLength(2);
+        expect(records[0].passwordHash).not.toBe(records[1].passwordHash);
         for (const record of records) {
-            const tempPassword = `${record.firstname.slice(0, 1).toUpperCase()}${record.lastname.toLowerCase()}-2000-01-01`;
-
-            expect(record.passwordHash).not.toBe(tempPassword);
-            expect(await argon2.verify(record.passwordHash, tempPassword)).toBe(
-                true,
-            );
+            expect(record.passwordHash.startsWith("$argon2")).toBe(true);
+            // the old guessable formula "Flastname-YYYY-MM-DD" does not work any more
+            const oldDefault = `${record.firstname.slice(0, 1).toUpperCase()}${record.lastname.toLowerCase()}-2000-01-01`;
+            expect(await argon2.verify(record.passwordHash, oldDefault)).toBe(false);
         }
+    });
+
+    it("should send an invitation to every created user, after the users are saved", async () => {
+        // Arrange
+        vi.mocked(createUsers).mockResolvedValue(VALID_CREATED_USERS);
+
+        // Act
+        await importUsersFromCsv({} as Pool, VALID_CSV, mail);
+
+        // Assert
+        expect(sendPasswordLink).toHaveBeenCalledTimes(2);
+        expect(sendPasswordLink).toHaveBeenCalledWith(expect.anything(), mail, 1, PasswordTokenPurpose.Invite);
+        expect(sendPasswordLink).toHaveBeenCalledWith(expect.anything(), mail, 2, PasswordTokenPurpose.Invite);
+        const savedFirst = vi.mocked(createUsers).mock.invocationCallOrder[0];
+        expect(vi.mocked(sendPasswordLink).mock.invocationCallOrder[0]).toBeGreaterThan(savedFirst);
+    });
+
+    it("should not fail the import when an email cannot be sent, and say which one failed", async () => {
+        // Arrange
+        vi.mocked(createUsers).mockResolvedValue(VALID_CREATED_USERS);
+        vi.mocked(sendPasswordLink)
+            .mockResolvedValueOnce(InviteStatus.Failed)
+            .mockResolvedValueOnce(InviteStatus.Sent);
+
+        // Act
+        const result = await importUsersFromCsv({} as Pool, VALID_CSV, mail);
+
+        // Assert
+        expect(result.importedCount).toBe(2);
+        expect(result.invites).toEqual([
+            { userId: 1, email: "alice@example.com", status: InviteStatus.Failed },
+            { userId: 2, email: "bob@example.com", status: InviteStatus.Sent },
+        ]);
+    });
+
+    it("should send no email when the users could not be saved", async () => {
+        // Arrange
+        vi.mocked(createUsers).mockRejectedValue(new Error("duplicate"));
+
+        // Act & Assert
+        await expect(importUsersFromCsv({} as Pool, VALID_CSV, mail)).rejects.toThrow("duplicate");
+        expect(sendPasswordLink).not.toHaveBeenCalled();
     });
 
     it("should pass the parsed fields and the role to createUsers", async () => {
@@ -91,7 +145,7 @@ describe("importUsersFromCsv", () => {
         vi.mocked(createUsers).mockResolvedValue([]);
 
         // Act
-        await importUsersFromCsv({} as Pool, VALID_CSV);
+        await importUsersFromCsv({} as Pool, VALID_CSV, mail);
         const records = vi.mocked(createUsers).mock.calls[0][1];
 
         // Assert
@@ -121,7 +175,7 @@ describe("importUsersFromCsv", () => {
         vi.mocked(createUsers).mockRejectedValue(conflict);
 
         // Act & Assert
-        await expect(importUsersFromCsv({} as Pool, VALID_CSV)).rejects.toBe(
+        await expect(importUsersFromCsv({} as Pool, VALID_CSV, mail)).rejects.toBe(
             conflict,
         );
     });

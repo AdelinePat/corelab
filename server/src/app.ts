@@ -7,6 +7,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import type { Pool } from "mysql2/promise";
 import { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
+import { NO_MAIL, type MailContext } from "./mail/mailer";
 import RamError from "./errors/ram-error";
 import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
 import { registerUserRoutes } from "./users/user-routes";
@@ -82,9 +83,9 @@ function registerSwagger(app: FastifyInstance) {
     app.register(swaggerUi, { routePrefix: "/api/docs" });
 }
 
-async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
-    registerAuthRoutes(api, pool);
-    registerUserRoutes(api, pool);
+async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db, mail: MailContext) {
+    registerAuthRoutes(api, pool, mail);
+    registerUserRoutes(api, pool, mail);
     registerClassRoutes(api, pool);
     registerCourseRoutes(api, pool);
     registerLessonRoutes(api, pool, mongoDb);
@@ -109,10 +110,13 @@ function registerFrontStatic(app: FastifyInstance) {
         return reply.sendFile("index.html");
     });
 }
+// config: only the JWT secret is read here. mail: the real mailer in server.ts; the tests
+// that do not send emails leave it out (NO_MAIL: every send fails, nothing is sent by mistake).
 export function buildApp(
     pool: Pool,
     mongoDb: Db,
-    config: RamConfig,
+    config: Pick<RamConfig, "jwt">,
+    mail: MailContext = NO_MAIL,
     logger = true,
 ) {
     const app = Fastify({
@@ -140,7 +144,7 @@ export function buildApp(
         registerFrontStatic(api)
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
-        registerRoutes(api, pool, mongoDb);
+        registerRoutes(api, pool, mongoDb, mail);
     });
 
     return app;

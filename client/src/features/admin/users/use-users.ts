@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { importUsers, listUsers, type RoleFilter } from './users-api'
+import { importUsers, listUsers, resendInvite, type RoleFilter } from './users-api'
 
 // every admin query key starts with 'admin': one invalidate reloads them all
 export function useUsers(role: RoleFilter) {
@@ -13,4 +13,9 @@ export function useImportUsers() {
     // new users: the lists (all, students, admins) are out of date
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'users'] }),
   })
+}
+
+// a new password link by email: nothing to reload, the page says if it left
+export function useResendInvite() {
+  return useMutation({ mutationFn: (userId: number) => resendInvite(userId) })
 }

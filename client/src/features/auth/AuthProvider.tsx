@@ -51,12 +51,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (email, password) => startSession(await authApi.login(email, password)),
       changePassword: async (currentPassword, newPassword) =>
         startSession(await authApi.changePassword(currentPassword, newPassword)),
+      // the link logs the user in: their new session replaces any other one in this browser
+      setPassword: async (token, newPassword) => {
+        queryClient.clear()
+        return startSession(await authApi.setPassword(token, newPassword))
+      },
       logout: async () => {
         await authApi.logout().catch(() => {}) // log out locally even if the server is unreachable
         endSession()
       },
     }),
-    [status, user, startSession, endSession],
+    [status, user, startSession, endSession, queryClient],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

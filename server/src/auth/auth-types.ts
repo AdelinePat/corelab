@@ -40,6 +40,28 @@ export const ChangePasswordBodySchema = z.strictObject({
 
 export type ChangePasswordBody = z.infer<typeof ChangePasswordBodySchema>;
 
+// Set password with the link of the email: the token replaces the current password
+export const SetPasswordBodySchema = z.strictObject({
+    token: z.string().regex(/^[a-f0-9]{64}$/), // what generateRawToken() makes
+    newPassword: z
+        .string()
+        .min(1)
+        .max(PASSWORD_MAX_LENGTH),
+});
+
+export type SetPasswordBody = z.infer<typeof SetPasswordBodySchema>;
+
+// Forgot password: only the email
+export const ForgotPasswordBodySchema = z.strictObject({
+    email: z
+        .string()
+        .min(1)
+        .max(EMAIL_MAX_LENGTH)
+        .regex(EMAIL_PATTERN),
+});
+
+export type ForgotPasswordBody = z.infer<typeof ForgotPasswordBodySchema>;
+
 // Authenticated user
 export const AuthenticatedUserSchema = UserSchema.extend({
     mustChangePassword: z.boolean(),

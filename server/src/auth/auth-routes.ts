@@ -1,7 +1,15 @@
 import type { Pool } from "mysql2/promise";
 import { type FastifyInstance } from "fastify";
-import type { LoginBody, SignToken, ChangePasswordBody } from "./auth-types";
-import { login, logout, refresh, changePassword } from "./auth-service";
+import type {
+    LoginBody,
+    SignToken,
+    ChangePasswordBody,
+    SetPasswordBody,
+    ForgotPasswordBody,
+} from "./auth-types";
+import { login, logout, refresh, changePassword, setPasswordWithLink } from "./auth-service";
+import { requestPasswordReset } from "./password-link-service";
+import type { MailContext } from "../mail/mailer";
 import {
     ACCESS_TOKEN_TTL,
     REFRESH_COOKIE_NAME,
@@ -13,6 +21,8 @@ import {
     logoutSchema,
     changePasswordSchema,
     refreshSchema,
+    setPasswordSchema,
+    forgotPasswordSchema,
 } from "./auth-schemas";
 import { toFastifyJsonSchema } from "../api-documentation/route-schemas";
 import { authResponseSchema } from "./auth-schemas";
@@ -119,7 +129,40 @@ function changePasswordRoute(
     );
 }
 
-export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
+// public: the link of the email proves who the user is (no authenticate)
+function setPasswordRoute(app: FastifyInstance, pool: Pool, signToken: SignToken) {
+    app.post<{ Body: SetPasswordBody }>(
+        "/api/auth/set-password",
+        { schema: setPasswordSchema },
+        async (request, reply) => {
+            const { token, newPassword } = request.body;
+
+            const { refreshToken, ...body } = await setPasswordWithLink(pool, signToken, token, newPassword);
+
+            // logged in at once, like after login
+            return reply
+                .setCookie(REFRESH_COOKIE_NAME, refreshToken, {
+                    ...REFRESH_COOKIE_OPTIONS,
+                    maxAge: REFRESH_COOKIE_MAX_AGE_S,
+                })
+                .code(200)
+                .send(body);
+        },
+    );
+}
+
+function forgotPasswordRoute(app: FastifyInstance, pool: Pool, mail: MailContext) {
+    app.post<{ Body: ForgotPasswordBody }>(
+        "/api/auth/forgot-password",
+        { schema: forgotPasswordSchema },
+        async (request, reply) => {
+            await requestPasswordReset(pool, mail, request.body.email);
+            return reply.code(204).send(); // the same answer, account or not
+        },
+    );
+}
+
+export function registerAuthRoutes(app: FastifyInstance, pool: Pool, mail: MailContext) {
     app.addSchema({
         ...toFastifyJsonSchema(authResponseSchema),
         $id: "LoginResponse",
@@ -131,4 +174,6 @@ export function registerAuthRoutes(app: FastifyInstance, pool: Pool) {
     logoutRoute(app, pool);
     refreshRoute(app, pool, signToken);
     changePasswordRoute(app, pool, signToken);
+    setPasswordRoute(app, pool, signToken);
+    forgotPasswordRoute(app, pool, mail);
 }

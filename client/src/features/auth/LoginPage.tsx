@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormError'
 import { TextField } from '@/components/TextField'
@@ -75,7 +75,12 @@ export function LoginPage() {
               {isSubmitting ? 'Logging in…' : 'Log in'}
             </Button>
           </form>
-          <p className="mt-6 text-sm text-slate-600">Forgot your password or no account? Ask your administrator.</p>
+          <p className="mt-6 text-sm text-slate-600">
+            <Link to="/forgot-password" className="text-primary underline">
+              Forgot your password?
+            </Link>{' '}
+            No account yet? Ask your administrator.
+          </p>
         </div>
       </section>
       <aside className="hidden w-[40%] flex-col justify-end bg-primary p-12 text-white lg:flex">

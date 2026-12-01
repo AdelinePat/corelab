@@ -28,3 +28,20 @@ export const PASSWORD_HINTS = [
   'one uppercase and one lowercase letter',
   'one digit and one special character',
 ]
+
+// the page of the email link: no current password, the link proves who it is
+export const setPasswordSchema = z
+  .object({
+    newPassword: z.string().min(1, 'Choose a password').max(1024),
+    confirmPassword: z.string().min(1, 'Type the password again'),
+  })
+  .refine((form) => form.newPassword === form.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'The two passwords are different',
+  })
+export type SetPasswordForm = z.infer<typeof setPasswordSchema>
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().min(1, 'Enter your email').max(255).email('Enter a valid email'),
+})
+export type ForgotPasswordForm = z.infer<typeof forgotPasswordSchema>

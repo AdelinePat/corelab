@@ -11,6 +11,7 @@ import {
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
+import { InviteStatus } from "../../src/auth/password-token-types";
 
 vi.mock("../../src/users/user-service", () => ({
     importUsersFromCsv: vi.fn(),
@@ -116,6 +117,7 @@ describe("POST /api/users/import", () => {
         const serviceResult = {
             importedCount: 1,
             createdUsers: [{ id: 1, email: "alice@example.com" }],
+            invites: [{ userId: 1, email: "alice@example.com", status: InviteStatus.Sent }],
         };
         vi.mocked(importUsersFromCsv).mockResolvedValue(serviceResult);
 
@@ -124,7 +126,7 @@ describe("POST /api/users/import", () => {
 
         // Assert
         expect(importUsersFromCsv).toHaveBeenCalledOnce();
-        expect(importUsersFromCsv).toHaveBeenCalledWith(expect.anything(), CSV);
+        expect(importUsersFromCsv).toHaveBeenCalledWith(expect.anything(), CSV, expect.anything());
         expect(response.statusCode).toBe(201);
         expect(response.json()).toEqual(serviceResult);
     });
@@ -134,6 +136,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockResolvedValue({
             importedCount: 0,
             createdUsers: [],
+            invites: [],
         });
         const csv = "lastname;firstname;email\nDupré;Amélie;amelie@example.com";
 
@@ -149,6 +152,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockResolvedValue({
             importedCount: 0,
             createdUsers: [],
+            invites: [],
         });
         // EF BB BF: 3 invisible bytes meaning "this file is UTF-8"
         const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
