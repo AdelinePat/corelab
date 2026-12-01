@@ -8,32 +8,9 @@ import { useLessonPreview, useUpdateLessonContent } from '../courses/use-admin-c
 import { autosaveText, startingPoint, type StartingPoint } from './draft-state'
 import { useDraftAutosave } from './use-draft-autosave'
 import { useDiscardDraft, useLessonDraft } from './use-lesson-draft'
-import { BlockFields } from './BlockFields'
-import { moveBlock, newBlock, toEditable, toLessonBlocks, updateBlock, type BlockKind, type EditableBlock } from './block-editing'
-
-// the kinds of block the admin can add (a "raw" block only comes from an imported lesson)
-const NEW_KINDS: { kind: Exclude<BlockKind, 'raw'>; label: string }[] = [
-  { kind: 'paragraph', label: 'Paragraph' },
-  { kind: 'heading', label: 'Heading' },
-  { kind: 'list', label: 'List' },
-  { kind: 'code', label: 'Code' },
-  { kind: 'image', label: 'Image' },
-  { kind: 'video', label: 'Video' },
-  { kind: 'iframe', label: 'Embed (iframe)' },
-  { kind: 'table', label: 'Table' },
-]
-
-const KIND_LABELS: Record<BlockKind, string> = {
-  paragraph: 'Paragraph',
-  heading: 'Heading',
-  list: 'List',
-  code: 'Code',
-  image: 'Image',
-  video: 'Video',
-  iframe: 'Embed (iframe)',
-  table: 'Table',
-  raw: 'Kept as imported',
-}
+import type { LessonBlock } from '@/types/lesson-content'
+import { RichTextEditor } from './RichTextEditor'
+import { blocksToDoc, docToBlocks } from './tiptap-convert'
 
 // "edit the content" mode of a lesson: loads the content and its draft, then hands them to the form.
 // The changes are saved as a draft while the admin types; the students see them only after "Publish".
@@ -60,12 +37,10 @@ type ContentFormProps = { lessonId: number; schemaVersion: number; start: Starti
 function ContentForm({ lessonId, schemaVersion, start, onDone }: ContentFormProps) {
   const publish = useUpdateLessonContent(lessonId)
   const discard = useDiscardDraft(lessonId)
-  // the editable copy, made ONCE from the draft (or the published content when there is no draft)
-  const [blocks, setBlocks] = useState<EditableBlock[]>(() => start.blocks.map(toEditable))
+  // what the editor holds, in the lesson format. Starts with the draft (or the published content)
+  // as the editor will give it back, so that just opening it is not seen as a change.
+  const [toSend, setToSend] = useState<LessonBlock[]>(() => docToBlocks(blocksToDoc(start.blocks)))
   const [showPreview, setShowPreview] = useState(false)
-  const [kindToAdd, setKindToAdd] = useState<Exclude<BlockKind, 'raw'>>('paragraph')
-
-  const toSend = toLessonBlocks(blocks)
   const autosave = useDraftAutosave({ lessonId, schemaVersion, base: start.base, blocks: toSend })
   const hasDraft = start.fromDraft || autosave.state.kind !== 'idle'
   const busy = publish.isPending || discard.isPending
@@ -120,75 +95,15 @@ function ContentForm({ lessonId, schemaVersion, start, onDone }: ContentFormProp
       )}
 
       <div className="rounded-md border border-sky bg-sky/20 p-3 text-sm text-slate-800">
-        <p className="font-medium">Formatting in the texts</p>
         <p>
-          <code>**bold**</code> · <code>*italic*</code> · <code>`code`</code> · <code>[text](https://link)</code> · a new line
-          = a line break. Write <code>\*</code> to show a real star. Empty blocks are not saved. Your changes are kept as a draft: the students see them only after “Publish”.
+          Write as in a document. Type <kbd className="rounded border border-slate-400 bg-white px-1">/</kbd> for the
+          list of blocks (headings, lists, code, image, video, table…). Videos, embedded pages and blocks kept as imported
+          are grey boxes: they can be moved or deleted, not edited.
         </p>
+        <p>Your changes are kept as a draft: the students see them only after “Publish”.</p>
       </div>
 
-      {blocks.length === 0 && <p className="text-slate-600">No block yet: add the first one below.</p>}
-
-      <ol className="flex flex-col gap-3">
-        {blocks.map((block, index) => (
-          <li key={block.key} className="rounded-md border border-slate-200 bg-white">
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm">
-              <span className="flex-1 font-medium">
-                {index + 1}. {KIND_LABELS[block.kind]}
-              </span>
-              <Button
-                variant="secondary"
-                className="px-2 py-1"
-                aria-label={`Move block ${index + 1} up`}
-                disabled={index === 0}
-                onClick={() => setBlocks(moveBlock(blocks, index, -1))}
-              >
-                ↑
-              </Button>
-              <Button
-                variant="secondary"
-                className="px-2 py-1"
-                aria-label={`Move block ${index + 1} down`}
-                disabled={index === blocks.length - 1}
-                onClick={() => setBlocks(moveBlock(blocks, index, 1))}
-              >
-                ↓
-              </Button>
-              <Button
-                variant="secondary"
-                className="px-2 py-1"
-                aria-label={`Delete block ${index + 1}`}
-                onClick={() => setBlocks(blocks.filter((other) => other.key !== block.key))}
-              >
-                Delete
-              </Button>
-            </div>
-            <div className="p-3">
-              <BlockFields block={block} onChange={(changed) => setBlocks(updateBlock(blocks, changed))} />
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex flex-wrap items-end gap-2 text-sm">
-        <label className="flex flex-col gap-1">
-          <span className="font-medium">New block</span>
-          <select
-            value={kindToAdd}
-            onChange={(event) => setKindToAdd(event.target.value as Exclude<BlockKind, 'raw'>)}
-            className="h-10 rounded-md border border-slate-400 bg-white px-2"
-          >
-            {NEW_KINDS.map((option) => (
-              <option key={option.kind} value={option.kind}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button variant="secondary" onClick={() => setBlocks([...blocks, newBlock(kindToAdd)])}>
-          + Add a block
-        </Button>
-      </div>
+      <RichTextEditor initialBlocks={start.blocks} onChange={setToSend} />
 
       <div className="flex flex-col gap-2">
         <Button variant="secondary" className="self-start" aria-expanded={showPreview} onClick={() => setShowPreview(!showPreview)}>

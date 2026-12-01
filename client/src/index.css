@@ -13,3 +13,65 @@
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
 }
+
+/* The lesson editor (TipTap): Tailwind resets headings, lists and tables, so they get their look back here */
+.lesson-editor {
+  @apply min-h-72 px-4 py-3 text-slate-900 outline-none;
+}
+.lesson-editor > * + * {
+  @apply mt-3;
+}
+.lesson-editor h1 {
+  @apply text-2xl font-semibold;
+}
+.lesson-editor h2 {
+  @apply text-xl font-semibold;
+}
+.lesson-editor h3 {
+  @apply text-lg font-semibold;
+}
+.lesson-editor h4,
+.lesson-editor h5,
+.lesson-editor h6 {
+  @apply font-semibold;
+}
+.lesson-editor ul {
+  @apply list-disc pl-6;
+}
+.lesson-editor ol {
+  @apply list-decimal pl-6;
+}
+.lesson-editor a {
+  @apply text-primary underline;
+}
+.lesson-editor code {
+  @apply rounded bg-slate-100 px-1 font-mono text-sm;
+}
+.lesson-editor pre {
+  @apply overflow-x-auto rounded-md bg-slate-900 p-3 font-mono text-sm text-slate-100;
+}
+.lesson-editor pre code {
+  @apply bg-transparent p-0 text-inherit;
+}
+.lesson-editor img {
+  @apply max-w-full rounded-md;
+}
+.lesson-editor table {
+  @apply w-full border-collapse;
+}
+.lesson-editor th,
+.lesson-editor td {
+  @apply border border-slate-300 p-2 align-top;
+}
+.lesson-editor th {
+  @apply bg-slate-100 text-left font-semibold;
+}
+.lesson-editor .selectedCell {
+  @apply bg-sky/30;
+}
+.lesson-editor [data-preserved-block] {
+  @apply rounded-md border border-dashed border-slate-400 bg-slate-50 px-3 py-2 text-sm text-slate-600;
+}
+.lesson-editor .ProseMirror-selectednode {
+  @apply outline-2 outline-primary;
+}

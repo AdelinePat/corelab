@@ -19,16 +19,26 @@ vi.mock('./use-lesson-draft', () => ({
   useSaveDraft: vi.fn(),
   useDiscardDraft: vi.fn(),
 }))
+// TipTap itself is tested through its converter (tiptap-convert.test.ts): here a simple
+// text field stands for it. It shows the text of the first paragraph, and gives back
+// one paragraph with what is typed.
+vi.mock('./RichTextEditor', () => ({
+  RichTextEditor: ({ initialBlocks, onChange }: { initialBlocks: LessonBlock[]; onChange: (blocks: LessonBlock[]) => void }) => {
+    const first = initialBlocks[0]
+    const start = first?.type === 'PARAGRAPH' && first.content.children[0]?.type === 'TEXT' ? first.content.children[0].text : ''
+    return (
+      <input
+        aria-label="Text"
+        defaultValue={start}
+        onChange={(event) =>
+          onChange(event.target.value === '' ? [] : [{ type: 'PARAGRAPH', content: { children: [{ type: 'TEXT', text: event.target.value }] } }])
+        }
+      />
+    )
+  },
+}))
 
 const paragraph = (text: string): LessonBlock => ({ type: 'PARAGRAPH', content: { children: [{ type: 'TEXT', text }] } })
-const nestedList: LessonBlock = {
-  type: 'LIST',
-  content: {
-    isOrdered: false,
-    items: [{ blocks: [paragraph('a'), { type: 'LIST', content: { isOrdered: false, items: [{ blocks: [paragraph('b')] }] } }] }],
-  },
-}
-
 const PUBLISHED_AT = '2026-11-29T10:00:00.000Z'
 const publish = vi.fn()
 const saveDraft = vi.fn()
@@ -69,63 +79,33 @@ beforeEach(() => {
 })
 
 describe('LessonContentEditor', () => {
-  it('should show every block of the lesson in a field, with its markup', () => {
-    setup([{ type: 'PARAGRAPH', content: { children: [{ type: 'BOLD', children: [{ type: 'TEXT', text: 'PHP' }] }] } }])
-    expect(screen.getByLabelText('Text')).toHaveValue('**PHP**')
+  it('should open the editor on the published content', () => {
+    setup([paragraph('Hello')])
+    expect(screen.getByLabelText('Text')).toHaveValue('Hello')
   })
 
   it('should publish the WHOLE content with the version it started from, then delete the draft', async () => {
-    const { onDone } = setup([paragraph('Hello'), paragraph('World')])
-    const [first] = screen.getAllByLabelText('Text')
-    await userEvent.clear(first)
-    await userEvent.type(first, 'Hi')
+    const { onDone } = setup([paragraph('Hello')])
+    await userEvent.clear(screen.getByLabelText('Text'))
+    await userEvent.type(screen.getByLabelText('Text'), 'Hi')
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
-    expect(published()).toEqual({
-      schemaVersion: 1,
-      updatedAt: PUBLISHED_AT,
-      blocks: [paragraph('Hi'), paragraph('World')],
-    })
+    expect(published()).toEqual({ schemaVersion: 1, updatedAt: PUBLISHED_AT, blocks: [paragraph('Hi')] })
     expect(discard).toHaveBeenCalledOnce()
   })
 
-  it('should move and delete blocks', async () => {
-    setup([paragraph('one'), paragraph('two'), paragraph('three')])
-    await userEvent.click(screen.getByRole('button', { name: 'Move block 3 up' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Delete block 1' }))
+  it('should publish the blocks it was opened with when nothing was changed', async () => {
+    setup([paragraph('one'), { type: 'IFRAME', content: { src: 'https://example.com' } }])
     await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() => expect(publish).toHaveBeenCalled())
-    expect(published().blocks).toEqual([paragraph('three'), paragraph('two')])
-  })
-
-  it('should add a new block at the end', async () => {
-    setup([paragraph('intro')])
-    await userEvent.selectOptions(screen.getByLabelText('New block'), 'heading')
-    await userEvent.click(screen.getByRole('button', { name: '+ Add a block' }))
-    await userEvent.type(screen.getByLabelText('Title'), 'Part 1')
-    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
-
-    await waitFor(() => expect(publish).toHaveBeenCalled())
-    expect(published().blocks).toEqual([
-      paragraph('intro'),
-      { type: 'HEADING', content: { level: 2, children: [{ type: 'TEXT', text: 'Part 1' }] } },
-    ])
-  })
-
-  it('should send back a block it cannot edit exactly as it was', async () => {
-    setup([nestedList, paragraph('end')])
-    expect(screen.getByText(/cannot be changed here/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Publish' }))
-
-    await waitFor(() => expect(publish).toHaveBeenCalled())
-    expect(published().blocks).toEqual([nestedList, paragraph('end')])
+    expect(published().blocks).toEqual([paragraph('one'), { type: 'IFRAME', content: { src: 'https://example.com' } }])
   })
 
   it('should not let the admin publish a lesson with nothing in it', async () => {
     setup([paragraph('only one')])
-    await userEvent.click(screen.getByRole('button', { name: 'Delete block 1' }))
+    await userEvent.clear(screen.getByLabelText('Text'))
 
     expect(screen.getByText('A lesson needs at least one block with something in it.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled()
