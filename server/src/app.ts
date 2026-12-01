@@ -14,6 +14,7 @@ import { registerAuthRoutes } from "./auth/auth-routes";
 import { registerClassRoutes } from "./classes/class-routes";
 import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
+import { registerLessonDuplicateRoutes } from "./lessons/lesson-duplicate-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
 import { registerExamHistoryRoutes } from "./exams/exam-history-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
@@ -86,6 +87,7 @@ async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
     registerClassRoutes(api, pool);
     registerCourseRoutes(api, pool);
     registerLessonRoutes(api, pool, mongoDb);
+    registerLessonDuplicateRoutes(api, pool, mongoDb);
     registerExamRoutes(api, pool);
     registerExamHistoryRoutes(api, pool);
     registerProgressRoutes(api, pool);

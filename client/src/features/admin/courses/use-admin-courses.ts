@@ -63,3 +63,19 @@ export function useUpdateLessonContent(lessonId: number) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin', 'lessons', lessonId] }),
   })
 }
+
+// the copy can land in any course: reload every course (lists and lessons),
+// the class pages and the MCQ list (the copy may come with an MCQ)
+export function useDuplicateLesson() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ lessonId, courseId }: { lessonId: number; courseId: number }) =>
+      api.duplicateLesson(lessonId, courseId),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin', 'courses'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'classes'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin', 'mcqs'] }),
+      ]),
+  })
+}

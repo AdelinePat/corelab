@@ -12,6 +12,7 @@ import { McqQuestionList } from '../mcqs/McqQuestionList'
 import { thresholdText } from '../mcqs/mcq-helpers'
 import { ThresholdForm } from '../mcqs/ThresholdForm'
 import { useLessonMcq } from '../mcqs/use-mcqs'
+import { DuplicateLessonForm } from './DuplicateLessonForm'
 import { findLesson, hasNoMcq } from './lesson-page'
 
 // /admin/courses/:courseId/lessons/:lessonId: everything about one lesson
@@ -23,6 +24,7 @@ export function LessonAdminPage() {
   const course = useCourse(courseId)
   const lessons = useCourseLessons(courseId)
   const [editing, setEditing] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [editingContent, setEditingContent] = useState(false)
 
   if (course.isPending || lessons.isPending) return <Spinner label="Loading the lesson…" />
@@ -65,8 +67,12 @@ export function LessonAdminPage() {
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Edit title &amp; position
             </Button>
+            <Button variant="secondary" aria-expanded={duplicating} onClick={() => setDuplicating(!duplicating)}>
+              Duplicate
+            </Button>
           </div>
         )}
+        {duplicating && !editing && <DuplicateLessonForm lesson={lesson} onDone={() => setDuplicating(false)} />}
       </div>
 
       {editingContent ? (
