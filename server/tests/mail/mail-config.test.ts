@@ -19,7 +19,7 @@ describe("readMailConfig", () => {
                 port: 1025,
                 secure: false,
                 user: null,
-                pass: null,
+                password: null,
                 from: "Corelab <no-reply@corelab.test>",
                 appBaseUrl: "http://localhost:5173",
             },
@@ -41,7 +41,7 @@ describe("readMailConfig", () => {
             port: 587,
             secure: false,
             user: "login@smtp-brevo.com",
-            pass: "smtp-key",
+            password: "smtp-key",
         });
     });
 

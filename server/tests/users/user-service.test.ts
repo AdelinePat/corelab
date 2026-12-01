@@ -11,6 +11,7 @@ import {
     createUsers,
     findUserById,
     findUsers,
+    findUsersWithoutClass,
 } from "../../src/users/user-repository";
 import argon2 from "argon2";
 import { Role } from "../../src/users/user-types";
@@ -24,6 +25,7 @@ vi.mock("../../src/users/user-repository", () => ({
     createUsers: vi.fn(),
     findUserById: vi.fn(),
     findUsers: vi.fn(),
+    findUsersWithoutClass: vi.fn(),
 }));
 vi.mock("../../src/auth/password-link-service", () => ({
     sendPasswordLink: vi.fn(),
@@ -242,6 +244,18 @@ describe("listUsers", () => {
         expect(findUsers).toHaveBeenCalledOnce();
         expect(findUsers).toHaveBeenCalledWith(fakePool, Role.Student);
         expect(result).toEqual(users);
+    });
+
+    it("should return only the users in no class when withoutClass is true", async () => {
+        // Arrange
+        vi.mocked(findUsersWithoutClass).mockResolvedValue([]);
+
+        // Act
+        await listUsers(fakePool, Role.Student, true);
+
+        // Assert
+        expect(findUsersWithoutClass).toHaveBeenCalledWith(fakePool, Role.Student);
+        expect(findUsers).not.toHaveBeenCalled();
     });
 });
 

@@ -673,12 +673,13 @@ export interface paths {
         };
         /**
          * List users
-         * @description List users with or without role filter
+         * @description List users with or without role filter. withoutClass=true: only the active users that are in no class (a student can be in one class only), for the list of students a class can take.
          */
         get: {
             parameters: {
                 query?: {
                     role?: "student" | "admin";
+                    withoutClass?: "true" | "false";
                 };
                 header?: never;
                 path?: never;

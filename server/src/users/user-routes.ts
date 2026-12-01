@@ -64,7 +64,8 @@ function getUsersRoute(app: FastifyInstance, pool: Pool) {
             ],
         },
         async (request, reply) => {
-            const users = await listUsers(pool, request.query.role);
+            const { role, withoutClass } = request.query;
+            const users = await listUsers(pool, role, withoutClass === "true");
             return reply.code(200).send(users);
         },
     );

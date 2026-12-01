@@ -54,7 +54,7 @@ describe("readRamConfig", () => {
                 port: 1025,
                 secure: false,
                 user: null,
-                pass: null,
+                password: null,
                 from: "Corelab <no-reply@corelab.test>",
                 appBaseUrl: "http://localhost:5173",
             },

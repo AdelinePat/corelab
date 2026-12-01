@@ -14,6 +14,12 @@ export function listUsers(role: RoleFilter): Promise<AdminUser[]> {
 export type ImportResult = ApiResponse<'/api/users/import', 'post', 201>
 export type Invite = ImportResult['invites'][number]
 
+// GET /api/users?role=student&withoutClass=true → the active students that are in no class:
+// the only ones a class can take (a student is in one class at most)
+export function listStudentsWithoutClass(): Promise<AdminUser[]> {
+  return apiRequest<AdminUser[]>('/api/users?role=student&withoutClass=true')
+}
+
 // POST /api/users/import (multipart, field "file") → 201 with the result.
 // 422 with the list of problems ({ line, message }) when the file is not valid:
 // then NOTHING is imported, not even the good lines.

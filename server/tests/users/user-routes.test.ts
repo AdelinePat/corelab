@@ -379,7 +379,7 @@ describe("GET /api/users", () => {
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(users);
         expect(listUsers).toHaveBeenCalledOnce();
-        expect(listUsers).toHaveBeenCalledWith(expect.anything(), undefined);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), undefined, false);
     });
 
     it("should answer 200 with users filtered by role", async () => {
@@ -409,7 +409,36 @@ describe("GET /api/users", () => {
         // Assert
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(users);
-        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student, false);
+    });
+
+    it("should ask only the students in no class when withoutClass=true", async () => {
+        // Arrange
+        vi.mocked(listUsers).mockResolvedValue([]);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?role=student&withoutClass=true",
+            headers: { authorization: `Bearer ${adminToken}` },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student, true);
+    });
+
+    it("should answer 400 when withoutClass is not true or false", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?withoutClass=yes",
+            headers: { authorization: `Bearer ${adminToken}` },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(listUsers).not.toHaveBeenCalled();
     });
 
     it("should answer 400 when the role filter is invalid", async () => {

@@ -16,13 +16,17 @@ export type ImportUsersRequest = z.infer<typeof importUsersBodySchema>;
 
 const ListUsersQuerySchema = z.strictObject({
     role: z.enum(Role).optional(),
+    // "true": only the active users that are in no class (to fill a class)
+    withoutClass: z.enum(["true", "false"]).optional(),
 });
 export type ListUsersQuery = z.infer<typeof ListUsersQuerySchema>;
 
 export const listUsersSchema = routeSchema({
     tags: [tag],
     summary: "List users",
-    description: "List users with or without role filter",
+    description:
+        "List users with or without role filter. withoutClass=true: only the active users that are in no class " +
+        "(a student can be in one class only), for the list of students a class can take.",
     roles: [Role.Admin],
     querystring: ListUsersQuerySchema,
     response: {

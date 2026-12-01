@@ -15,7 +15,7 @@ import type { MailContext } from "../mail/mailer";
 import { sendPasswordLink } from "../auth/password-link-service";
 import { InviteStatus, PasswordTokenPurpose } from "../auth/password-token-types";
 import { generateRawToken } from "../auth/token-hash";
-import { createUsers, findUsers, findUserById } from "./user-repository";
+import { createUsers, findUsers, findUserById, findUsersWithoutClass } from "./user-repository";
 import { UsersDoesNotExistError } from "./user-error";
 
 export type ImportedUser = { id: number; email: string };
@@ -64,12 +64,17 @@ async function importUsers(pool: Pool, users: NewUser[], mail: MailContext): Pro
     return { importedCount: createdUsers.length, createdUsers, invites };
 }
 
+// withoutClass: only the active users that are in no class (the ones a class can still take)
 export async function listUsers(
     pool: Pool,
     role?: Role,
+    withoutClass = false,
 ): Promise<UserWithActiveFlag[]> {
     if (role === undefined) {
         return findUsers(pool);
+    }
+    if (role === Role.Student && withoutClass) {
+        return findUsersWithoutClass(pool, role);
     }
     return findUsers(pool, role);
 }

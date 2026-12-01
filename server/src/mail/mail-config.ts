@@ -6,7 +6,7 @@ export type MailConfig = {
     readonly port: number;
     readonly secure: boolean; // true = TLS from the start (port 465); false = STARTTLS (587) or plain (Mailpit)
     readonly user: string | null; // null = no authentication (Mailpit)
-    readonly pass: string | null;
+    readonly password: string | null;
     readonly from: string; // "Corelab <no-reply@corelab.test>" or just the address
     readonly appBaseUrl: string; // where the links of the emails point, without the final "/"
 };
@@ -101,7 +101,7 @@ export function readMailConfig(env: Env): ConfigResult<MailConfig> {
                 port: Number(raw.MAIL_PORT),
                 secure: raw.MAIL_SECURE === "true",
                 user: raw.MAIL_USER === "" ? null : raw.MAIL_USER,
-                pass: raw.MAIL_PASS === "" ? null : raw.MAIL_PASS,
+                password: raw.MAIL_PASS === "" ? null : raw.MAIL_PASS,
                 from: raw.MAIL_FROM,
                 appBaseUrl: raw.APP_BASE_URL,
             },
