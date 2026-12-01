@@ -18,6 +18,7 @@ import { LessonAdminPage } from '@/features/admin/lessons/LessonAdminPage'
 import { McqsPage } from '@/features/admin/mcqs/McqsPage'
 import { ClassProgressPage } from '@/features/admin/progress/ClassProgressPage'
 import { StudentProgressPage } from '@/features/admin/progress/StudentProgressPage'
+import { AttemptDetailPage } from '@/features/exam-history/AttemptDetailPage'
 import { AppLayout } from './layouts/AppLayout'
 import { HomeRedirect, PublicOnly, RequireAuth, RequireRole } from './guards'
 import { NotFoundPage } from './NotFoundPage'
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
               { path: '/admin/mcqs', element: <McqsPage /> },
               { path: '/admin/progress', element: <ClassProgressPage /> },
               { path: '/admin/students/:userId', element: <StudentProgressPage /> },
+              { path: '/admin/attempts/:attemptId', element: <AttemptDetailPage /> },
             ],
           },
         ],

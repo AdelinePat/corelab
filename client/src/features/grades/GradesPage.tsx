@@ -6,6 +6,8 @@ import { formatDate, formatPoints } from '@/lib/format'
 import { lessonHasExam } from '@/features/courses/lesson-status'
 import { useMyCourseProgress, useMyProgress } from '@/features/courses/use-courses'
 import type { CourseProgressSummary, LessonProgress } from '@/types/student'
+import { ExamHistoryList } from '@/features/exam-history/ExamHistoryList'
+import { useMyExamHistory } from '@/features/exam-history/use-exam-history'
 
 function statusOf(lesson: LessonProgress): { label: string; className: string } {
   if (lesson.passed) return { label: 'Passed', className: 'bg-jade/15 border-jade' }
@@ -127,6 +129,26 @@ export function GradesPage() {
         <p className="rounded-md border border-slate-200 bg-white p-6 text-slate-600">You have no course yet.</p>
       ) : (
         progress.data.map((summary) => <CourseGrades key={summary.courseId} summary={summary} />)
+      )}
+
+      <MyAttempts />
+    </section>
+  )
+}
+
+// every attempt, not only the best and the last one: GET /api/me/exam-history
+function MyAttempts() {
+  const history = useMyExamHistory()
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5">
+      <h2 className="text-lg font-semibold">All my attempts</h2>
+      {history.isPending ? (
+        <p className="text-sm text-slate-600">Loading…</p>
+      ) : history.isError ? (
+        <ErrorState error={history.error} />
+      ) : (
+        <ExamHistoryList history={history.data} />
       )}
     </section>
   )

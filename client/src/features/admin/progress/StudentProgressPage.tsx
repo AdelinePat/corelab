@@ -6,6 +6,9 @@ import { formatDate, formatPoints } from '@/lib/format'
 import type { StudentCourseProgress } from './progress-api'
 import { totalOf } from './progress-table'
 import { useStudentProgress } from './use-progress'
+import { ExamHistoryList } from '@/features/exam-history/ExamHistoryList'
+import { useStudentExamHistory } from '@/features/exam-history/use-exam-history'
+import { countAttempts } from '@/features/exam-history/attempt-result'
 
 type Lesson = StudentCourseProgress['lessons'][number]
 
@@ -122,6 +125,28 @@ export function StudentProgressPage() {
             )}
           </article>
         ))
+      )}
+      <AttemptHistory userId={userId} />
+    </section>
+  )
+}
+
+// every attempt of the student; "See the answers" opens what was ticked
+function AttemptHistory({ userId }: { userId: number }) {
+  const history = useStudentExamHistory(userId)
+
+  return (
+    <section className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-5 text-sm">
+      <h2 className="text-lg font-semibold">
+        Attempt history
+        {history.data && <span className="font-normal text-slate-500"> ({countAttempts(history.data)})</span>}
+      </h2>
+      {history.isPending ? (
+        <p className="text-slate-600">Loading…</p>
+      ) : history.isError ? (
+        <ErrorState error={history.error} />
+      ) : (
+        <ExamHistoryList history={history.data} detailLink={(attemptId) => `/admin/attempts/${attemptId}`} />
       )}
     </section>
   )

@@ -135,6 +135,17 @@ CREATE TABLE exam_attempts (
     CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE RESTRICT
 );
 
+-- What the student ticked in one attempt (one row per ticked choice).
+-- The right answers stay in choices.is_correct: nothing is copied.
+-- Attempts made before this table existed have no rows here.
+CREATE TABLE exam_attempt_answers (
+    exam_attempt_id BIGINT UNSIGNED NOT NULL,
+    choice_id       BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (exam_attempt_id, choice_id),
+    CONSTRAINT fk_attempt_answers_attempt FOREIGN KEY (exam_attempt_id) REFERENCES exam_attempts (id) ON DELETE CASCADE,
+    CONSTRAINT fk_attempt_answers_choice  FOREIGN KEY (choice_id)       REFERENCES choices (id)       ON DELETE RESTRICT
+);
+
 -- A student marked a lesson WITHOUT exam as read ("mark as read").
 -- A lesson with an exam is done when its exam is passed, it never gets a row here.
 -- One row per (student, lesson): the first read counts, marking again changes nothing.

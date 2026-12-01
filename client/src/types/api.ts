@@ -3184,6 +3184,357 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/exam-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My exam history
+         * @description Every MCQ attempt of the authenticated student, grouped by course then lesson (newest attempt first). Optional filters: ?courseId= and ?lessonId=. Only the lessons with at least one attempt are listed.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    courseId?: number;
+                    lessonId?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            userId: number;
+                            courses: {
+                                id: number;
+                                title: string;
+                                lessons: {
+                                    id: number;
+                                    title: string;
+                                    position: number;
+                                    attempts: {
+                                        id: number;
+                                        examId: number;
+                                        examVersion: number;
+                                        userId: number;
+                                        score: number;
+                                        maxScore: number;
+                                        passed: boolean;
+                                        /** Format: date-time */
+                                        submittedAt: string;
+                                    }[];
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/exam-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Exam history of a student
+         * @description Every MCQ attempt of one student, grouped by course then lesson (newest attempt first). Optional filters: ?courseId= and ?lessonId=.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    courseId?: number;
+                    lessonId?: number;
+                };
+                header?: never;
+                path: {
+                    userId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            userId: number;
+                            courses: {
+                                id: number;
+                                title: string;
+                                lessons: {
+                                    id: number;
+                                    title: string;
+                                    position: number;
+                                    attempts: {
+                                        id: number;
+                                        examId: number;
+                                        examVersion: number;
+                                        userId: number;
+                                        score: number;
+                                        maxScore: number;
+                                        passed: boolean;
+                                        /** Format: date-time */
+                                        submittedAt: string;
+                                    }[];
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/exam-attempts/{attemptId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detail of an attempt
+         * @description One attempt with every question of the exam version taken and, for each choice, whether it was ticked by the student and whether it is correct. answersRecorded is false for attempts made before the answers were saved.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    attemptId: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            attempt: {
+                                id: number;
+                                examId: number;
+                                examVersion: number;
+                                userId: number;
+                                score: number;
+                                maxScore: number;
+                                passed: boolean;
+                                /** Format: date-time */
+                                submittedAt: string;
+                            };
+                            course: {
+                                id: number;
+                                title: string;
+                            };
+                            lesson: {
+                                id: number;
+                                title: string;
+                            };
+                            exam: {
+                                examId: number;
+                                title: string;
+                                version: number;
+                                passThreshold: number;
+                            };
+                            answersRecorded: boolean;
+                            questions: {
+                                questionId: number;
+                                prompt: string;
+                                choices: {
+                                    choiceId: number;
+                                    label: string;
+                                    isCorrect: boolean;
+                                    selected: boolean;
+                                }[];
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            code?: string;
+                            message: string;
+                            details?: unknown;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/progress": {
         parameters: {
             query?: never;
