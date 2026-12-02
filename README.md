@@ -71,6 +71,103 @@ docker compose down           # stop everything
 docker compose down -v        # stop and delete the databases (volumes)
 ```
 
+### Local HTTPS certificates (development only)
+
+The development server can use HTTPS locally with [mkcert](https://github.com/FiloSottile/mkcert). This is optional and only intended for local development.
+
+Certificates are generated locally and are **not committed to Git** (`server/certs/` is git-ignored).
+
+#### 1. Install mkcert
+
+On Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install mkcert libnss3-tools
+```
+
+Install mkcert's local Certificate Authority (CA):
+
+```bash
+mkcert -install
+```
+
+This adds the local CA to the system trust store and, when supported, browser certificate stores.
+
+#### 2. Generate the localhost certificate
+
+From the project root:
+
+```bash
+mkdir -p server/certs
+
+mkcert \
+  -key-file server/certs/localhost-key.pem \
+  -cert-file server/certs/localhost.pem \
+  localhost 127.0.0.1 ::1
+```
+
+This generates:
+- `server/certs/localhost.pem`: the localhost certificate.
+- `server/certs/localhost-key.pem`: its private key.
+
+Keep the private key local. Never commit it or share it.
+
+#### 3. Enable HTTPS
+
+Set the following variable in your `.env` file:
+
+```env
+TLS=true
+```
+
+Set `TLS=false` or leave it undefined to run the server without HTTPS.
+
+Restart the server after changing the setting.
+
+When HTTPS is enabled, the server expects both certificate files under `server/certs/`.
+
+#### 4. Browser trust
+
+Restart your browser after installing the CA.
+
+Firefox should trust the certificate after running `mkcert -install` with `libnss3-tools` installed.
+
+For Brave installed through Snap, automatic CA installation may not work. You can try creating a separate NSS database in Brave's Snap home:
+
+```bash
+mkdir -p ~/snap/brave/713/.pki/nssdb
+
+# Initialize the database (only needed if it does not already exist)
+certutil -N \
+  -d sql:$HOME/snap/brave/713/.pki/nssdb \
+  --empty-password
+
+# Import mkcert's public root CA
+certutil -A \
+  -d sql:$HOME/snap/brave/713/.pki/nssdb \
+  -t "C,," \
+  -n "mkcert development CA" \
+  -i "$(mkcert -CAROOT)/rootCA.pem"
+
+# Verify the import
+certutil -L -d sql:$HOME/snap/brave/713/.pki/nssdb
+```
+
+This should list `mkcert development CA`.
+
+**Note:** Brave's Snap packaging and certificate database handling may vary by version. Importing the CA into this database does not guarantee that Brave will use it. Firefox is a verified working option for this project.
+
+#### 5. Access the application
+
+With HTTPS enabled:
+
+- Client: `http://localhost:5173` (unless client HTTPS is configured separately)
+- API: `https://localhost:3000`
+- API documentation: `https://localhost:3000/api/docs`
+
+Use `localhost` rather than `127.0.0.1` if you prefer; both are included in the generated certificate.
+
 ### Test accounts (dev stack only)
 
 `seed.sql` creates two accounts the first time the database starts. They don't exist in
@@ -204,7 +301,6 @@ Replace `<service>` with `server` or `client`
 docker compose exec server npm run test:integration            # integration tests
 docker compose exec server npm run test:integration:coverage   # integration tests coverage
 docker compose exec server npm run test:coverage:all           # every tests coverage
-
 ```
 
 ### Client only

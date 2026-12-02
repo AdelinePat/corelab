@@ -83,7 +83,12 @@ function registerSwagger(app: FastifyInstance) {
     app.register(swaggerUi, { routePrefix: "/api/docs" });
 }
 
-async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db, mail: MailContext) {
+async function registerRoutes(
+    api: FastifyInstance,
+    pool: Pool,
+    mongoDb: Db,
+    mail: MailContext,
+) {
     registerAuthRoutes(api, pool, mail);
     registerUserRoutes(api, pool, mail);
     registerClassRoutes(api, pool);
@@ -115,19 +120,24 @@ function registerFrontStatic(app: FastifyInstance) {
 export function buildApp(
     pool: Pool,
     mongoDb: Db,
-    config: Pick<RamConfig, "jwt">,
+    jwtConfig: Pick<RamConfig, "jwt">,
     logger = true,
     mail: MailContext = NO_MAIL,
+    https?: {
+        key: Buffer;
+        cert: Buffer;
+    },
 ) {
     const app = Fastify({
         logger,
+        ...(https ? { https } : {}),
         ajv: {
             customOptions: {
                 removeAdditional: false,
             },
         },
     });
-    app.register(fastifyJwt, { secret: config.jwt.secret });
+    app.register(fastifyJwt, { secret: jwtConfig.jwt.secret });
     app.register(fastifyCookie);
     app.register(multipart, {
         attachFieldsToBody: "keyValues",
@@ -141,7 +151,7 @@ export function buildApp(
     registerSwagger(app);
     errorHandler(app);
     app.register(async (api) => {
-        registerFrontStatic(api)
+        registerFrontStatic(api);
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
         registerRoutes(api, pool, mongoDb, mail);
