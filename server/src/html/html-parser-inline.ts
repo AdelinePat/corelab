@@ -12,6 +12,10 @@ import {
     trimInlineEdges,
 } from "../lessons/lessons-content/lesson-content-normalize";
 import { sanitizeUrl } from "../lessons/lessons-content/lesson-content-url";
+import {
+    DEFAULT_HIGHLIGHT_COLOR,
+    normalizeColor,
+} from "../lessons/lessons-content/lesson-content-color";
 
 const INLINE_TAG_MAP = invertTagMap(INLINE_TAGS);
 
@@ -22,6 +26,44 @@ export function parseInlineContent(
     const children = parseInlineChildren(cheerio, element);
     trimInlineEdges(children);
     return children;
+}
+
+// reads one property of a style="..." attribute: "color: red; background-color: #ff0" -> "red"
+function styleProperty(element: CheerioSelection, property: string): string | null {
+    const style = element.attr("style");
+    if (!style) return null;
+    for (const declaration of style.split(";")) {
+        const colon = declaration.indexOf(":");
+        if (colon === -1) continue;
+        if (declaration.slice(0, colon).trim().toLowerCase() === property) {
+            return declaration.slice(colon + 1).trim();
+        }
+    }
+    return null;
+}
+
+// The colors an element gives to its text: style="color / background-color / background",
+// <font color>, and the yellow of a plain <mark>. Colors that cannot be read are ignored.
+function colorsOf(element: CheerioSelection, tagName: string) {
+    const textColor = normalizeColor(styleProperty(element, "color") ?? element.attr("color"));
+    const background =
+        normalizeColor(styleProperty(element, "background-color") ?? styleProperty(element, "background")) ??
+        (tagName === "mark" ? DEFAULT_HIGHLIGHT_COLOR : null);
+    return { textColor, background };
+}
+
+// wraps the nodes in COLOR / HIGHLIGHT when the element gives colors (HIGHLIGHT outside)
+function wrapWithColors(
+    element: CheerioSelection,
+    tagName: string,
+    nodes: LessonInlineNode[],
+): LessonInlineNode[] {
+    if (nodes.length === 0) return nodes;
+    const { textColor, background } = colorsOf(element, tagName);
+    let wrapped = nodes;
+    if (textColor) wrapped = [{ type: LessonInlineType.Color, color: textColor, children: wrapped }];
+    if (background) wrapped = [{ type: LessonInlineType.Highlight, color: background, children: wrapped }];
+    return wrapped;
 }
 
 export function parseInlineChildren(
@@ -65,18 +107,32 @@ export function parseInlineNodes(
 
             case LessonInlineType.Bold:
             case LessonInlineType.Italic:
-            case LessonInlineType.Code: {
+            case LessonInlineType.Code:
+            case LessonInlineType.Underline:
+            case LessonInlineType.Crossed: {
                 const nested = parseInlineChildren(cheerio, element);
                 if (nested.length > 0) {
-                    children.push({ type: inlineType, children: nested });
+                    // <strong style="color: red"> keeps its color too
+                    children.push(
+                        ...wrapWithColors(element, node.name, [{ type: inlineType, children: nested }]),
+                    );
                 }
                 break;
             }
 
-            case undefined: // <span>, <div>... no meaning of their own: unwrap, keep the content
+            // <font color>, <mark>: their meaning IS a color (read by wrapWithColors)
+            case LessonInlineType.Color:
+            case LessonInlineType.Highlight:
                 appendInlineNodes(
                     children,
-                    parseInlineChildren(cheerio, element),
+                    wrapWithColors(element, node.name, parseInlineChildren(cheerio, element)),
+                );
+                break;
+
+            case undefined: // <span>, <div>... no meaning of their own: unwrap, keep the content (and its colors)
+                appendInlineNodes(
+                    children,
+                    wrapWithColors(element, node.name, parseInlineChildren(cheerio, element)),
                 );
                 break;
 

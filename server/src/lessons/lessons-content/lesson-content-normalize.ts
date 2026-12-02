@@ -9,6 +9,7 @@ import type {
     LessonContent
 } from "./lesson-content-types";
 import { sanitizeUrl } from "./lesson-content-url";
+import { normalizeColor } from "./lesson-content-color";
 import { LessonContentUnhandledTagTypeError } from "./lesson-content-error";
 
 function collapseWhitespace(text: string): string {
@@ -123,9 +124,22 @@ function normalizeInlineNodes(nodes: LessonInlineNode[]): LessonInlineNode[] {
 
             case LessonInlineType.Bold:
             case LessonInlineType.Italic:
-            case LessonInlineType.Code: {
+            case LessonInlineType.Code:
+            case LessonInlineType.Underline:
+            case LessonInlineType.Crossed: {
                 const children = normalizeInlineNodes(node.children);
                 if (children.length > 0) out.push({ type: node.type, children });
+                break;
+            }
+
+            case LessonInlineType.Color:
+            case LessonInlineType.Highlight: {
+                const children = normalizeInlineNodes(node.children);
+                if (children.length > 0) {
+                    // "#F00" -> "#ff0000"; a color that is not one stays as-is: the strict schema rejects it
+                    const color = normalizeColor(node.color) ?? node.color;
+                    out.push({ type: node.type, color, children });
+                }
                 break;
             }
 
@@ -230,4 +244,4 @@ function normalizeBlocks(blocks: LessonBlock[]): LessonBlock[] {
 
 export function normalizeLessonContent(content: LessonContent): LessonContent {
     return normalizeBlocks(content);
-}
+}

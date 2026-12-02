@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { editLink, runEditorAction } from './editor-actions'
+import { HIGHLIGHT_COLORS, TEXT_COLORS } from './text-colors'
 
 type ToolButtonProps = { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }
 
@@ -26,6 +27,50 @@ function ToolButton({ label, active = false, disabled = false, onClick, children
   )
 }
 
+type SwatchesProps = {
+  label: string
+  colors: { name: string; value: string }[]
+  current: string | null // the color of the selection, shown as pressed
+  onPick: (color: string) => void
+  onClear: () => void
+}
+
+// a row of small color squares, and "×" to remove the color
+function Swatches({ label, colors, current, onPick, onClear }: SwatchesProps) {
+  return (
+    <span role="group" aria-label={label} className="flex items-center gap-0.5">
+      <span className="mr-1 text-xs text-slate-500">{label}</span>
+      {colors.map((color) => (
+        <button
+          key={color.value}
+          type="button"
+          title={`${label}: ${color.name}`}
+          aria-label={`${label}: ${color.name}`}
+          aria-pressed={current === color.value}
+          onMouseDown={(event) => {
+            event.preventDefault()
+            onPick(color.value)
+          }}
+          className={`h-5 w-5 rounded border ${current === color.value ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-300'}`}
+          style={{ backgroundColor: color.value }}
+        />
+      ))}
+      <button
+        type="button"
+        title={`No ${label.toLowerCase()}`}
+        aria-label={`No ${label.toLowerCase()}`}
+        onMouseDown={(event) => {
+          event.preventDefault()
+          onClear()
+        }}
+        className="h-5 w-5 rounded border border-slate-300 text-xs leading-none text-slate-600 hover:bg-slate-200"
+      >
+        ×
+      </button>
+    </span>
+  )
+}
+
 function Separator() {
   return <span aria-hidden className="mx-1 h-5 w-px bg-slate-300" />
 }
@@ -39,6 +84,12 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       bold: current.isActive('bold'),
       italic: current.isActive('italic'),
       code: current.isActive('code'),
+      underline: current.isActive('underline'),
+      strike: current.isActive('strike'),
+      textColor: (current.getAttributes('textStyle').color as string | undefined) ?? null,
+      highlightColor: current.isActive('highlight')
+        ? ((current.getAttributes('highlight').color as string | undefined) ?? null)
+        : null,
       link: current.isActive('link'),
       heading1: current.isActive('heading', { level: 1 }),
       heading2: current.isActive('heading', { level: 2 }),
@@ -79,12 +130,34 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
       <ToolButton label="Italic" active={state.italic} onClick={() => chain().toggleItalic().run()}>
         <em>I</em>
       </ToolButton>
+      <ToolButton label="Underline" active={state.underline} onClick={() => chain().toggleUnderline().run()}>
+        <u>U</u>
+      </ToolButton>
+      <ToolButton label="Strikethrough" active={state.strike} onClick={() => chain().toggleStrike().run()}>
+        <s>S</s>
+      </ToolButton>
       <ToolButton label="Inline code" active={state.code} onClick={() => chain().toggleCode().run()}>
         <code>{'<>'}</code>
       </ToolButton>
       <ToolButton label="Link" active={state.link} onClick={() => editLink(editor)}>
         🔗
       </ToolButton>
+      <Separator />
+      <Swatches
+        label="Text color"
+        colors={TEXT_COLORS}
+        current={state.textColor}
+        onPick={(color) => chain().setColor(color).run()}
+        onClear={() => chain().unsetColor().run()}
+      />
+      <Separator />
+      <Swatches
+        label="Highlight"
+        colors={HIGHLIGHT_COLORS}
+        current={state.highlightColor}
+        onPick={(color) => chain().setHighlight({ color }).run()}
+        onClear={() => chain().unsetHighlight().run()}
+      />
       <Separator />
       <ToolButton label="Bullet list" active={state.bulletList} onClick={() => chain().toggleBulletList().run()}>
         • List

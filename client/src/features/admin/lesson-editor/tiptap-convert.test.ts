@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { InlineNode, LessonBlock } from '@/types/lesson-content'
-import { blocksToDoc, docToBlocks, nodesToInline, preservedLabel, PRESERVED_BLOCK } from './tiptap-convert'
+import { blocksToDoc, docToBlocks, nodesToInline, normalizeColor, preservedLabel, PRESERVED_BLOCK } from './tiptap-convert'
 
 const text = (value: string): InlineNode => ({ type: 'TEXT', text: value })
 const paragraph = (...children: InlineNode[]): LessonBlock => ({ type: 'PARAGRAPH', content: { children } })
@@ -139,7 +139,7 @@ describe('nodesToInline', () => {
   })
 
   it('should drop a mark the lesson format does not have, and keep its text', () => {
-    expect(nodesToInline([{ type: 'text', text: 'struck', marks: [{ type: 'strike' }] }])).toEqual([text('struck')])
+    expect(nodesToInline([{ type: 'text', text: 'small', marks: [{ type: 'subscript' }] }])).toEqual([text('small')])
   })
 })
 
@@ -148,5 +148,70 @@ describe('preservedLabel', () => {
     expect(preservedLabel({ type: 'VIDEO', content: { sources: [{ src: 'v.mp4', mimeType: null }] } })).toBe('Video: v.mp4')
     expect(preservedLabel({ type: 'IFRAME', content: { src: 'https://e.com' } })).toBe('Embedded page: https://e.com')
     expect(preservedLabel(null)).toBe('Block kept as imported')
+  })
+})
+
+describe('underline, strikethrough and colors', () => {
+  it('should give back the same paragraph with every new format', () => {
+    const blocks = [
+      paragraph(
+        { type: 'UNDERLINE', children: [text('under')] },
+        { type: 'CROSSED', children: [text('old')] },
+        { type: 'COLOR', color: '#dc2626', children: [text('red')] },
+        { type: 'HIGHLIGHT', color: '#fef08a', children: [{ type: 'BOLD', children: [text('note')] }] },
+      ),
+    ]
+    expect(roundTrip(blocks)).toEqual(blocks)
+  })
+
+  it('should keep a color and a highlight on the same words', () => {
+    const blocks = [
+      paragraph({
+        type: 'HIGHLIGHT',
+        color: '#bfdbfe',
+        children: [{ type: 'COLOR', color: '#2563eb', children: [{ type: 'UNDERLINE', children: [text('both')] }] }],
+      }),
+    ]
+    expect(roundTrip(blocks)).toEqual(blocks)
+  })
+
+  it('should turn the TipTap marks into our nodes', () => {
+    const nodes = [
+      { type: 'text', text: 'a', marks: [{ type: 'underline' }, { type: 'strike' }] },
+      { type: 'text', text: 'b', marks: [{ type: 'textStyle', attrs: { color: 'rgb(220, 38, 38)' } }] },
+      { type: 'text', text: 'c', marks: [{ type: 'highlight', attrs: { color: null } }] },
+    ]
+    expect(nodesToInline(nodes)).toEqual([
+      { type: 'UNDERLINE', children: [{ type: 'CROSSED', children: [text('a')] }] },
+      { type: 'COLOR', color: '#dc2626', children: [text('b')] },
+      { type: 'HIGHLIGHT', color: '#fef08a', children: [text('c')] },
+    ])
+  })
+
+  it('should drop a text style without a readable color, and keep its text', () => {
+    const nodes = [{ type: 'text', text: 'x', marks: [{ type: 'textStyle', attrs: { color: 'var(--brand)' } }] }]
+    expect(nodesToInline(nodes)).toEqual([text('x')])
+  })
+
+  it('should keep apart two neighbours of different colors', () => {
+    const nodes = [
+      { type: 'text', text: 'a', marks: [{ type: 'textStyle', attrs: { color: '#dc2626' } }] },
+      { type: 'text', text: 'b', marks: [{ type: 'textStyle', attrs: { color: '#2563eb' } }] },
+    ]
+    expect(nodesToInline(nodes)).toHaveLength(2)
+  })
+})
+
+describe('normalizeColor', () => {
+  it.each([
+    ['#DC2626', '#dc2626'],
+    ['#f00', '#ff0000'],
+    ['rgb(220, 38, 38)', '#dc2626'],
+  ])('should turn %s into %s', (input, expected) => {
+    expect(normalizeColor(input)).toBe(expected)
+  })
+
+  it.each([[null], [''], ['red'], ['rgb(300, 0, 0)'], ['url(x)']])('should refuse %s', (input) => {
+    expect(normalizeColor(input)).toBeNull()
   })
 })
