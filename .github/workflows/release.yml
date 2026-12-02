@@ -6,7 +6,8 @@ on:
 
 jobs:
     guard:
-        runs-on: self-hosted
+        # runs-on: self-hosted # if ran from school environment
+        runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v5
               with:
@@ -20,7 +21,8 @@ jobs:
 
     release:
         needs: tests
-        runs-on: self-hosted
+        # runs-on: self-hosted # if ran from school environment
+        runs-on: ubuntu-latest
         permissions:
             contents: write # create the GitHub release
             packages: write # push the image to ghcr.io
