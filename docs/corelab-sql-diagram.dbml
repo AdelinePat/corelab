@@ -1,0 +1,119 @@
+
+Table users {
+  id BIGINT [pk, increment]
+  lastname VARCHAR
+  firstname VARCHAR
+  email VARCHAR [unique]
+  password_hash VARCHAR [note: 'Argon2']
+  role VARCHAR [note: 'admin | student']
+  password_changed_at DATETIME [note: 'NULL = never set']
+  created_at DATETIME
+  last_modified DATETIME
+  deleted_at DATETIME [note: 'NULL = active']
+}
+
+Table classes {
+  id BIGINT [pk, increment]
+  name VARCHAR [unique]
+}
+
+Table class_members {
+  class_id BIGINT [pk, ref: > classes.id]
+  user_id BIGINT [pk, unique, ref: > users.id, note: 'Maximum one class per student']
+}
+
+Table courses {
+  id BIGINT [pk, increment]
+  title VARCHAR [unique]
+  description TEXT
+  deleted_at DATETIME
+}
+
+Table class_courses {
+  class_id BIGINT [pk, ref: > classes.id]
+  course_id BIGINT [pk, ref: > courses.id]
+}
+
+Table lessons {
+  id BIGINT [pk, increment]
+  course_id BIGINT [ref: > courses.id]
+  title VARCHAR
+  position INT
+  deleted_at DATETIME
+  updated_at DATETIME
+
+  indexes {
+    (course_id, title) [unique]
+  }
+}
+
+Table lesson_release {
+  lesson_id BIGINT [pk, ref: > lessons.id]
+  class_id BIGINT [pk, ref: > classes.id]
+  available_from DATETIME [note: 'No row = immediately available']
+}
+
+Table exams {
+  id BIGINT [pk, increment]
+  lesson_id BIGINT [ref: > lessons.id]
+  version INT
+  title VARCHAR
+  pass_threshold INT
+  max_score INT
+  created_at DATETIME
+
+  indexes {
+    (lesson_id, version) [unique]
+  }
+}
+
+Table questions {
+  id BIGINT [pk, increment]
+  exam_id BIGINT [ref: > exams.id]
+  prompt TEXT
+}
+
+Table choices {
+  id BIGINT [pk, increment]
+  question_id BIGINT [ref: > questions.id]
+  label TEXT
+  is_correct BOOLEAN
+}
+
+Table exam_attempts {
+  id BIGINT [pk, increment]
+  user_id BIGINT [ref: > users.id]
+  exam_id BIGINT [ref: > exams.id, note: 'Exact exam version attempted']
+  score DECIMAL
+  passed BOOLEAN
+  submitted_at DATETIME
+}
+
+Table exam_attempt_answers {
+  exam_attempt_id BIGINT [pk, ref: > exam_attempts.id]
+  choice_id BIGINT [pk, ref: > choices.id, note: 'Selected choice']
+}
+
+Table lesson_reads {
+  user_id BIGINT [pk, ref: > users.id]
+  lesson_id BIGINT [pk, ref: > lessons.id]
+  read_at DATETIME
+}
+
+Table refresh_tokens {
+  id BIGINT [pk, increment]
+  user_id BIGINT [ref: > users.id]
+  token_hash CHAR [unique, note: 'SHA-256']
+  expires_at DATETIME
+  created_at DATETIME
+}
+
+Table password_tokens {
+  id BIGINT [pk, increment]
+  user_id BIGINT [ref: > users.id]
+  token_hash CHAR [unique, note: 'SHA-256']
+  purpose VARCHAR [note: 'invite | reset']
+  expires_at DATETIME
+  used_at DATETIME [note: 'NULL = usable']
+  created_at DATETIME
+}

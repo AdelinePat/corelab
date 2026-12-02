@@ -41,7 +41,7 @@ export function ChangePasswordPage() {
         <h1 className="mt-6 text-2xl font-semibold">{firstTime ? 'Choose your password' : 'Change your password'}</h1>
         {firstTime && (
           <p className="mt-2 text-sm text-slate-600">
-            Your administrator created your account with a temporary password. Choose your own to continue.
+            Your account has no password of your own yet. Choose one to continue.
           </p>
         )}
 

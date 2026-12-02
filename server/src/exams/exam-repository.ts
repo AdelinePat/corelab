@@ -247,3 +247,45 @@ export async function findExams(
 
     return rows.map(toExamListItem);
 }
+
+// the choices the student ticked in one attempt (one row per ticked choice)
+export async function saveAttemptAnswers(
+    db: Queryable,
+    attemptId: number,
+    choiceIds: number[],
+): Promise<void> {
+    if (choiceIds.length === 0) return; // nothing ticked: nothing to save
+    const placeholders = choiceIds.map(() => "(?, ?)").join(", ");
+    const values = choiceIds.flatMap((choiceId) => [attemptId, choiceId]);
+    await db.execute<ResultSetHeader>(
+        `INSERT INTO exam_attempt_answers (exam_attempt_id, choice_id) VALUES ${placeholders}`,
+        values,
+    );
+}
+
+// the attempt AND what was ticked, all or nothing:
+// an attempt is never saved without its answers
+export async function recordExamAttempt(
+    pool: Pool,
+    attempt: NewExamAttempt,
+    choiceIds: number[],
+): Promise<number> {
+    const conn = await pool.getConnection();
+
+    try {
+        await conn.beginTransaction();
+        const attemptId = await saveExamAttempt(conn, attempt);
+        await saveAttemptAnswers(conn, attemptId, choiceIds);
+        await conn.commit();
+        return attemptId;
+    } catch (err) {
+        try {
+            await conn.rollback();
+        } catch (rollbackErr) {
+            console.error("Rollback failed:", rollbackErr);
+        }
+        throw err;
+    } finally {
+        conn.release();
+    }
+}

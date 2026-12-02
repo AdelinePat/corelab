@@ -1,6 +1,12 @@
 import { Fragment } from 'react';
 import type { InlineNode, LessonBlock } from '@/types/lesson-content';
 
+// the server only stores "#rrggbb": checked again here, so a style can never get anything else
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+function safeColor(color: string): string | undefined {
+    return HEX_COLOR.test(color) ? color : undefined;
+}
+
 // Shows the lesson blocks as React elements, one by one.
 // Never dangerouslySetInnerHTML: the content can only be the block types
 // below, so no script from an imported lesson can run in the page.
@@ -25,6 +31,34 @@ function Inline({ nodes }: { nodes: InlineNode[] }) {
                             <em key={index}>
                                 <Inline nodes={node.children} />
                             </em>
+                        );
+                    case 'UNDERLINE':
+                        return (
+                            <u key={index}>
+                                <Inline nodes={node.children} />
+                            </u>
+                        );
+                    case 'CROSSED':
+                        return (
+                            <s key={index}>
+                                <Inline nodes={node.children} />
+                            </s>
+                        );
+                    case 'COLOR':
+                        return (
+                            <span key={index} style={{ color: safeColor(node.color) }}>
+                                <Inline nodes={node.children} />
+                            </span>
+                        );
+                    case 'HIGHLIGHT':
+                        return (
+                            <mark
+                                key={index}
+                                className="rounded-sm px-0.5 text-inherit"
+                                style={{ backgroundColor: safeColor(node.color) }}
+                            >
+                                <Inline nodes={node.children} />
+                            </mark>
                         );
                     case 'CODE':
                         return (

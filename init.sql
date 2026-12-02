@@ -135,6 +135,17 @@ CREATE TABLE exam_attempts (
     CONSTRAINT fk_exam_attempts_exam FOREIGN KEY (exam_id) REFERENCES exams (id) ON DELETE RESTRICT
 );
 
+-- What the student ticked in one attempt (one row per ticked choice).
+-- The right answers stay in choices.is_correct: nothing is copied.
+-- Attempts made before this table existed have no rows here.
+CREATE TABLE exam_attempt_answers (
+    exam_attempt_id BIGINT UNSIGNED NOT NULL,
+    choice_id       BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (exam_attempt_id, choice_id),
+    CONSTRAINT fk_attempt_answers_attempt FOREIGN KEY (exam_attempt_id) REFERENCES exam_attempts (id) ON DELETE CASCADE,
+    CONSTRAINT fk_attempt_answers_choice  FOREIGN KEY (choice_id)       REFERENCES choices (id)       ON DELETE RESTRICT
+);
+
 -- A student marked a lesson WITHOUT exam as read ("mark as read").
 -- A lesson with an exam is done when its exam is passed, it never gets a row here.
 -- One row per (student, lesson): the first read counts, marking again changes nothing.
@@ -163,3 +174,19 @@ CREATE TABLE refresh_tokens (
     UNIQUE KEY uq_refresh_tokens_hash (token_hash),
     CONSTRAINT fk_refresh_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 );
+
+-- One-time links to choose a password (invite after the import, or reset).
+-- SEPARATE from refresh_tokens on purpose: /api/auth/refresh must never accept one of these,
+-- or an invite link would open a session without any password.
+CREATE TABLE password_tokens (
+    id         BIGINT UNSIGNED PRIMARY KEY NOT NULL AUTO_INCREMENT,
+    user_id    BIGINT UNSIGNED NOT NULL,
+    token_hash CHAR(64)     NOT NULL,   -- SHA-256 hex: the raw token is only in the email
+    purpose    VARCHAR(20)  NOT NULL,   -- 'invite' | 'reset', validated in code
+    expires_at DATETIME     NOT NULL,   -- UTC
+    used_at    DATETIME     NULL,       -- NULL = still usable (single use)
+    created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_password_tokens_hash (token_hash),
+    CONSTRAINT fk_password_tokens_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+

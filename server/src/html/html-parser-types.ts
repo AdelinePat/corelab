@@ -37,6 +37,10 @@ export const INLINE_TAGS: Record<
     [LessonInlineType.Bold]: ["strong", "b"],
     [LessonInlineType.Italic]: ["em", "i"],
     [LessonInlineType.Code]: ["code"],
+    [LessonInlineType.Underline]: ["u", "ins"],
+    [LessonInlineType.Crossed]: ["s", "strike", "del"],
+    [LessonInlineType.Color]: ["font"], // <font color="red">, old HTML still made by some tools
+    [LessonInlineType.Highlight]: ["mark"],
     [LessonInlineType.LineBreak]: ["br"],
 };
 

@@ -10,4 +10,5 @@ export enum ErrorCode {
     TooManyRequests = 'TOO_MANY_REQUESTS',
     Conflict = 'CONFLICT',
     PasswordChangeRequired = 'PASSWORD_CHANGE_REQUIRED',
+    MailNotSent = 'MAIL_NOT_SENT',
 }

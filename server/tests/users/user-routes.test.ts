@@ -11,6 +11,7 @@ import {
 import { ErrorCode } from "../../src/errors/error-code";
 import RamError from "../../src/errors/ram-error";
 import { Role } from "../../src/users/user-types";
+import { InviteStatus } from "../../src/auth/password-token-types";
 
 vi.mock("../../src/users/user-service", () => ({
     importUsersFromCsv: vi.fn(),
@@ -116,6 +117,7 @@ describe("POST /api/users/import", () => {
         const serviceResult = {
             importedCount: 1,
             createdUsers: [{ id: 1, email: "alice@example.com" }],
+            invites: [{ userId: 1, email: "alice@example.com", status: InviteStatus.Sent }],
         };
         vi.mocked(importUsersFromCsv).mockResolvedValue(serviceResult);
 
@@ -124,7 +126,7 @@ describe("POST /api/users/import", () => {
 
         // Assert
         expect(importUsersFromCsv).toHaveBeenCalledOnce();
-        expect(importUsersFromCsv).toHaveBeenCalledWith(expect.anything(), CSV);
+        expect(importUsersFromCsv).toHaveBeenCalledWith(expect.anything(), CSV, expect.anything());
         expect(response.statusCode).toBe(201);
         expect(response.json()).toEqual(serviceResult);
     });
@@ -134,6 +136,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockResolvedValue({
             importedCount: 0,
             createdUsers: [],
+            invites: [],
         });
         const csv = "lastname;firstname;email\nDupré;Amélie;amelie@example.com";
 
@@ -149,6 +152,7 @@ describe("POST /api/users/import", () => {
         vi.mocked(importUsersFromCsv).mockResolvedValue({
             importedCount: 0,
             createdUsers: [],
+            invites: [],
         });
         // EF BB BF: 3 invisible bytes meaning "this file is UTF-8"
         const byteOrderMark = Buffer.from([0xef, 0xbb, 0xbf]);
@@ -375,7 +379,7 @@ describe("GET /api/users", () => {
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(users);
         expect(listUsers).toHaveBeenCalledOnce();
-        expect(listUsers).toHaveBeenCalledWith(expect.anything(), undefined);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), undefined, false);
     });
 
     it("should answer 200 with users filtered by role", async () => {
@@ -405,7 +409,36 @@ describe("GET /api/users", () => {
         // Assert
         expect(response.statusCode).toBe(200);
         expect(response.json()).toEqual(users);
-        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student, false);
+    });
+
+    it("should ask only the students in no class when withoutClass=true", async () => {
+        // Arrange
+        vi.mocked(listUsers).mockResolvedValue([]);
+
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?role=student&withoutClass=true",
+            headers: { authorization: `Bearer ${adminToken}` },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(200);
+        expect(listUsers).toHaveBeenCalledWith(expect.anything(), Role.Student, true);
+    });
+
+    it("should answer 400 when withoutClass is not true or false", async () => {
+        // Act
+        const response = await app.inject({
+            method: "GET",
+            url: "/api/users?withoutClass=yes",
+            headers: { authorization: `Bearer ${adminToken}` },
+        });
+
+        // Assert
+        expect(response.statusCode).toBe(400);
+        expect(listUsers).not.toHaveBeenCalled();
     });
 
     it("should answer 400 when the role filter is invalid", async () => {

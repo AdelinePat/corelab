@@ -18,7 +18,7 @@ import {
     findQuestionsByExamId,
     findLatestExamByLessonId,
     hasPassedLessonExam,
-    saveExamAttempt,
+    recordExamAttempt,
 } from "../../src/exams/exam-repository";
 import {
     findLessonById,
@@ -44,7 +44,7 @@ vi.mock("../../src/exams/exam-repository", () => ({
     findQuestionsByExamId: vi.fn(),
     findLatestExamByLessonId: vi.fn(),
     hasPassedLessonExam: vi.fn(),
-    saveExamAttempt: vi.fn(),
+    recordExamAttempt: vi.fn(),
 }));
 vi.mock("../../src/lessons/lesson-repository", () => ({
     findLessonById: vi.fn(),
@@ -509,7 +509,7 @@ describe("submitExam", () => {
         });
         vi.mocked(findPreviousLessonId).mockResolvedValue(null); // first lesson
         vi.mocked(findQuestionsByExamId).mockResolvedValue(QUESTIONS);
-        vi.mocked(saveExamAttempt).mockResolvedValue(42);
+        vi.mocked(recordExamAttempt).mockResolvedValue(42);
     });
 
     // ---------- the cases where the attempt is saved ----------
@@ -521,12 +521,11 @@ describe("submitExam", () => {
         ]);
 
         // Assert
-        expect(saveExamAttempt).toHaveBeenCalledWith(fakePool, {
-            userId: STUDENT_ID,
-            examId: 8,
-            score: 1,
-            passed: true,
-        });
+        expect(recordExamAttempt).toHaveBeenCalledWith(
+            fakePool,
+            { userId: STUDENT_ID, examId: 8, score: 1, passed: true },
+            [1], // the ticked choices are saved with the attempt
+        );
         expect(result).toEqual({
             attemptId: 42,
             examId: 8,
@@ -537,6 +536,21 @@ describe("submitExam", () => {
         });
     });
 
+    it("should save every ticked choice of every question with the attempt", async () => {
+        // Arrange: the only question has 2 choices, the student ticks both
+        // Act
+        await submitExam(fakePool, STUDENT_ID, 8, [
+            { questionId: 1, choiceIds: [1, 2] },
+        ]);
+
+        // Assert
+        expect(recordExamAttempt).toHaveBeenCalledWith(
+            fakePool,
+            expect.anything(),
+            [1, 2],
+        );
+    });
+
     it("should save a failed attempt when the score is below the threshold", async () => {
         // Act: the wrong choice is ticked, so the only question gives 0
         const result = await submitExam(fakePool, STUDENT_ID, 8, [
@@ -545,9 +559,10 @@ describe("submitExam", () => {
 
         // Assert
         expect(result).toMatchObject({ score: 0, passed: false });
-        expect(saveExamAttempt).toHaveBeenCalledWith(
+        expect(recordExamAttempt).toHaveBeenCalledWith(
             fakePool,
             expect.objectContaining({ score: 0, passed: false }),
+            [2],
         );
     });
 
@@ -601,7 +616,7 @@ describe("submitExam", () => {
                 { questionId: 1, choiceIds: [1] },
             ]),
         ).rejects.toBeInstanceOf(ExamNotFoundError);
-        expect(saveExamAttempt).not.toHaveBeenCalled();
+        expect(recordExamAttempt).not.toHaveBeenCalled();
     });
 
     it("should throw ExamNotFoundError and save nothing when the exam is an old version", async () => {
@@ -618,7 +633,7 @@ describe("submitExam", () => {
                 { questionId: 1, choiceIds: [1] },
             ]),
         ).rejects.toBeInstanceOf(ExamNotFoundError);
-        expect(saveExamAttempt).not.toHaveBeenCalled();
+        expect(recordExamAttempt).not.toHaveBeenCalled();
     });
 
     it("should throw InvalidAnswersError and save nothing when a choice is not in the exam", async () => {
@@ -628,7 +643,7 @@ describe("submitExam", () => {
                 { questionId: 1, choiceIds: [999] },
             ]),
         ).rejects.toBeInstanceOf(InvalidAnswersError);
-        expect(saveExamAttempt).not.toHaveBeenCalled();
+        expect(recordExamAttempt).not.toHaveBeenCalled();
     });
 });
 

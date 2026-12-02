@@ -49,6 +49,15 @@ export function updateLesson(lesson: AdminLesson, fields: LessonFields): Promise
   })
 }
 
+// the copy made by POST /api/lessons/:lessonId/duplicate: the new lesson + whether its MCQ came along
+export type DuplicatedLesson = ApiResponse<'/api/lessons/{lessonId}/duplicate', 'post', 201>
+
+// POST /api/lessons/:lessonId/duplicate → 201 the copy ("<title> (copy)", last of the target course).
+// The content and the current MCQ are copied; release dates, reads and attempts are not.
+export function duplicateLesson(lessonId: number, courseId: number): Promise<DuplicatedLesson> {
+  return apiRequest<DuplicatedLesson>(`/api/lessons/${lessonId}/duplicate`, { method: 'POST', json: { courseId } })
+}
+
 // GET /api/lessons/:lessonId → metadata + content, to preview the imported lesson
 export function getLessonForAdmin(lessonId: number): Promise<LessonAndContent> {
   return apiRequest<LessonAndContent>(`/api/lessons/${lessonId}`)

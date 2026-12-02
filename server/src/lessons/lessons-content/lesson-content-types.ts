@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type {
     lessonHeadingLevelSchema,
     lessonInlineFormattingSchema,
+    lessonInlineColorSchema,
     lessonInlineTextSchema,
     lessonInlineLineBreakSchema,
     lessonInlineLinkSchema,
@@ -29,6 +30,7 @@ export type LessonInlineLink = z.infer<typeof lessonInlineLinkSchema>;
 export type LessonInlineFormatting = z.infer<
     typeof lessonInlineFormattingSchema
 >;
+export type LessonInlineColor = z.infer<typeof lessonInlineColorSchema>;
 export type LessonInlineNode = z.infer<typeof lessonInlineNodeSchema>;
 
 export type LessonParagraph = z.infer<typeof lessonParagraphSchema>;
@@ -44,4 +46,4 @@ export type LessonTableCell = z.infer<typeof lessonTableCellSchema>;
 export type LessonTableRow = z.infer<typeof lessonTableRowSchema>;
 export type LessonTable = z.infer<typeof lessonTableSchema>;
 export type LessonBlock = z.infer<typeof lessonBlockSchema>;
-export type LessonContent = z.infer<typeof lessonContentSchema>;
+export type LessonContent = z.infer<typeof lessonContentSchema>;

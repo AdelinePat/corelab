@@ -45,3 +45,14 @@ export class PasswordChangeRequiredError extends defineError(
     'You must change your password before continuing',
 ) {}
 
+
+// missing, already used or expired: always the same answer, so the link reveals nothing
+export class InvalidPasswordTokenError extends defineError(
+    ErrorCode.ValidationFailed,
+    'This link is invalid or has expired. Ask for a new one.',
+) {}
+
+export class MailNotSentError extends defineError(
+    ErrorCode.MailNotSent,
+    'The email could not be sent. Try again later.',
+) {}

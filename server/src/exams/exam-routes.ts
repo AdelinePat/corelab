@@ -23,6 +23,8 @@ import {
 import { type SubmittedAnswer } from "./exam-types";
 import { notificationHub } from "../notifications/notification-hub";
 import { toExamResultNotification } from "../notifications/notification-messages";
+import { emailNotification } from "../notifications/notification-email";
+import { NO_MAIL, type MailContext } from "../mail/mailer";
 import { ErrorCode } from "../errors/error-code";
 import RamError from "../errors/ram-error";
 import {
@@ -157,7 +159,7 @@ function getStudentExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-function submitExamRoute(app: FastifyInstance, pool: Pool) {
+function submitExamRoute(app: FastifyInstance, pool: Pool, mail: MailContext) {
     app.post<{
         Params: { examId: number };
         Body: { answers: SubmittedAnswer[] };
@@ -180,10 +182,10 @@ function submitExamRoute(app: FastifyInstance, pool: Pool) {
                 request.body.answers,
             );
             // RAM-21: the front celebrates (or not) when this message arrives
-            notificationHub.sendToUser(
-                userId,
-                toExamResultNotification(result),
-            );
+            const notification = toExamResultNotification(result);
+            notificationHub.sendToUser(userId, notification);
+            // the same news by email, without making the student wait for the mail server
+            void emailNotification(pool, mail, userId, notification);
             return reply.code(201).send(result); // a new attempt was created
         },
     );
@@ -234,7 +236,7 @@ function getStudentLessonExamRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
+export function registerExamRoutes(app: FastifyInstance, pool: Pool, mail: MailContext = NO_MAIL) {
     app.addSchema({
         ...toFastifyJsonSchema(CreatedExamSchema),
         $id: "CreatedExam",
@@ -267,5 +269,5 @@ export function registerExamRoutes(app: FastifyInstance, pool: Pool) {
     getStudentExamRoute(app, pool);
     getLessonExamRoute(app, pool);
     getStudentLessonExamRoute(app, pool);
-    submitExamRoute(app, pool);
+    submitExamRoute(app, pool, mail);
 }

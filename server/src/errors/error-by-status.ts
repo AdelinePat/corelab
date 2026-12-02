@@ -11,5 +11,6 @@ export const HTTP_STATUS_BY_CODE: Record<ErrorCode, number> = {
     [ErrorCode.UnsupportedMediaType]: 415,
     [ErrorCode.ValidationFailed]: 422,
     [ErrorCode.TooManyRequests]: 429,
+    [ErrorCode.MailNotSent]: 502, // the mail server refused or was unreachable
     [ErrorCode.Timeout]: 504,
 };

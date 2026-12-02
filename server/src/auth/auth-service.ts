@@ -5,7 +5,7 @@ import {
     findUserForLoginById,
     updatePassword,
 } from "../users/user-repository";
-import type { Pool } from "mysql2/promise";
+import type { Pool, PoolConnection } from "mysql2/promise";
 import { type Queryable } from "../databases/mysql-connection";
 import { findPasswordProblems } from "./password-rules";
 import type {
@@ -15,7 +15,12 @@ import type {
     AuthenticatedUser,
     SignToken,
 } from "./auth-types";
-import { createHash, randomBytes } from "node:crypto";
+import { generateRawToken, hashToken } from "./token-hash";
+import {
+    consumePasswordToken,
+    findPasswordToken,
+    invalidatePasswordTokensOfUser,
+} from "./password-token-repository";
 import {
     insertRefreshToken,
     deleteRefreshToken,
@@ -31,12 +36,13 @@ import {
     WeakPasswordError,
     SamePasswordError,
     WrongCredentialsError,
+    InvalidPasswordTokenError,
 } from "./auth-error";
 
 const DUMMY_HASH = await argon2.hash("anything");
 
 export function hashRefreshToken(raw: string): string {
-    return createHash("sha256").update(raw).digest("hex");
+    return hashToken(raw);
 }
 
 function doesPasswordMustChange(passwordChangedAt: Date | null): boolean {
@@ -59,7 +65,7 @@ async function generateAndSaveRefreshToken(
     db: Queryable,
     userId: number,
 ): Promise<string> {
-    const refreshToken = randomBytes(32).toString("hex");
+    const refreshToken = generateRawToken();
     const tokenHash = hashRefreshToken(refreshToken);
     await insertRefreshToken(db, {
         userId,
@@ -93,10 +99,7 @@ export async function login(
     password: string,
 ): Promise<LoginResult> {
     // refuse a password that breaks the rules, before any database call
-    const problems = findPasswordProblems(password);
-    if (problems.length > 0) {
-        throw new WeakPasswordError(undefined, { details: problems });
-    }
+    checkNewPassword(password)
 
     const user = await verifyAndGetUser(pool, email, password);
     const accessToken = signToken({
@@ -219,25 +222,26 @@ function validateNewPassword(
     currentPassword: string,
 ): void {
     if (newPassword === currentPassword) throw new SamePasswordError();
-
-    const problems = findPasswordProblems(newPassword);
-    if (problems.length > 0) {
-        throw new WeakPasswordError(undefined, { details: problems });
-    }
+    checkNewPassword(newPassword)
 }
 
 // update the password, revoke every old session and open the new one,
 // all or nothing: a failure in the middle can never leave the new password
 // saved while the old refresh tokens still work.
+// firstStep: an extra check/write done first, in the same transaction
+// (set-password uses it to consume the link: no new password without a valid link).
 async function replacePasswordAndSessions(
     pool: Pool,
     signToken: SignToken,
     userId: number,
     newPasswordHash: string,
+    firstStep?: (conn: PoolConnection) => Promise<void>,
 ): Promise<LoginResult> {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
+
+        if (firstStep) await firstStep(conn);
 
         const updated = await updatePassword(conn, userId, newPasswordHash);
         if (!updated) throw new UnauthorizedError();
@@ -295,4 +299,41 @@ export async function changePassword(
         user.id,
         newPasswordHash,
     );
+}
+
+function checkNewPassword(newPassword: string): void {
+    const problems = findPasswordProblems(newPassword);
+    if (problems.length > 0) {
+        throw new WeakPasswordError(undefined, { details: problems });
+    }
+}
+
+// The link of the email (invite or reset): no current password needed, the link proves who it is.
+// Then the user is logged in, like after a login.
+export async function setPasswordWithLink(
+    pool: Pool,
+    signToken: SignToken,
+    rawToken: string,
+    newPassword: string,
+): Promise<LoginResult> {
+    // 1. checks, outside the transaction. Unknown, used or expired: the same error.
+    const tokenHash = hashToken(rawToken);
+    const token = await findPasswordToken(pool, tokenHash);
+    if (!token || token.usedAt !== null || token.expiresAt <= new Date()) {
+        throw new InvalidPasswordTokenError();
+    }
+    checkNewPassword(newPassword);
+
+    // 2. hash before opening the transaction: argon2 is slow on purpose
+    const newPasswordHash = await argon2.hash(newPassword);
+
+    // 3. use the link and change the password together. The link is used by the SQL update
+    // itself: of two submits at the same time, only one passes, the other gets the error.
+    return replacePasswordAndSessions(pool, signToken, token.userId, newPasswordHash, async (conn) => {
+        const now = new Date();
+        if (!(await consumePasswordToken(conn, tokenHash, now))) {
+            throw new InvalidPasswordTokenError();
+        }
+        await invalidatePasswordTokensOfUser(conn, token.userId, now); // the other links die too
+    });
 }

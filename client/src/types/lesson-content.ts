@@ -6,7 +6,9 @@ export type InlineNode =
   | { type: 'TEXT'; text: string }
   | { type: 'LINE_BREAK' }
   | { type: 'LINK'; href: string; children: InlineNode[] }
-  | { type: 'BOLD' | 'ITALIC' | 'CODE'; children: InlineNode[] }
+  | { type: 'BOLD' | 'ITALIC' | 'CODE' | 'UNDERLINE' | 'CROSSED'; children: InlineNode[] }
+  // COLOR = color of the text, HIGHLIGHT = color behind it. Always "#rrggbb" (checked by the server)
+  | { type: 'COLOR' | 'HIGHLIGHT'; color: string; children: InlineNode[] }
 
 export type TableCell = {
   isHeader: boolean

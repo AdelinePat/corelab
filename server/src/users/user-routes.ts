@@ -1,6 +1,8 @@
 import type { Pool } from "mysql2/promise";
 import { type FastifyInstance } from "fastify";
 import { importUsersFromCsv, listUsers, getMyProfile } from "./user-service";
+import { resendPasswordLink } from "../auth/password-link-service";
+import type { MailContext } from "../mail/mailer";
 import { ErrorCode } from "../errors/error-code";
 import RamError from "../errors/ram-error";
 import {
@@ -17,9 +19,10 @@ import {
     importUsersSchema,
     listUsersSchema,
     getMyProfileSchema,
+    resendInviteSchema,
 } from "./user-schemas";
 
-function importUser(app: FastifyInstance, pool: Pool) {
+function importUser(app: FastifyInstance, pool: Pool, mail: MailContext) {
     app.post<{ Body: ImportUsersRequest }>(
         "/api/users/import",
         {
@@ -42,7 +45,7 @@ function importUser(app: FastifyInstance, pool: Pool) {
 
             const csv = new TextDecoder().decode(file); // bytes to text
 
-            const result = await importUsersFromCsv(pool, csv);
+            const result = await importUsersFromCsv(pool, csv, mail);
 
             return reply.code(201).send(result);
         },
@@ -61,7 +64,8 @@ function getUsersRoute(app: FastifyInstance, pool: Pool) {
             ],
         },
         async (request, reply) => {
-            const users = await listUsers(pool, request.query.role);
+            const { role, withoutClass } = request.query;
+            const users = await listUsers(pool, role, withoutClass === "true");
             return reply.code(200).send(users);
         },
     );
@@ -83,10 +87,30 @@ function getMyProfileRoute(app: FastifyInstance, pool: Pool) {
     );
 }
 
-export function registerUserRoutes(app: FastifyInstance, pool: Pool) {
+// POST /api/users/:userId/resend-invite: a new password link (the old ones stop working)
+function resendInviteRoute(app: FastifyInstance, pool: Pool, mail: MailContext) {
+    app.post<{ Params: { userId: number } }>(
+        "/api/users/:userId/resend-invite",
+        {
+            schema: resendInviteSchema,
+            onRequest: [
+                authenticate,
+                requirePasswordChanged,
+                requireRole(Role.Admin),
+            ],
+        },
+        async (request, reply) => {
+            const purpose = await resendPasswordLink(pool, mail, request.params.userId);
+            return reply.code(200).send({ purpose });
+        },
+    );
+}
+
+export function registerUserRoutes(app: FastifyInstance, pool: Pool, mail: MailContext) {
     app.addSchema({ ...toFastifyJsonSchema(UserSchema), $id: "User" });
 
-    importUser(app, pool);
+    importUser(app, pool, mail);
+    resendInviteRoute(app, pool, mail);
     getUsersRoute(app, pool);
     getMyProfileRoute(app, pool);
 }
