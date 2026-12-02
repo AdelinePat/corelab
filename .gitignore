@@ -150,3 +150,6 @@ vite.config.ts.timestamp-*
 # Db queries test
 queries.sql
 queries.js
+
+# Ignore certificates
+server/certs/**

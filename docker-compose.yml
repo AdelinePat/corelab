@@ -63,6 +63,7 @@ services:
     environment:
       HOST: 0.0.0.0
       PORT: ${SERVER_PORT}
+      TLS: ${TLS}
       JWT_SECRET: ${JWT_SECRET}
       MYSQL_HOST: sql-db
       MYSQL_DATABASE: ${MYSQL_DATABASE}

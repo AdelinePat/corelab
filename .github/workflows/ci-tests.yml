@@ -12,6 +12,7 @@ env:
     SERVER_PORT: 3000
     CLIENT_PORT: 5173
     JWT_SECRET: ci-only-secret
+    TLS: false
 
     MONGO_INITDB_ROOT_USERNAME: root
     MONGO_INITDB_ROOT_PASSWORD: ci-root-pass

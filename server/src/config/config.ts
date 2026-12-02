@@ -3,6 +3,7 @@ import { type MongoConfig, readMongoConfig } from "../databases/mongo-config";
 import { type ServerConfig, readServerConfig } from "./server-config";
 import { type JwtConfig, readJwtConfig } from "./jwt-config";
 import { type MailConfig, readMailConfig } from "../mail/mail-config";
+import { type TlsConfig, readTlsConfig } from "./tls-config";
 import type { Env } from "./config-types";
 
 export class ConfigError extends Error {
@@ -17,6 +18,7 @@ export class ConfigError extends Error {
 
 export type RamConfig = {
     readonly server: ServerConfig;
+    readonly tls: TlsConfig;
     readonly jwt: JwtConfig;
     readonly mysql: MysqlConfig;
     readonly mongo: MongoConfig;
@@ -41,8 +43,16 @@ export function readRamConfig(env: Env): RamConfig {
     const mongo = readMongoConfig(env);
     const mail = readMailConfig(env);
     const results = [server, jwt, mysql, mongo, mail];
+    const tls = readTlsConfig(env);
 
-    if (!server.ok || !jwt.ok || !mysql.ok || !mongo.ok || !mail.ok) {
+    if (
+        !server.ok ||
+        !tls.ok ||
+        !jwt.ok ||
+        !mysql.ok ||
+        !mongo.ok ||
+        !mail.ok
+    ) {
         const missing = results.flatMap((r) => (r.ok ? [] : r.missing));
         if (missing.length > 0) throw new ConfigError("missing", missing);
         throw new ConfigError(
@@ -53,6 +63,7 @@ export function readRamConfig(env: Env): RamConfig {
 
     return {
         server: server.config,
+        tls: tls.config,
         jwt: jwt.config,
         mysql: mysql.config,
         mongo: mongo.config,
