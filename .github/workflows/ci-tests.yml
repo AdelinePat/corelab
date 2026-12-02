@@ -62,7 +62,6 @@ jobs:
             - uses: docker/setup-compose-action@v1
             - uses: actions/checkout@v5
             - run: docker compose build client
-            - run: docker compose run --rm -T --no-deps client npm run api:types
             - run: docker compose run --rm -T --no-deps client npx tsc -b
             - run: docker compose run --rm -T --no-deps client npm run lint
             - run: docker compose run --rm -T --no-deps client npm test
