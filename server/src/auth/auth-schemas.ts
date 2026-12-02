@@ -4,6 +4,8 @@ import {
     LoginBodySchema,
     LoginResponseBodySchema,
     ChangePasswordBodySchema,
+    SetPasswordBodySchema,
+    ForgotPasswordBodySchema,
 } from "./auth-types";
 import { z } from "zod";
 import { ErrorResponseSchema } from "../api-documentation/error-response-schema";
@@ -62,3 +64,33 @@ export const changePasswordSchema = {
         422: ErrorResponseSchema,
     },
 };
+
+export const setPasswordSchema = routeSchema({
+    tags: [authTag],
+    summary: "Choose a password with the link of an email",
+    description:
+        "For the invitation sent after an import, and for the reset links. The token comes from the link " +
+        "(#token=...). It works once. Then the user is logged in: same answer and cookie as login. " +
+        "422 if the link is invalid, used or expired (always the same message), or if the password is too weak.",
+    authenticated: false,
+    body: SetPasswordBodySchema,
+    response: {
+        200: authResponseSchema,
+        400: ErrorResponseSchema,
+        422: ErrorResponseSchema,
+    },
+});
+
+export const forgotPasswordSchema = routeSchema({
+    tags: [authTag],
+    summary: "Ask for a password reset link",
+    description:
+        "Emails a link valid 1 hour if an active account has this email. The answer is always 204, " +
+        "so it never tells whether the email exists.",
+    authenticated: false,
+    body: ForgotPasswordBodySchema,
+    response: {
+        204: z.null(),
+        400: ErrorResponseSchema,
+    },
+});

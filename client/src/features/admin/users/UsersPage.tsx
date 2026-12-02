@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { ErrorState } from '@/components/ErrorState'
 import { Spinner } from '@/components/Spinner'
 import { ImportUsersCard } from './ImportUsersCard'
+import { ResendInviteButton } from './ResendInviteButton'
 import { filterUsers, sortUsers } from './user-list'
 import type { RoleFilter } from './users-api'
 import { useUsers } from './use-users'
@@ -81,7 +82,8 @@ export function UsersPage() {
                 <tr>
                   <th className="py-2 pr-4">Name</th>
                   <th className="py-2 pr-4">Email</th>
-                  <th className="py-2">Role</th>
+                  <th className="py-2 pr-4">Role</th>
+                  <th className="py-2">Password link</th>
                 </tr>
               </thead>
               <tbody>
@@ -104,12 +106,15 @@ export function UsersPage() {
                       )}
                     </td>
                     <td className="py-2 pr-4">{user.email}</td>
-                    <td className="py-2">
+                    <td className="py-2 pr-4">
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${user.role === 'admin' ? 'border-tangerine bg-tangerine/20' : 'border-sky bg-sky/30'}`}
                       >
                         {user.role === 'admin' ? 'Admin' : 'Student'}
                       </span>
+                    </td>
+                    <td className="py-2">
+                      <ResendInviteButton userId={user.id} />
                     </td>
                   </tr>
                 ))}

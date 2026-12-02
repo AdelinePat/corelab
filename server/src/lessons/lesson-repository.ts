@@ -178,3 +178,28 @@ export async function findPreviousLessonId(
 
     return rows.length > 0 ? rows[0].id : null;
 }
+
+// every title used in a course, archived lessons included:
+// the UNIQUE (course_id, title) key does not skip them
+export async function findLessonTitlesInCourse(
+    db: Queryable,
+    courseId: number,
+): Promise<string[]> {
+    const sql = "SELECT title FROM lessons WHERE course_id = ?";
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId]);
+
+    return rows.map((row) => row.title);
+}
+
+// position right after the last active lesson of the course (1 for an empty course)
+export async function findNextLessonPosition(
+    db: Queryable,
+    courseId: number,
+): Promise<number> {
+    const sql =
+        "SELECT COALESCE(MAX(`position`), 0) + 1 AS next_position FROM lessons " +
+        "WHERE course_id = ? AND deleted_at IS NULL";
+    const [rows] = await db.execute<RowDataPacket[]>(sql, [courseId]);
+
+    return Number(rows[0].next_position);
+}

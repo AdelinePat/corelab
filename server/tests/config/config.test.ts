@@ -16,6 +16,10 @@ describe("readRamConfig", () => {
         MONGO_USER: "ram_user",
         MONGO_PASSWORD: "secret",
         MONGO_DB_LESSONS: "ram",
+        MAIL_HOST: "mailpit",
+        MAIL_PORT: "1025",
+        MAIL_FROM: "Corelab <no-reply@corelab.test>",
+        APP_BASE_URL: "http://localhost:5173",
     };
 
     // Fails the test if nothing is thrown, instead of passing silently
@@ -45,7 +49,23 @@ describe("readRamConfig", () => {
                 user: "ram_user",
                 password: "secret",
             },
+            mail: {
+                host: "mailpit",
+                port: 1025,
+                secure: false,
+                user: null,
+                password: null,
+                from: "Corelab <no-reply@corelab.test>",
+                appBaseUrl: "http://localhost:5173",
+            },
         });
+    });
+
+    it("should list the missing mail variables with the others", () => {
+        const env = { ...VALID_ENV, JWT_SECRET: undefined, MAIL_HOST: undefined };
+        const error = catchConfigError(env);
+        expect(error.kind).toBe("missing");
+        expect(error.problems).toEqual(["JWT_SECRET is missing", "MAIL_HOST is missing"]);
     });
 
     it("should throw a missing error listing variables from several modules when some are absent", () => {

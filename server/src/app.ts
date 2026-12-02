@@ -7,6 +7,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import type { Pool } from "mysql2/promise";
 import { Db } from "mongodb";
 import type { RamConfig } from "./config/config";
+import { NO_MAIL, type MailContext } from "./mail/mailer";
 import RamError from "./errors/ram-error";
 import { HTTP_STATUS_BY_CODE } from "./errors/error-by-status";
 import { registerUserRoutes } from "./users/user-routes";
@@ -14,7 +15,10 @@ import { registerAuthRoutes } from "./auth/auth-routes";
 import { registerClassRoutes } from "./classes/class-routes";
 import { registerCourseRoutes } from "./courses/course-routes";
 import { registerLessonRoutes } from "./lessons/lesson-routes";
+import { registerLessonDuplicateRoutes } from "./lessons/lesson-duplicate-routes";
+import { registerLessonDraftRoutes } from "./lessons/lesson-draft-routes";
 import { registerExamRoutes } from "./exams/exam-routes";
+import { registerExamHistoryRoutes } from "./exams/exam-history-routes";
 import { registerProgressRoutes } from "./progress/progress-routes";
 import { registerLessonReadRoutes } from "./progress/lesson-read-routes";
 import swagger from "@fastify/swagger";
@@ -79,13 +83,16 @@ function registerSwagger(app: FastifyInstance) {
     app.register(swaggerUi, { routePrefix: "/api/docs" });
 }
 
-async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db) {
-    registerAuthRoutes(api, pool);
-    registerUserRoutes(api, pool);
+async function registerRoutes(api: FastifyInstance, pool: Pool, mongoDb: Db, mail: MailContext) {
+    registerAuthRoutes(api, pool, mail);
+    registerUserRoutes(api, pool, mail);
     registerClassRoutes(api, pool);
     registerCourseRoutes(api, pool);
     registerLessonRoutes(api, pool, mongoDb);
-    registerExamRoutes(api, pool);
+    registerLessonDuplicateRoutes(api, pool, mongoDb);
+    registerLessonDraftRoutes(api, pool, mongoDb);
+    registerExamRoutes(api, pool, mail);
+    registerExamHistoryRoutes(api, pool);
     registerProgressRoutes(api, pool);
     registerLessonReadRoutes(api, pool);
     registerNotificationRoutes(api);
@@ -103,11 +110,14 @@ function registerFrontStatic(app: FastifyInstance) {
         return reply.sendFile("index.html");
     });
 }
+// config: only the JWT secret is read here. mail: the real mailer in server.ts; the tests
+// that do not send emails leave it out (NO_MAIL: every send fails, nothing is sent by mistake).
 export function buildApp(
     pool: Pool,
     mongoDb: Db,
-    config: RamConfig,
+    config: Pick<RamConfig, "jwt">,
     logger = true,
+    mail: MailContext = NO_MAIL,
 ) {
     const app = Fastify({
         logger,
@@ -134,7 +144,7 @@ export function buildApp(
         registerFrontStatic(api)
         api.setValidatorCompiler(validatorCompiler);
         api.setSerializerCompiler(serializerCompiler);
-        registerRoutes(api, pool, mongoDb);
+        registerRoutes(api, pool, mongoDb, mail);
     });
 
     return app;

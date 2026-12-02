@@ -159,3 +159,24 @@ export async function findUsers(
 
     return rows.map(toUserWithActiveFlag);
 }
+// the active users that are in no class yet: the ones that can still join one
+// (a student is in one class at most: uq_class_members_user)
+export async function findUsersWithoutClass(
+    db: Queryable,
+    role?: Role,
+): Promise<UserWithActiveFlag[]> {
+    const andRole = role ? "AND u.`role` = ?" : "";
+    const sql = `
+        SELECT u.id, u.firstname, u.lastname, u.email, u.\`role\`, u.deleted_at
+        FROM users u
+        WHERE u.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM class_members cm WHERE cm.user_id = u.id)
+            ${andRole}
+        ORDER BY u.id
+    `;
+
+    const values = role ? [role] : [];
+    const [rows] = await db.execute<RowDataPacket[]>(sql, values);
+
+    return rows.map(toUserWithActiveFlag);
+}

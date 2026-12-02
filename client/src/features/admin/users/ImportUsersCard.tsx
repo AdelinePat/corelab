@@ -3,6 +3,8 @@ import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormError'
 import { toFormError } from '@/features/auth/error-message'
 import { importErrorLines } from '../import-problems'
+import { splitInvites } from './invites'
+import { ResendInviteButton } from './ResendInviteButton'
 import { useImportUsers } from './use-users'
 
 // a small example the admin can download and fill in (separator ";", like Excel in French)
@@ -49,7 +51,7 @@ export function ImportUsersCard() {
       </p>
       <p className="text-slate-600">
         If one line is wrong, nothing is imported: fix the lines listed below and send the file again. Each new user
-        chooses a password at their first login.
+        gets an email with a link to choose their password (it works for 7 days).
       </p>
 
       <form onSubmit={onSubmit} className="flex flex-wrap items-center gap-3">
@@ -71,11 +73,37 @@ export function ImportUsersCard() {
       {formError && (
         <FormError message={formError.message} items={problems.length > 0 ? problems : formError.items} />
       )}
-      {importUsers.isSuccess && (
-        <p role="status" className="rounded-md border border-jade bg-jade/10 px-3 py-2 text-emerald-900">
-          ✓ Import done: the new users are in the list.
-        </p>
-      )}
+      {importUsers.isSuccess && <ImportResultBox invites={importUsers.data.invites} />}
     </section>
+  )
+}
+
+// after the import: the emails that left, and the ones to send again
+function ImportResultBox({ invites }: { invites: Parameters<typeof splitInvites>[0] }) {
+  const { sentCount, failed } = splitInvites(invites)
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p role="status" className="rounded-md border border-jade bg-jade/10 px-3 py-2 text-emerald-900">
+        ✓ Import done: {invites.length} new user{invites.length === 1 ? '' : 's'} in the list.{' '}
+        {sentCount} invitation email{sentCount === 1 ? '' : 's'} sent.
+      </p>
+      {failed.length > 0 && (
+        <div role="alert" className="rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-orange-900">
+          <p className="font-medium">
+            {failed.length} email{failed.length === 1 ? ' was' : 's were'} not sent. The accounts are created: send the
+            link again.
+          </p>
+          <ul className="mt-2 flex flex-col gap-1">
+            {failed.map((invite) => (
+              <li key={invite.userId} className="flex flex-wrap items-center gap-2">
+                <span>{invite.email}</span>
+                <ResendInviteButton userId={invite.userId} label="Send again" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   )
 }

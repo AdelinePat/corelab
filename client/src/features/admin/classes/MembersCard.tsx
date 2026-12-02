@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/Button'
 import { FormError } from '@/components/FormError'
 import { toFormError } from '@/features/auth/error-message'
-import { useUsers } from '@/features/admin/users/use-users'
+import { useStudentsWithoutClass } from '@/features/admin/users/use-users'
 import { filterUsers, sortUsers } from '@/features/admin/users/user-list'
 import type { ClassWithMembers } from '@/types/admin'
 import { addMembers, removeMembers } from './classes-api'
@@ -12,9 +13,13 @@ import { useClassChange } from './use-classes'
 // the students of a class: tick several to remove them, or tick several to add them
 export function MembersCard({ classRoom }: { classRoom: ClassWithMembers }) {
   const classId = classRoom.id
-  const students = useUsers('student')
+  // only the students in NO class: one already in another class cannot join this one
+  const students = useStudentsWithoutClass()
+  const queryClient = useQueryClient()
   const add = useClassChange(classId, (userIds: number[]) => addMembers(classId, userIds))
   const remove = useClassChange(classId, (userIds: number[]) => removeMembers(classId, userIds))
+  // after a change of members, the list of free students changes too
+  const reloadFreeStudents = () => queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
 
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<number[]>([])
@@ -43,12 +48,18 @@ export function MembersCard({ classRoom }: { classRoom: ClassWithMembers }) {
       onSuccess: () => {
         setToRemove([])
         setConfirming(false)
+        void reloadFreeStudents()
       },
     })
   }
 
   function onAdd() {
-    add.mutate(selected, { onSuccess: () => setSelected([]) })
+    add.mutate(selected, {
+      onSuccess: () => {
+        setSelected([])
+        void reloadFreeStudents()
+      },
+    })
   }
 
   return (
@@ -141,7 +152,7 @@ export function MembersCard({ classRoom }: { classRoom: ClassWithMembers }) {
         {students.isPending ? (
           <p className="text-slate-600">Loading the students…</p>
         ) : candidates.length === 0 ? (
-          <p className="text-slate-600">No other student to add.</p>
+          <p className="text-slate-600">No student to add: every student is already in a class (a student can be in one class only).</p>
         ) : (
           <ul className="max-h-60 overflow-y-auto rounded-md border border-slate-200">
             {candidates.map((student) => (

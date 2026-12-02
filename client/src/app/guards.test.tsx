@@ -23,6 +23,7 @@ function mockAuth(value: Partial<AuthContextValue>) {
     user: STUDENT,
     login: vi.fn(),
     changePassword: vi.fn(),
+    setPassword: vi.fn(),
     logout: vi.fn(),
     ...value,
   })

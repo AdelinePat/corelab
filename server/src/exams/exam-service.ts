@@ -14,7 +14,7 @@ import {
     findExams,
     findLatestExamByLessonId,
     findQuestionsByExamId,
-    saveExamAttempt,
+    recordExamAttempt,
     updateExamPassThreshold,
 } from "./exam-repository";
 import {
@@ -206,13 +206,13 @@ export async function submitExam(
     const score = computeScore(questions, answers);
     const passed = score >= exam.passThreshold;
 
-    // 4. save the attempt (score and passed are a snapshot)
-    const attemptId = await saveExamAttempt(pool, {
-        userId,
-        examId,
-        score,
-        passed,
-    });
+    // 4. save the attempt (score and passed are a snapshot) and what was ticked,
+    //    so that an admin can see the right and wrong answers later
+    const attemptId = await recordExamAttempt(
+        pool,
+        { userId, examId, score, passed },
+        answers.flatMap((answer) => answer.choiceIds),
+    );
 
     // 5. the result, without the correct answers (they could be copied next time)
     return {

@@ -6,12 +6,14 @@ import { Spinner } from '@/components/Spinner'
 import { EditLessonForm } from '../courses/EditLessonForm'
 import { LessonPreview } from '../courses/LessonPreview'
 import { LessonContentEditor } from '../lesson-editor/LessonContentEditor'
+import { useLessonDraft } from '../lesson-editor/use-lesson-draft'
 import { useCourse, useCourseLessons } from '../courses/use-admin-courses'
 import { ImportMcqForm } from '../mcqs/ImportMcqForm'
 import { McqQuestionList } from '../mcqs/McqQuestionList'
 import { thresholdText } from '../mcqs/mcq-helpers'
 import { ThresholdForm } from '../mcqs/ThresholdForm'
 import { useLessonMcq } from '../mcqs/use-mcqs'
+import { DuplicateLessonForm } from './DuplicateLessonForm'
 import { findLesson, hasNoMcq } from './lesson-page'
 
 // /admin/courses/:courseId/lessons/:lessonId: everything about one lesson
@@ -22,7 +24,9 @@ export function LessonAdminPage() {
   const lessonId = Number(params.lessonId)
   const course = useCourse(courseId)
   const lessons = useCourseLessons(courseId)
+  const draft = useLessonDraft(lessonId) // only to say "a draft is waiting": the editor loads it itself
   const [editing, setEditing] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [editingContent, setEditingContent] = useState(false)
 
   if (course.isPending || lessons.isPending) return <Spinner label="Loading the lesson…" />
@@ -65,8 +69,12 @@ export function LessonAdminPage() {
             <Button variant="secondary" onClick={() => setEditing(true)}>
               Edit title &amp; position
             </Button>
+            <Button variant="secondary" aria-expanded={duplicating} onClick={() => setDuplicating(!duplicating)}>
+              Duplicate
+            </Button>
           </div>
         )}
+        {duplicating && !editing && <DuplicateLessonForm lesson={lesson} onDone={() => setDuplicating(false)} />}
       </div>
 
       {editingContent ? (
@@ -81,10 +89,15 @@ export function LessonAdminPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="flex-1 text-lg font-semibold">Content</h2>
               <Button variant="secondary" onClick={() => setEditingContent(true)}>
-                Edit the content
+                {draft.data ? 'Continue the draft' : 'Edit the content'}
               </Button>
             </div>
             <p className="text-slate-600">What the students see.</p>
+            {draft.data && (
+              <p className="rounded-md bg-sky/20 px-3 py-2 text-slate-800">
+                A draft with unpublished changes is waiting: the students do not see it yet.
+              </p>
+            )}
             <LessonPreview lessonId={lessonId} />
           </section>
           <McqSection lessonId={lessonId} lessonTitle={lesson.title} />
