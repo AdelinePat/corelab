@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sanitizeUrl } from "./lesson-content-url";
+import { HEX_COLOR_PATTERN } from "./lesson-content-color";
 import { LessonBlockType, LessonInlineType } from "./lesson-content-enum";
 import { HEADING_LEVELS } from "./lesson-content-const";
 
@@ -7,15 +8,21 @@ const safeUrlSchema = z.string().refine((url) => sanitizeUrl(url) !== null, {
     message: "Invalid or unsafe URL",
 });
 
+// only "#rrggbb" (lower case) is stored: no CSS can be slipped in through a color
+const hexColorSchema = z.string().regex(HEX_COLOR_PATTERN, {
+    message: 'A color must be written "#rrggbb"',
+});
+
 /**
- * strict = true  -> what is stored in Mongo (non-empty arrays, safe URLs)
+ * strict = true  -> what is stored in Mongo (non-empty arrays, safe URLs, "#rrggbb" colors)
  * strict = false -> what the editor may send before normalization
- *                   (empty arrays allowed, URLs are plain strings)
+ *                   (empty arrays allowed, URLs and colors are plain strings)
  *
- * Those are the only three differences, everything else is shared.
+ * Those are the only differences, everything else is shared.
  */
 function buildLessonSchemas(strict: boolean) {
     const url = strict ? safeUrlSchema : z.string();
+    const color = strict ? hexColorSchema : z.string();
 
     const nonEmptyArray = <T extends z.ZodType>(item: T) =>
         strict ? z.array(item).min(1) : z.array(item);
@@ -46,7 +53,21 @@ function buildLessonSchemas(strict: boolean) {
             z.literal(LessonInlineType.Bold),
             z.literal(LessonInlineType.Italic),
             z.literal(LessonInlineType.Code),
+            z.literal(LessonInlineType.Underline),
+            z.literal(LessonInlineType.Crossed),
         ]),
+        get children() {
+            return nonEmptyArray(lessonInlineNodeSchema);
+        },
+    });
+
+    // COLOR = color of the text, HIGHLIGHT = color behind the text
+    const lessonInlineColorSchema = z.strictObject({
+        type: z.union([
+            z.literal(LessonInlineType.Color),
+            z.literal(LessonInlineType.Highlight),
+        ]),
+        color,
         get children() {
             return nonEmptyArray(lessonInlineNodeSchema);
         },
@@ -56,6 +77,7 @@ function buildLessonSchemas(strict: boolean) {
         lessonInlineTextSchema,
         lessonInlineLinkSchema,
         lessonInlineFormattingSchema,
+        lessonInlineColorSchema,
         lessonInlineLineBreakSchema,
     ]);
 
@@ -164,6 +186,7 @@ function buildLessonSchemas(strict: boolean) {
         lessonInlineLineBreakSchema,
         lessonInlineLinkSchema,
         lessonInlineFormattingSchema,
+        lessonInlineColorSchema,
         lessonInlineNodeSchema,
         lessonParagraphSchema,
         lessonHeadingSchema,
@@ -190,6 +213,7 @@ export const {
     lessonInlineLineBreakSchema,
     lessonInlineLinkSchema,
     lessonInlineFormattingSchema,
+    lessonInlineColorSchema,
     lessonInlineNodeSchema,
     lessonParagraphSchema,
     lessonHeadingSchema,
@@ -208,4 +232,4 @@ export const {
 } = buildLessonSchemas(true);
 
 // Draft schema: only the root is needed, used before normalization.
-export const lessonContentDraftSchema = buildLessonSchemas(false).lessonContentSchema;
+export const lessonContentDraftSchema = buildLessonSchemas(false).lessonContentSchema;

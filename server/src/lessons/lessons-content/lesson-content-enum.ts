@@ -15,5 +15,9 @@ export enum LessonInlineType {
     Bold = "BOLD",
     Italic = "ITALIC",
     Code = "CODE",
+    Underline = "UNDERLINE",
+    Crossed = "CROSSED", // struck through
+    Color = "COLOR", // text color: { color: "#rrggbb" }
+    Highlight = "HIGHLIGHT", // background color: { color: "#rrggbb" }
     LineBreak = "LINE_BREAK",
 }

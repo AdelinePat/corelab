@@ -103,6 +103,14 @@ function markOf(node: InlineNode): DocMark | null {
       return { type: 'italic' }
     case 'CODE':
       return { type: 'code' }
+    case 'UNDERLINE':
+      return { type: 'underline' }
+    case 'CROSSED':
+      return { type: 'strike' }
+    case 'COLOR':
+      return { type: 'textStyle', attrs: { color: node.color } } // the Color extension keeps it on textStyle
+    case 'HIGHLIGHT':
+      return { type: 'highlight', attrs: { color: node.color } }
     case 'LINK':
       return { type: 'link', attrs: { href: node.href } }
     default:
@@ -209,33 +217,71 @@ function tableToBlock(node: DocNode): LessonBlock | null {
   return { type: 'TABLE', content: { caption, rows } }
 }
 
-// outermost first: <link><bold><italic><code>text
-const MARK_ORDER = ['link', 'bold', 'italic', 'code']
+// outermost first: <link><highlight><color><bold><italic><underline><strike><code>text
+const MARK_ORDER = ['link', 'highlight', 'textStyle', 'bold', 'italic', 'underline', 'strike', 'code']
+
+// the yellow of a highlight that gives no color of its own
+export const DEFAULT_HIGHLIGHT_COLOR = '#fef08a'
+
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i
+const RGB = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*[\d.]+\s*)?\)$/i
+
+// the server only stores "#rrggbb": "#F00" and "rgb(255, 0, 0)" (what the browser gives
+// for a pasted color) both become "#ff0000"; anything else is null (the color is dropped)
+export function normalizeColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const color = value.trim().toLowerCase()
+  if (HEX.test(color)) {
+    const digits = color.slice(1)
+    return digits.length === 3 ? `#${[...digits].map((digit) => digit + digit).join('')}` : color
+  }
+  const rgb = RGB.exec(color)
+  if (!rgb) return null
+  const channels = rgb.slice(1, 4).map(Number)
+  if (channels.some((channel) => channel > 255)) return null
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
 
 function wrap(mark: DocMark, children: InlineNode[]): InlineNode {
   switch (mark.type) {
     case 'link':
       return { type: 'LINK', href: String(mark.attrs?.href ?? ''), children }
+    case 'highlight':
+      return { type: 'HIGHLIGHT', color: normalizeColor(mark.attrs?.color) ?? DEFAULT_HIGHLIGHT_COLOR, children }
+    case 'textStyle':
+      return { type: 'COLOR', color: normalizeColor(mark.attrs?.color) ?? '#000000', children }
     case 'bold':
       return { type: 'BOLD', children }
     case 'italic':
       return { type: 'ITALIC', children }
+    case 'underline':
+      return { type: 'UNDERLINE', children }
+    case 'strike':
+      return { type: 'CROSSED', children }
     default:
       return { type: 'CODE', children }
   }
 }
 
+// a mark the lesson can store: a known type, and a textStyle only when it carries a readable color
+function isKept(mark: DocMark): boolean {
+  if (!MARK_ORDER.includes(mark.type)) return false
+  return mark.type !== 'textStyle' || normalizeColor(mark.attrs?.color) !== null
+}
+
 // one TipTap text node → our nested nodes (marks we do not know are dropped)
 function textToInline(node: DocNode): InlineNode {
   const marks = (node.marks ?? [])
-    .filter((mark) => MARK_ORDER.includes(mark.type))
+    .filter(isKept)
     .sort((a, b) => MARK_ORDER.indexOf(b.type) - MARK_ORDER.indexOf(a.type)) // innermost first
   return marks.reduce<InlineNode>((inner, mark) => wrap(mark, [inner]), { type: 'TEXT', text: node.text ?? '' })
 }
 
 function sameWrapper(a: InlineNode, b: InlineNode): boolean {
   if (a.type !== b.type || a.type === 'TEXT' || a.type === 'LINE_BREAK') return false
-  return a.type !== 'LINK' || (b.type === 'LINK' && a.href === b.href)
+  if (a.type === 'LINK') return b.type === 'LINK' && a.href === b.href
+  if (a.type === 'COLOR' || a.type === 'HIGHLIGHT') return 'color' in b && a.color === b.color
+  return true
 }
 
 // adds a node at the end of a list, merging it with the last one when they are

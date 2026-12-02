@@ -2,6 +2,8 @@ import { mergeAttributes, Node } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Image from '@tiptap/extension-image'
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
+import { Color, TextStyle } from '@tiptap/extension-text-style'
+import Highlight from '@tiptap/extension-highlight'
 import { PRESERVED_BLOCK, preservedLabel } from './tiptap-convert'
 import { SlashCommand } from './slash-command'
 
@@ -41,15 +43,17 @@ const LessonTable = Table.extend({
   },
 })
 
-// only what the lesson format can store: no strike, underline, quote or horizontal rule
+// only what the lesson format can store: no quote or horizontal rule.
+// Underline and strike come with StarterKit; text color = TextStyle + Color; background = Highlight.
 export const EDITOR_EXTENSIONS = [
   StarterKit.configure({
-    strike: false,
-    underline: false,
     blockquote: false,
     horizontalRule: false,
     link: { openOnClick: false, autolink: true, defaultProtocol: 'https' },
   }),
+  TextStyle,
+  Color,
+  Highlight.configure({ multicolor: true }),
   Image.configure({ inline: false, allowBase64: false }),
   LessonTable.configure({ resizable: false }),
   TableRow,

@@ -75,3 +75,9 @@ body {
 .lesson-editor .ProseMirror-selectednode {
   @apply outline-2 outline-primary;
 }
+
+/* highlighted text in the editor: the color comes from the mark itself */
+.lesson-editor mark {
+  @apply rounded-sm px-0.5;
+  color: inherit;
+}
