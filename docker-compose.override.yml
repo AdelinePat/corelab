@@ -4,6 +4,11 @@ services:
     mongo-db:
         ports:
             - "27017:27017"
+        volumes:
+            - type: bind
+              source: ./mongo-seed.js
+              target: /docker-entrypoint-initdb.d/zz-mongo-seed.js
+              read_only: true
 
     sql-db:
         ports:
