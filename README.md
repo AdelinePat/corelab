@@ -210,6 +210,8 @@ docker compose exec server npm run test:coverage:all           # every tests cov
 ### Client only
 
 ```bash
+docker compose exec client npm run api:types
+docker compose exec client npx tsc -b
 docker compose exec client npm run lint
 docker compose exec client npm run build   # (also type-checks)
 ```
