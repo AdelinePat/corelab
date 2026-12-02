@@ -12,19 +12,33 @@ env:
     SERVER_PORT: 3000
     CLIENT_PORT: 5173
     JWT_SECRET: ci-only-secret
+
     MONGO_INITDB_ROOT_USERNAME: root
     MONGO_INITDB_ROOT_PASSWORD: ci-root-pass
     MONGO_USER: app
     MONGO_PASSWORD: ci-app-pass
     MONGO_DB_LESSONS: lessons
+
     MYSQL_ROOT_PASSWORD: ci-root-pass
     MYSQL_DATABASE: app
     MYSQL_USER: app
     MYSQL_PASSWORD: ci-app-pass
 
+    # Mailpit / email configuration
+    MAIL_HOST: mailpit
+    MAIL_PORT: 1025
+    MAIL_SECURE: "false"
+    MAIL_USER: ci-user
+    MAIL_PASS: ci-password
+    MAIL_FROM: ci@example.test
+    MAILPIT_UI_PORT: 8025
+    
+    APP_BASE_URL: http://localhost:3000
+
 jobs:
     server:
-        runs-on: self-hosted
+        # runs-on: self-hosted # if ran from school environment
+        runs-on: ubuntu-latest
         env:
             COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-server
         steps:
@@ -40,7 +54,8 @@ jobs:
               run: docker compose down -v
 
     client:
-        runs-on: self-hosted
+        # runs-on: self-hosted # if ran from school environment
+        runs-on: ubuntu-latest
         env:
             COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}-client
         steps:
