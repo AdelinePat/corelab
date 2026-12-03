@@ -39,6 +39,9 @@ services:
             - type: bind
               source: ./server
               target: /app
+    mailpit:
+        ports:
+            - "${MAIL_PORT}:${MAIL_PORT}"
 networks:
     default:
         name: corelab-network
